@@ -1,12 +1,12 @@
 ---
 created_on: 2026-11-25 07:25
-last_modified: 2026-11-25 07:34
+last_modified: 2026-11-28 08:50
 status: current
 ---
 
-# Rust migration proposal
+# Approved Rust migration plan
 
-This is the proposed plan, not approval to start a port. The user requested the complete rewrite using rust-anything. The skill requires approval of this plan and its first unit. The decision is pending on the existing Rust rewrite Agent Page. Accepted decisions, unit claims and measured migration state will be recorded in `rust/DECISIONS.md` and `rust/MAP.md` after that checkpoint.
+The user approved this corrected plan and its first unit on 2026-11-25, with automatic continuation through validated completion. This document defines the accepted scope and validation boundaries; [accepted decisions](../DECISIONS.md), [the migration map](../MAP.md) and [the resume point](../HANDOFF.md) record governing choices and current implementation evidence. The default application build remains Go until the cutover requirements below pass.
 
 ## Verified baseline
 
@@ -48,7 +48,7 @@ Use test-only Go adapters under `rust/reference/` within the existing Go module.
 | Other package methods and unsupported signatures | Inventory each method and excluded export before its unit; use data-only wrappers around real operations and filesystem effects | Existing hermetic/failure tests translated; every omitted behavior assigned a recording, native test or app-replay case |
 | CLI/dashboard and build/release programs without exported APIs | Whole-program CLI/HTTP or helper subprocess characterization; use data-only scenario adapters where a unit gate needs an exported boundary | Complete command/route and file-effect replay, real daemon and packaging checks; program completion cannot be inferred from a helper gate |
 
-Before bridging each unit, record a coverage ledger in its map entry: source functions/methods and side effects, supported exports, adapter mappings, scenario/test IDs and remaining gaps. Confirm that the tool accepts the adapter boundary, then record and replay the original twice before porting. Before acceptance, verify that the gate builds and exercises the real Rust implementation. Unsupported behavior stays explicitly incomplete until its assigned checks pass; it is never removed from the denominator because the tool omitted it. If an adapter cannot meet the genuine gate requirement, stop that unit and resolve the tooling limitation before claiming completion or lift. Adapter feasibility is proposed here, not an executed parity result.
+Before bridging each unit, record a coverage ledger in its map entry: source functions/methods and side effects, supported exports, adapter mappings, scenario/test IDs and remaining gaps. Confirm that the tool accepts the adapter boundary, then record and replay the original twice before porting. Before acceptance, verify that the gate builds and exercises the real Rust implementation. Unsupported behavior stays explicitly incomplete until its assigned checks pass; it is never removed from the denominator because the tool omitted it. If an adapter cannot meet the genuine gate requirement, stop that unit and resolve the tooling limitation before claiming completion or lift. Adapter feasibility must be established separately for each unit; current executed results belong in that unit's coverage ledger.
 
 ## Execution order
 
@@ -68,7 +68,7 @@ The analyzer suggests display, crontab, hook and config as starting candidates. 
 
 For each unit: claim its map entry; read its risks; inventory bridge coverage and omitted behavior; confirm the direct or adapter boundary is bridgeable; bridge and record against Go; write the Rust implementation and connect `src/port.rs` to it; build, diff, benchmark and gate; run the ledger's native/subprocess checks; wire sequentially; replay the app. Keep the temporary kill switches until lift. Do not edit recordings to conceal a mismatch. Maintain per-unit task ownership, coverage gaps and measured results in the map.
 
-The requested checkpoint policy is approval through completion: report successful waves and continue, pausing only for a material behavior/architecture change, failed required gate or externally blocked validation. The alternative on the decision page is approval after each wave. Neither policy permits an unvalidated cutover.
+The accepted checkpoint policy is approval through completion: report successful waves and continue, pausing only for a material behavior/architecture change, failed required gate or externally blocked validation. This policy does not permit an unvalidated cutover.
 
 ## Acceptance and remaining evidence
 
@@ -78,4 +78,4 @@ Translate existing hermetic tests and retain the real Debian cron test as an opt
 
 Measure existing 10/100/1000-directory capacity workloads before and after whole-store changes. Capture and inspect comparable help/dashboard screenshots, obtain blind review, and present the before/after evidence. Build or check all six targets and run native Linux/macOS/Windows tests for OS-specific contracts. Record unavailable native evidence explicitly and keep dependent acceptance open.
 
-The immediate next step is the user's submitted plan/first-unit choice. Preparation and research can continue; no unit has been bridged or ported, and there is no Rust application executable yet.
+Resume from the migration map and unit ledgers. A temporary Rust entry point and several unit ports now exist; their individual results do not establish whole-application completion. Resolve pending compatibility and tooling decisions before activating dependent units, continue independent approved work, and retain the Go default until all acceptance evidence passes.

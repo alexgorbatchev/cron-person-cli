@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-25 07:38
+last_modified: 2026-11-28 07:45
 status: current
 ---
 
@@ -43,3 +43,33 @@ Status: accepted (2026-11-25)
 Context: Existing releases target Linux/macOS/Windows on amd64/arm64.
 Decision: Preserve all six release targets and their version/archive contracts. Switch the default build to Rust only after genuine unit gates, complete CLI/HTTP replay at 100%, zero Go fallbacks, coverage, capacity, daemon, native-platform and UI evidence pass.
 Consequences: Native tests supplement compilation. Missing evidence keeps dependent acceptance open. Do not publish a new tagged release or alter the installed development override.
+
+## ADR-007: Source-derived cron behavior
+Status: accepted (2026-11-28)
+Context: Tested Rust cron libraries disagree with the original grammar, diagnostic precedence and English descriptions.
+Decision: Port the original grammar and English formatter to Rust with their required license notices and attribution.
+Consequences: Preserve recorded behavior except the explicitly accepted description-error change in ADR-008. Go remains a test reference only.
+
+## ADR-008: Report invalid month descriptions without crashing
+Status: accepted (2026-11-28)
+Context: The original English formatter panics for a question mark in the month field.
+Decision: Return a description error for this input.
+Consequences: Retain the original panic recording and describe the exact authorized Rust result in the migration known-difference inventory.
+
+## ADR-009: Attribute actual original implementation source
+Status: accepted (2026-11-28)
+Context: Genuine Go adapters call production implementations whose lines the upstream migration size gate omits.
+Decision: Activate the independently reviewed opt-in source inventory, validating actual selected first-party Go files, mapped exports and recording fingerprints.
+Consequences: Keep the three-times-plus-fifty limit unchanged, exclude test and ignored files, and fail closed on invalid or stale provenance. Attribution proves source selection, not platform execution or behavioral coverage.
+
+## ADR-010: Native hosted migration checks
+Status: accepted (2026-11-28)
+Context: Cross-compilation cannot establish native file locking, process and filesystem behavior for all release platforms.
+Decision: Use GitHub-hosted Linux, macOS and Windows runners on both x64 and ARM64 for native migration checks.
+Consequences: Verify actual runner architecture and execute platform contracts before accepting a target. Preserve normal release publication limits.
+
+## ADR-011: Native Rust authorization serialization
+Status: accepted (2026-11-28), supersedes ADR-002 only for authorization JSON and timestamp library semantics.
+Context: Go and Rust serialization libraries differ on malformed Unicode, JSON acceptance, timestamps and diagnostics in authorization data.
+Decision: Accept Rust library JSON and timestamp behavior for the authorization store.
+Consequences: Record exact authorized differences against unchanged Go observations and document the resulting behavior. Preserve authorization hashes, approval rules, locking and transaction behavior. Configuration and run-history compatibility remain exact under ADR-002.
