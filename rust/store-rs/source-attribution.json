@@ -1,0 +1,32 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/store/store.go",
+  "targets": [
+    { "goos": "linux", "goarch": "amd64" },
+    { "goos": "linux", "goarch": "arm64" },
+    { "goos": "darwin", "goarch": "amd64" },
+    { "goos": "darwin", "goarch": "arm64" },
+    { "goos": "windows", "goarch": "amd64" },
+    { "goos": "windows", "goarch": "arm64" }
+  ],
+  "files": [
+    {
+      "path": "internal/store/store.go",
+      "fingerprint": "b2729161c886efe0",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Scenario calls actual store construction, default paths, reloads, lookup, listing, allow/deny transactions, single/all-directory snapshot inspection and schedulability."
+    },
+    {
+      "path": "internal/store/sync_unix.go",
+      "fingerprint": "c9906c870bb45fd7",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Deny transactions use production directory flushing and unsupported-filesystem handling on Unix targets."
+    },
+    {
+      "path": "internal/store/sync_windows.go",
+      "fingerprint": "693a0e4800f6059f",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Deny transactions select the production directory-flush policy on Windows. Source selection does not establish native Windows execution."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+[package]
+name = "store-native-consumer"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+store-rs = { path = "../..", default-features = false }
+
+[profile.dev]
+debug = "line-tables-only"
