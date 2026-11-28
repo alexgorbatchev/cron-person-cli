@@ -1,12 +1,24 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-28 10:50
+last_modified: 2026-11-28 10:58
 status: current
 ---
 
 # Application characterization boundary
 
-This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook and directory operations natively; unported command forms still delegate to Go.
+This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook, directory, overall status and task-list operations natively; unported command forms still delegate to Go.
+
+## Native system inspection checkpoint
+
+Overall `status` and `task list` consume actual Store snapshots, Configuration and Cronrc libraries. Status sorts all ready/skipped directories, reports task counts and distinguishes default, loaded and invalid configuration. Task listing emits skipped-directory warnings before describing authorized tasks. Raw command/path bytes and output-error behavior remain intact. The approved month-question-mark case returns a description error and exit status 1 instead of the inherited Go panic. Help, unsupported flags, excess arguments and other task commands retain explicit fallback. `RUST_ANYTHING_UNIT_INSPECTION=original` restores Go for this slice.
+
+All 23 real application process tests pass in 1.133 s, including six new inspection tests for mixed snapshots, configuration states/error ordering, human/agent output, fallbacks, raw bytes, output failures and the approved panic replacement. Strict all-target Clippy passes in 0.529 s. Coverage includes all nine first-party application source files: 683/713 lines (95.79%) and 61/65 functions (93.85%) in 2.944 s; inspection itself reaches 225/226 lines and 15/15 functions. All process tests run under instrumentation. Dependencies and test source are excluded; 45,830,144 bytes of sampled owned scratch were removed after retaining reports, preserving normal incrementals.
+
+Full CLI replay passes in 2.057 s: 544 exact observations and 12 exact approved authorization-JSON diagnostic differences, with no unexpected or stale approvals. Original recordings remain unchanged. There are 138 native cases and 418 Go fallbacks. Combined Hook/Store/Inspection kill switches restore 556 exact observations in 2.072 s. The accepted differences remain limited to the exact case, arguments, field and diagnostic text; configuration/history JSON retain their compatibility contracts.
+
+Seven real Go/Rust terminal pairs cover human status, changed-file agent status, invalid configuration, empty stores, task descriptions, skipped-directory warnings and the approved panic-to-error behavior. Parent inspection and independent blind review found no material visual defects. Standard captures use 100 columns by 26 rows; the panic pair uses 48 rows to retain the complete original stack trace. Random fixture suffixes differ. The viewable comparisons remain in the private task evidence. Native Linux application evidence does not establish six-platform or standalone application acceptance. Earlier sections describe prior checkpoints.
+
+Integrated root `just test`, `just vet` and `just coverage` pass in 2.202/0.456/59.126 s. The unchanged per-package 90% race-coverage gate passes, with aggregate 93.2% (3,382/3,630 statements). The operator skill's command catalog test and metadata validator pass. Cleanup confirms no owned inspection processes, fixtures or coverage scratch; normal incrementals and evidence remain. The only new system temporary entry belongs to an unrelated system service and was preserved.
 
 ## Native directory checkpoint
 

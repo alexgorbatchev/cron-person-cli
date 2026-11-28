@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-28 10:50
+last_modified: 2026-11-28 10:58
 status: current
 ---
 
@@ -8,7 +8,7 @@ status: current
 
 Read [MAP](MAP.md), [accepted decisions](DECISIONS.md), the [validation plan](research/migration-plan.md) and the rust-anything whole-app skill before continuing. The private tracker owns claims and execution identity; source records do not transfer ownership.
 
-The rewrite remains approved through validated completion. Default builds remain Go. The [application baseline](units/application-baseline.md) has 556 CLI and 337 HTTP cases. Native hook and directory operations handle 106 CLI cases; 450 CLI cases and all HTTP cases still fall back to Go. Directory integration passes full replay, 17 application process tests, strict Clippy, first-party coverage, root Go checks and seven blind-reviewed terminal pairs. This is not an application completion checkpoint.
+The rewrite remains approved through validated completion. Default builds remain Go. The [application baseline](units/application-baseline.md) has 556 CLI and 337 HTTP cases. Native hook, directory, system status and task-list operations handle 138 CLI cases; 418 CLI cases and all HTTP cases still fall back to Go. Inspection integration passes full replay, 23 application process tests, strict Clippy, 95.79% line / 93.85% function coverage and seven blind-reviewed terminal pairs. The approved month-question-mark description case returns an error instead of panicking. This is not an application completion checkpoint.
 
 Run the complete CLI fixture around the Rust executable:
 
@@ -16,7 +16,7 @@ Run the complete CLI fixture around the Rust executable:
 bun rust/reference/cli-acceptance.mjs --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person'
 ```
 
-The fixture owns setup, raw output normalization and cleanup independently of fallback selection. The acceptance command runs the genuine comparator and accepts only eight exact authorization-JSON diagnostic differences under ADR-011, retaining its raw failure report and unchanged originals. Do not use the earlier direct-Rust replay command without the fixture. Keep original recordings and kill switches until zero-fallback lift acceptance; the tool's lift command still needs support for these approved application differences.
+The fixture owns setup, raw output normalization and cleanup independently of fallback selection. The acceptance command runs the genuine comparator and accepts only 12 exact authorization-JSON diagnostic differences under ADR-011, retaining its raw failure report and unchanged originals. Do not use the earlier direct-Rust replay command without the fixture. Keep original recordings and kill switches until zero-fallback lift acceptance; the tool's lift command still needs support for these approved application differences.
 
 Published foundations include display (`8bb6179`), filelock (`db231f9`, launcher `874a302`), hook generation/application wiring (`687ba4e`), independent crontab operations (`51c009f`) and isolated development bootstrap (`d4515f3`). Native process/locking repairs are published as `c3b1ee8`; all 36 Linux migration checks and 2,024 fresh Go/Rust observations pass, with first-party line/function coverage above 90% for all three repaired libraries. Integrated root Go tests, vet and the unchanged per-package race-coverage checker pass. The [six-host native rerun](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878) passes on that exact SHA with 69,634 fresh comparisons and zero mismatches. Every host passes default/plain tests, strict Clippy, native process contracts and compilation. Actual step timings and platform limits are recorded in the [runbook](research/native-ci.md). Windows crontab remains text-only; this five-library qualification does not establish complete application acceptance. Preserve the isolated repair checkout until retained evidence and consumers are reconciled.
 

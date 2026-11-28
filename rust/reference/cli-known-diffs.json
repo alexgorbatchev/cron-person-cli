@@ -114,5 +114,59 @@
       }
     ],
     "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "status-corrupt-store-agent-0",
+    "args": [
+      "status"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "status-corrupt-store-agent-1",
+    "args": [
+      "status"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "task-list-corrupt-store-agent-0",
+    "args": [
+      "task",
+      "list"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "task-list-corrupt-store-agent-1",
+    "args": [
+      "task",
+      "list"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
   }
 ]

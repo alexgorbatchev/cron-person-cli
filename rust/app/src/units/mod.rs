@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::ArgMatches;
 
 mod hook;
+mod inspection;
 mod store;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
@@ -17,6 +18,9 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         "hook" if !sent_to_original("HOOK") => Some(hook::run(command, matches)),
         "dir" | "allow" | "deny" if !sent_to_original("STORE") => {
             Some(store::run(command, matches))
+        }
+        "status" | "task" if !sent_to_original("INSPECTION") => {
+            Some(inspection::run(command, matches))
         }
         _ => None,
     }

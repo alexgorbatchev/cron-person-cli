@@ -35,6 +35,16 @@
         "deny"
       ],
       "switch": "RUST_ANYTHING_UNIT_STORE"
+    },
+    {
+      "name": "inspection",
+      "crate": "config-rs",
+      "path": "../config-rs",
+      "commands": [
+        "status",
+        "task"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_INSPECTION"
     }
   ]
 }

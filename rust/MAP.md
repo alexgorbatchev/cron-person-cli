@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-28 10:42
+last_modified: 2026-11-28 10:58
 status: current
 ---
 
@@ -11,7 +11,7 @@ Goal: a standalone Rust cron-person preserving the CLI, persisted state, platfor
 | Order | Unit | State | Evidence / coverage ledger |
 | --- | --- | --- | --- |
 | 0 | Full CLI/HTTP baseline | recorded | [Ledger](units/application-baseline.md): 556/556 original CLI and 337/337 HTTP; 34 inspected pre-change screenshots |
-| 1 | Rust front door | native hook and directory operations | [Application ledger](units/application-baseline.md): 548 exact CLI cases plus eight exact approved JSON diagnostics; 450 Go fallbacks; combined kill switches restore 556 exact cases; 17 process tests and blind-reviewed captures pass; 337/337 HTTP through Go |
+| 1 | Rust front door | native hook, directory, system status and task listing | [Application ledger](units/application-baseline.md): 544 exact CLI cases plus 12 exact approved JSON diagnostics; 418 Go fallbacks; 23 process tests, strict Clippy, 95.79% line / 93.85% function coverage and blind-reviewed captures pass; 337/337 HTTP through Go |
 | 2 | display | library published as 8bb6179; six-host native checks pass | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; full application acceptance pending |
 | 3 | cronrc | library integrated as 3141923; loader decision pending | [Ledger](units/cronrc.md): all 12 gates and 830 cases; original 777-case prefix and sole approved panic-to-error difference retained; named-IANA/custom-ZONEINFO behavior incomplete |
 | 3 | filelock | library published as db231f9; six-host repairs in c3b1ee8 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons; native contention checks pass on all six hosts; full application acceptance pending |

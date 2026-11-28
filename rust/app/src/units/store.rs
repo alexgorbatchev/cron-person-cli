@@ -11,25 +11,7 @@ use cronrc_rs::port::{native, raw};
 use store_rs::store::{self, Store};
 
 use crate::{cli, output};
-
-fn path_bytes(path: &Path) -> Vec<u8> {
-    #[cfg(unix)]
-    {
-        path.as_os_str().as_encoded_bytes().to_vec()
-    }
-    #[cfg(windows)]
-    {
-        path.to_string_lossy().as_bytes().to_vec()
-    }
-}
-
-fn displayed(path: &Path) -> Vec<u8> {
-    let home = output::home();
-    display_rs::port::path(
-        &path_bytes(path),
-        home.as_deref().map(|h| h.as_encoded_bytes()),
-    )
-}
+use output::{display_path as displayed, path_bytes};
 
 fn resolve_target(path: Option<&OsString>) -> store::Result<PathBuf> {
     if let Some(path) = path.filter(|p| !p.is_empty()) {

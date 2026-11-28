@@ -2,9 +2,9 @@
 
 Build: `bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person`
 
-Passed: 548/556
+Passed: 544/556
 
-Fallback rate: 80.9% (450/556 cases answered by the original)
+Fallback rate: 75.2% (418/556 cases answered by the original)
 
 ## Failing cases
 
@@ -88,6 +88,50 @@ stderr:
 ### hook-export-bash-corrupt-store-agent-1
 
 Arguments: `hook export bash`
+
+stderr:
+
+```diff
+- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')
++ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2
+```
+
+### status-corrupt-store-agent-0
+
+Arguments: `status`
+
+stderr:
+
+```diff
+- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')
++ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2
+```
+
+### status-corrupt-store-agent-1
+
+Arguments: `status`
+
+stderr:
+
+```diff
+- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')
++ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2
+```
+
+### task-list-corrupt-store-agent-0
+
+Arguments: `task list`
+
+stderr:
+
+```diff
+- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')
++ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2
+```
+
+### task-list-corrupt-store-agent-1
+
+Arguments: `task list`
 
 stderr:
 

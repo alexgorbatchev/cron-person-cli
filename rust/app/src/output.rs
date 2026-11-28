@@ -3,6 +3,7 @@
 use std::{
     ffi::OsString,
     io::{self, Write},
+    path::Path,
     process::ExitCode,
 };
 
@@ -20,6 +21,38 @@ pub fn agent_mode() -> bool {
 pub fn home() -> Option<OsString> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .filter(|value| !value.is_empty())
+}
+
+pub fn path_bytes(path: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        path.as_os_str().as_encoded_bytes().to_vec()
+    }
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().as_bytes().to_vec()
+    }
+}
+
+pub fn display_path(path: &Path) -> Vec<u8> {
+    display_rs::port::path(
+        &path_bytes(path),
+        home().as_deref().map(|h| h.as_encoded_bytes()),
+    )
+}
+
+pub fn display_error(error: &[u8]) -> Vec<u8> {
+    display_rs::port::error_text(error, home().as_deref().map(|h| h.as_encoded_bytes()))
+}
+
+pub fn warning(message: &[u8]) {
+    let prefix: &[u8] = if agent_mode() { b"WARN: " } else { b"[WARN] " };
+    if let Err(error) = io::stderr()
+        .lock()
+        .write_all(&[prefix, message, b"\n"].concat())
+    {
+        propagate_broken_pipe(&error);
+    }
 }
 
 pub fn propagate_broken_pipe(error: &io::Error) {
