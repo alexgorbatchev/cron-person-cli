@@ -19,6 +19,8 @@ store-rs = { path = "../store-rs", default-features = false }
 hook-export-rs = { path = "../hook-export-rs", default-features = false }
 cronrc-rs = { path = "../cronrc-rs", default-features = false }
 config-rs = { path = "../config-rs", default-features = false }
+crontab-rs = { path = "../crontab-rs", default-features = false }
+crontab-sync-rs = { path = "../crontab-sync-rs", default-features = false }
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]

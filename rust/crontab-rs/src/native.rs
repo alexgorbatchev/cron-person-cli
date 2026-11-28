@@ -11,6 +11,7 @@ pub const BLOCK_END: &[u8] = b"# <<< cron-person managed block <<<";
 pub struct Error {
     pub bytes: Vec<u8>,
     pub source: Option<io::Error>,
+    pub status: Option<std::process::ExitStatus>,
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -27,6 +28,7 @@ impl From<String> for Error {
         Self {
             bytes: text.into_bytes(),
             source: None,
+            status: None,
         }
     }
 }
@@ -216,6 +218,7 @@ mod process {
                         Error {
                             bytes,
                             source: Some(e),
+                            status: None,
                         }
                     })?;
                 // Concurrent stdin and output draining avoids deadlock when both pipes exceed capacity.
@@ -237,6 +240,7 @@ mod process {
                 let output = output.map_err(|e| Error {
                     bytes: os_message(&e),
                     source: Some(e),
+                    status: None,
                 })?;
                 if !output.status.success() {
                     if content.is_none()
@@ -253,6 +257,7 @@ mod process {
                     return Err(Error {
                         bytes,
                         source: None,
+                        status: Some(output.status),
                     });
                 }
                 if let Some(Ok(Err(e))) = copied
@@ -261,6 +266,7 @@ mod process {
                     return Err(Error {
                         bytes: os_message(&e),
                         source: Some(e),
+                        status: None,
                     });
                 }
                 Ok(output.stdout)

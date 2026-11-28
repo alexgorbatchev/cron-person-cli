@@ -1,12 +1,24 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-28 10:58
+last_modified: 2026-11-28 11:29
 status: current
 ---
 
 # Application characterization boundary
 
-This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook, directory, overall status and task-list operations natively; unported command forms still delegate to Go.
+This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook, directory, overall status, task-list and crontab operations natively; unported command forms still delegate to Go.
+
+## Native crontab checkpoint
+
+`crontab show` consumes actual authorized snapshots and generation from `crontab-sync-rs`. On Unix, `sync` validates configuration before installing under the library's real update lock; `uninstall` resolves only the store location and removes the managed block even when authorization JSON is corrupt. Human/agent output, skipped warnings, directory counts, literal generated arguments and preservation of personal crontab entries match Go. Unsupported forms, help and Windows process commands retain explicit fallback. `RUST_ANYTHING_UNIT_CRONTAB=original` restores Go for this slice.
+
+Nine new real Go/Rust application process tests exercise preview/install/removal, empty directories, quoting and cron percent escaping, configuration/load/generation/lock error precedence, changed/missing files, raw filename bytes, failed output, closed-stream SIGPIPE, deleted working directories and the kill switch. All 32 application tests pass under first-party instrumentation. Coverage includes all ten application source files: 787/820 lines (95.98%) and 75/82 functions (91.46%) in 4.248 s. The 22,589,440-byte sampled instrumentation scratch is removed after retaining reports; dependencies, test source and ordinary incrementals are excluded from instrumentation. Strict all-target Clippy passes in 0.222 s.
+
+Actual process comparisons exposed loss of the child exit status in the native crontab error type. The prerequisite repair retains `ExitStatus` through the standard error source chain; the CLI now returns actual child statuses such as 7 and 9, or `128 + signal`, without interpreting diagnostic text. Direct native tests assert absent status for lookup/spawn failures and actual status for failed/signaled children. The unchanged independent gate passes all 12 checks and 1,793 cases in 4.613 s; synchronization passes all 12 checks and 234 cases in 7.472 s. First-party independent-library coverage is 379/401 lines (94.51%) and 46/49 functions (93.88%) in 4.757 s, with 13,295,616 sampled scratch bytes removed. Plain native tests pass in 1.827 s.
+
+Full CLI acceptance passes in 2.223 s: 540 exact observations plus 16 exact authorization-JSON diagnostic differences under ADR-011, no unexpected differences or stale approvals. The four new accepted diagnostics are only the two crontab commands reading corrupt authorization data in each output mode. Original observations are unchanged. There are 187 native cases and 369 Go fallbacks.
+
+Six comparable real terminal pairs cover preview, installation, agent skipped warnings, uninstall with corrupt authorization data, configuration errors and an empty store at 100 columns by 32 rows. All final frames were inspected and passed independent blind review with no material visual defects. Fixture suffixes and actual Go/Rust executable paths intentionally differ. Viewable before/after comparisons remain with private task evidence. No real user crontab is called. This is Linux application evidence, not complete application or six-host acceptance. Earlier sections describe preceding checkpoints.
 
 ## Native system inspection checkpoint
 

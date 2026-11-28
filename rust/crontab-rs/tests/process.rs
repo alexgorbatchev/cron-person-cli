@@ -110,6 +110,7 @@ fn native_environment_lookup_and_failure_sources() -> Result<(), Box<dyn std::er
     let err = crontab.read().err().ok_or("expected missing")?;
     assert_eq!(err.bytes, b"reading system crontab (crontab -l): exec: \"crontab\": executable file not found in $PATH: ");
     assert!(err.source().is_none());
+    assert!(err.status.is_none());
     crontab.environment.insert("PATH".into(), dir.path().into());
     let format_dir = tempfile::tempdir()?;
     let mut format_crontab = fixture(format_dir.path(), b"not an executable\n")?;
@@ -122,6 +123,7 @@ fn native_environment_lookup_and_failure_sources() -> Result<(), Box<dyn std::er
         .err()
         .ok_or("expected exec format error")?;
     assert!(error.source().is_some());
+    assert!(error.status.is_none());
     assert!(
         error
             .bytes
@@ -157,6 +159,7 @@ fn native_pipe_pressure_and_exit_precedence() -> Result<(), Box<dyn std::error::
         error.bytes.len(),
         b"installing crontab: exit status 23: ".len() + 131072
     );
+    assert_eq!(error.status.and_then(|status| status.code()), Some(23));
     let closed_dir = tempfile::tempdir()?;
     let crontab = fixture(
         closed_dir.path(),
@@ -170,5 +173,17 @@ fn native_pipe_pressure_and_exit_precedence() -> Result<(), Box<dyn std::error::
     )?;
     assert_eq!(crontab.read()?, b"");
     assert!(crontab.write(b"input").is_err());
+    let signaled_dir = tempfile::tempdir()?;
+    let crontab = fixture(signaled_dir.path(), b"#!/bin/sh\nkill -TERM $$\n")?;
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(
+        crontab
+            .read()
+            .err()
+            .ok_or("expected signal")?
+            .status
+            .and_then(|status| status.signal()),
+        Some(libc::SIGTERM)
+    );
     Ok(())
 }

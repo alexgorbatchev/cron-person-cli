@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 10:57
-last_modified: 2026-11-28 10:57
+last_modified: 2026-11-28 11:29
 status: current
 ---
 
@@ -9,8 +9,9 @@ status: current
 The native integration library passes all twelve migration gates and all 234
 genuine Go observations without declared differences. Linux subprocess tests
 establish serialized updates, authorized snapshot use and literal generated
-command arguments. Application integration, publication and native acceptance
-on the other release platforms remain with the parent migration.
+command arguments. The library is published as `0ee4284` and native Unix CLI
+integration is exercised in the [application ledger](application-baseline.md).
+Native acceptance on the other release platforms remains open.
 
 ## Source contract and native API
 

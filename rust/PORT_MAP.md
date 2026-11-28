@@ -23,6 +23,7 @@
 
 | Glue | Runs |
 | --- | --- |
+| `rust/app/src/units/crontab.rs` | Rust, handing some cases to the original |
 | `rust/app/src/units/hook.rs` | Rust, handing some cases to the original |
 | `rust/app/src/units/hook_export.rs` | Rust only |
 | `rust/app/src/units/inspection.rs` | Rust, handing some cases to the original |

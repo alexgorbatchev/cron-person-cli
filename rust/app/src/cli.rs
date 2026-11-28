@@ -6,8 +6,12 @@ use clap::{Arg, ArgAction, Command, value_parser};
 pub const ROOT: &str = "cron-person";
 
 pub fn get_store(matches: &clap::ArgMatches) -> store_rs::store::Result<store_rs::store::Store> {
+    store_rs::store::Store::new(store_path(matches)?)
+}
+
+pub fn store_path(matches: &clap::ArgMatches) -> store_rs::store::Result<std::path::PathBuf> {
     use std::path::Path;
-    use store_rs::store::{self, Store};
+    use store_rs::store;
 
     let path = match matches.get_one::<OsString>("store") {
         Some(path) if !path.is_empty() => Path::new(path).to_owned(),
@@ -15,7 +19,21 @@ pub fn get_store(matches: &clap::ArgMatches) -> store_rs::store::Result<store_rs
             store::Error::Context("resolving store path".into(), Box::new(error))
         })?,
     };
-    Store::new(store::absolute(&path)?)
+    store::absolute(&path)
+}
+
+pub fn config_path(matches: &clap::ArgMatches) -> store_rs::store::Result<std::path::PathBuf> {
+    use std::path::PathBuf;
+    use store_rs::store;
+    let path = match matches.get_one::<OsString>("config") {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => config_rs::port::default_path_os(
+            &std::env::var_os("XDG_CONFIG_HOME").unwrap_or_default(),
+            crate::output::home().as_deref(),
+        )
+        .map_err(|error| store::Error::Message(format!("resolving config path: {error}")))?,
+    };
+    store::absolute(&path)
 }
 
 fn rest() -> Arg {

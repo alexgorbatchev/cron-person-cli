@@ -17,6 +17,13 @@
   ],
   "units": [
     {
+      "name": "crontab",
+      "crate": "crontab-sync-rs",
+      "path": "../crontab-sync-rs",
+      "commands": ["crontab"],
+      "switch": "RUST_ANYTHING_UNIT_CRONTAB"
+    },
+    {
       "name": "hook",
       "crate": "hook-rs",
       "path": "../hook-rs",

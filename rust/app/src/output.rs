@@ -45,6 +45,33 @@ pub fn display_error(error: &[u8]) -> Vec<u8> {
     display_rs::port::error_text(error, home().as_deref().map(|h| h.as_encoded_bytes()))
 }
 
+pub fn single_line(bytes: &[u8]) -> Vec<u8> {
+    bytes
+        .iter()
+        .flat_map(|byte| match byte {
+            b'\r' => b"\\r".as_slice(),
+            b'\n' => b"\\n",
+            0 => b"\\x00",
+            _ => std::slice::from_ref(byte),
+        })
+        .copied()
+        .collect()
+}
+
+pub fn warn_skipped(skipped: &[store_rs::store::Skipped]) {
+    for dir in skipped {
+        warning(&single_line(
+            &[
+                b"skipped ".as_slice(),
+                &display_path(&dir.record.dir),
+                b": ",
+                &display_error(&dir.problem.error_bytes()),
+            ]
+            .concat(),
+        ));
+    }
+}
+
 pub fn warning(message: &[u8]) {
     let prefix: &[u8] = if agent_mode() { b"WARN: " } else { b"[WARN] " };
     if let Err(error) = io::stderr()

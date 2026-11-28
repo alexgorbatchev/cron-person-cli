@@ -1,12 +1,18 @@
 ---
 created_on: 2026-11-25 09:26
-last_modified: 2026-11-28 10:41
+last_modified: 2026-11-28 11:29
 status: current
 ---
 
 # Independent crontab operations
 
-This ledger gives maintainers the implementation boundary, differential evidence and remaining work for the independent crontab operations. The Linux implementation of removal, merging and system-command reads/writes passes its unit gate. **The crontab package and application are incomplete.** The independent library is ready for source integration; application wiring remains unfinished.
+This ledger gives maintainers the implementation boundary, differential evidence and remaining work for the independent crontab operations. Removal, merging and Unix system-command reads/writes pass their unit gate. Store-dependent generation and updates are implemented in [crontab-sync-rs](crontab-sync.md), and native CLI wiring is exercised in the [application ledger](application-baseline.md). Windows process support and complete application acceptance remain open.
+
+## Application exit-status integration
+
+`Error::status` retains the actual failed child's `std::process::ExitStatus`; non-process failures have no status. The synchronization error source chain exposes it to the application, preserving Go's child exit code or `128 + signal` even through context wrappers. Diagnostic bytes and the existing bridge observations remain unchanged. Direct native regressions cover failed/signaled children and lookup/spawn failures; application process tests verify real read/write errors and signal exits.
+
+All twelve gates and 1,793 comparisons pass in 4.613 s with 537 Rust / 173 Go effective lines, within the unchanged limit. Plain tests pass in 1.827 s. Bounded first-party coverage reaches 379/401 lines (94.51%) and 46/49 functions (93.88%) in 4.757 s, including native process, exec and bridge adapter implementations. Generated bindings, tests and dependencies are excluded. The 13,295,616-byte sampled instrumentation scratch is removed; normal incrementals remain. The previously qualified six-host run below predates this narrow repair, so the final application matrix must execute it again.
 
 ## Native platform acceptance
 
@@ -33,12 +39,12 @@ The complete production source inspected is `internal/crontab/crontab.go`, inclu
 | `MergeCrontab` (line 124) | `native::merge_crontab(&[u8], &[u8])` | Implemented. Removal errors precede merging. Trims only trailing LF bytes; adds the original separator/final LF rules. Accepts arbitrary replacement bytes without validating them. |
 | `ReadSystemCrontab` (line 188) | `native::SystemCrontab::read()` | Implemented on Unix; runtime verified on Linux. Executes `crontab -l` directly, null stdin, captures stdout/stderr. Successful stderr is ignored. Any failed read whose stderr contains exact `no crontab for` bytes returns empty success. Other failures retain the context, process diagnostic, colon/space suffix and raw stderr. |
 | `WriteSystemCrontab` (line 207) | `native::SystemCrontab::write(&[u8])` | Implemented on Unix; runtime verified on Linux. Executes `crontab -`, sends exact input bytes, discards stdout and captures stderr. Process failure precedes stdin-copy failure. Successful early stdin closure ignores broken pipe, as Go does. |
-| `Invocation` (line 23) | Absent | Incomplete; belongs to generation integration. |
-| `GenerateBlock` (line 31), `absRequired` (line 80), `quoteCronArg` (line 95) | Absent | Incomplete. Requires native store directory snapshots and invocation configuration. Original behavior validates absolute store/config paths before task processing, selects the executable fallback, rejects control bytes in paths/tasks, skips directories without tasks, shell-quotes arguments, escapes cron percent/backslash rules and omits cronrc environment assignments. No replacement store or scheduler is provided. |
-| `Preview` (line 221) | Absent | Incomplete. Calls the real store's `Schedulable`, generates from its snapshots, returns ready/skipped counts and wraps generation failure. |
-| `Sync` (line 236) | Absent | Incomplete. Takes the state-directory update lock before preview/read/merge/write; failures return zero/no skipped results. Releases the lock best effort. |
-| `Uninstall` (line 265) | Absent | Incomplete. Takes the same lock, reads/removes/writes without merge newline normalization; works independently of damaged store contents. |
-| `lockUpdates` (line 289) | Absent | Incomplete with update integration. Creates the state directory with mode 0755, locks `crontab.lock`, and wraps lock failures. The independent Go read/write functions take no lock, so their Rust counterparts do not introduce one. External edits during an update remain outside that lock's protection. |
+| `Invocation` (line 23) | `crontab_sync_rs::sync::Invocation` | Implemented in the integration library. |
+| `GenerateBlock` (line 31), `absRequired` (line 80), `quoteCronArg` (line 95) | Integration library generation and quoting | Validates invocation paths and actual native Store snapshots, preserves shell/cron quoting and omits environment assignments. See its complete contract ledger. |
+| `Preview` (line 221) | Integration library `sync::preview` | Uses actual native schedulable snapshots and retains ready/skipped results. |
+| `Sync` (line 236) | Integration library Unix `sync::sync` | Holds the actual update lock across preview/read/merge/write. |
+| `Uninstall` (line 265) | Integration library Unix `sync::uninstall` | Removes the managed block independently of authorization data contents. |
+| `lockUpdates` (line 289) | Integration library Unix lock helper | Creates the state directory and holds `crontab.lock`; independent read/write functions still do not introduce a lock. External editors remain outside its protection. |
 
 `SystemCrontab` receives an explicit per-call environment and working directory. `SystemCrontab::inherited()` captures the caller's environment/current directory without executing anything. PATH lookup uses effective-ID executable access, rejects relative executables with Go's ErrDot diagnostic unless the last `GODEBUG=execerrdot` setting disables that check, and preserves relative paths in spawn errors when allowed. `Error.bytes` is authoritative for arbitrary stderr/path bytes; `Display` supplies a lossy UTF-8 view.
 

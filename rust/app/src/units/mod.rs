@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 
+mod crontab;
 mod hook;
 mod inspection;
 mod store;
@@ -15,6 +16,7 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
+        "crontab" if !sent_to_original("CRONTAB") => Some(crontab::run(matches)),
         "hook" if !sent_to_original("HOOK") => Some(hook::run(command, matches)),
         "dir" | "allow" | "deny" if !sent_to_original("STORE") => {
             Some(store::run(command, matches))

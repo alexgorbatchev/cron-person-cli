@@ -6,36 +6,11 @@ use clap::ArgMatches;
 use store_rs::store::{self, Directory, Record, Skipped};
 
 use crate::{cli, output};
-use output::{display_error, display_path, path_bytes};
+use output::{display_error, display_path, path_bytes, single_line};
 
 // The reference's unversioned development build uses this version. Release
 // metadata is wired with the final standalone build recipes.
 const VERSION: &str = "0.0.1";
-
-fn single_line(bytes: &[u8]) -> Vec<u8> {
-    bytes
-        .iter()
-        .flat_map(|byte| match byte {
-            b'\r' => b"\\r".as_slice(),
-            b'\n' => b"\\n",
-            0 => b"\\x00",
-            _ => std::slice::from_ref(byte),
-        })
-        .copied()
-        .collect()
-}
-
-fn config_path(matches: &ArgMatches) -> store::Result<PathBuf> {
-    let path = match matches.get_one::<OsString>("config") {
-        Some(path) if !path.is_empty() => PathBuf::from(path),
-        _ => config_rs::port::default_path_os(
-            &std::env::var_os("XDG_CONFIG_HOME").unwrap_or_default(),
-            output::home().as_deref(),
-        )
-        .map_err(|error| store::Error::Message(format!("resolving config path: {error}")))?,
-    };
-    store::absolute(&path)
-}
 
 struct Row {
     record: Record,
@@ -67,7 +42,7 @@ fn status(
         }))
         .collect();
     rows.sort_by_key(|row| path_bytes(&row.record.dir));
-    let path = config_path(matches)?;
+    let path = cli::config_path(matches)?;
     let config_error = config_rs::port::load(&path).err().map(|e| e.error_bytes());
     let config_state = if config_error.is_some() {
         "invalid"
@@ -167,17 +142,7 @@ fn status(
 }
 
 fn tasks(ready: Vec<Directory>, skipped: Vec<Skipped>) -> store::Result<Vec<u8>> {
-    for dir in skipped {
-        output::warning(&single_line(
-            &[
-                b"skipped ".as_slice(),
-                &display_path(&dir.record.dir),
-                b": ",
-                &display_error(&dir.problem.error_bytes()),
-            ]
-            .concat(),
-        ));
-    }
+    output::warn_skipped(&skipped);
     let mut tasks = Vec::new();
     for dir in ready {
         for task in dir.file.tasks {
