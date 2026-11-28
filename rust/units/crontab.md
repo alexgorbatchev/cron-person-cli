@@ -1,12 +1,16 @@
 ---
 created_on: 2026-11-25 09:26
-last_modified: 2026-11-28 10:20
+last_modified: 2026-11-28 10:41
 status: current
 ---
 
 # Independent crontab operations
 
 This ledger gives maintainers the implementation boundary, differential evidence and remaining work for the independent crontab operations. The Linux implementation of removal, merging and system-command reads/writes passes its unit gate. **The crontab package and application are incomplete.** The independent library is ready for source integration; application wiring remains unfinished.
+
+## Native platform acceptance
+
+The [six-host foundation run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878) at `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1` passes default/plain tests, strict Clippy, fresh Go/Rust comparisons and compilation on Linux, macOS and Windows, each on x64 and ARM64. Linux/macOS execute the native process contracts; Windows covers text operations only because this library's process API is Unix-only. Bootstrap separately qualifies Windows process behavior. The [runbook](../research/native-ci.md) records aggregate evidence and timings. Earlier native-rerun requirements below are satisfied by this run within that scope. Store-dependent generation/update flows and application acceptance remain separate work.
 
 ## Native CI repair evidence
 

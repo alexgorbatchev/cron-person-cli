@@ -1,12 +1,16 @@
 ---
 created_on: 2026-11-25 09:50
-last_modified: 2026-11-28 10:20
+last_modified: 2026-11-28 10:41
 status: current
 ---
 
 # Development bootstrap helper
 
-This ledger gives the integrating maintainer the implementation boundary, evidence and remaining work for `scripts/dev-bootstrap.go`. The repaired Linux library/helper matches 169 genuine Go observations and passes all 12 migration gates. Native macOS/Windows acceptance awaits a six-host rerun. Root recipes still use Go; no installed override or application wiring changes belong to this delivery.
+This ledger gives the integrating maintainer the implementation boundary, evidence and remaining work for `scripts/dev-bootstrap.go`. The repaired Linux library/helper matches 169 genuine Go observations and passes all 12 migration gates. Root recipes still use Go; no installed override or application wiring changes belong to this delivery.
+
+## Native platform acceptance
+
+The [six-host foundation run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878) at `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1` passes default/plain tests, strict Clippy, fresh comparisons, native process contracts and compilation on Linux, macOS and Windows, each on x64 and ARM64. Unix executes 11 process contracts per feature mode and Windows executes 18. The [runbook](../research/native-ci.md) records aggregate evidence and timings. Local-only platform limits below describe the earlier checkpoint; the hosted run supersedes them. Whole-application acceptance remains separate.
 
 ## Native CI repair evidence
 

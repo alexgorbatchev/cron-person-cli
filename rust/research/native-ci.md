@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-28 10:20
+last_modified: 2026-11-28 10:34
 status: current
 ---
 
@@ -152,13 +152,39 @@ to the explicit workflow/controller lists only after the parent accepts and
 publishes their source. Configuration, cronrc, history, store and application
 candidates remain outside this workflow.
 
-## Repair status
+## Native acceptance
+
+The [six-host run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878)
+passes on the integrated repair `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1`.
+All host identity, formatting, strict Clippy, default/plain tests, fresh Go/Rust
+contracts and compilation phases pass. Retained host summaries contain 69,634
+comparisons with zero mismatches across 1,870 contract-controller commands.
+Repeated feature-mode and host comparisons are included in that total.
+
+| Native host | Compared observations | Rust setup | Dependency fetch | Clippy | Tests | Compile |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux x64 | 11,697 | 12 s | 4 s | 10 s | 24 s | 10 s |
+| Linux ARM64 | 11,697 | 6 s | 4 s | 13 s | 33 s | 6 s |
+| macOS x64 | 11,697 | 13 s | 11 s | 40 s | 79 s | 11 s |
+| macOS ARM64 | 11,697 | 10 s | 13 s | 24 s | 48 s | 9 s |
+| Windows x64 | 11,423 | 11 s | 17 s | 20 s | 39 s | 11 s |
+| Windows ARM64 | 11,423 | 12 s | 24 s | 27 s | 50 s | 10 s |
+
+Times come from the actual workflow step timestamps. Setup and dependency fetch
+do not dominate the jobs; the workflow retains its native download/build caches.
+Windows bootstrap executes 18 process cases per feature mode; Unix executes 11.
+Windows crontab remains text-only because its published process API is Unix-only.
+This evidence accepts the documented five-library foundation scope, including
+the actual repaired Windows and Darwin branches. It does not accept application
+commands, the HTTP dashboard, unlisted libraries or a standalone Rust release.
+
+## Historical failure and repair
 
 The [first hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831)
 at `9edd8d76ff4e4948b2bcd4e0df5f1c1fcc9cddd1` fails on all six
 hosts. The unit ledgers for [bootstrap](../units/bootstrap.md),
 [crontab](../units/crontab.md) and [filelock](../units/filelock.md) record the
-actual failures, source-backed corrections and pending acceptance. Local Linux
+actual failures and source-backed corrections. Local Linux
 fresh comparisons match 169 bootstrap, 1,793 crontab and 62 filelock cases;
 default/plain tests and strict Clippy pass. The expanded bootstrap process
 contracts match 11 cases per mode on Linux and define 18 per mode on Windows.
@@ -170,8 +196,8 @@ every compiled first-party implementation/adapter file and excludes generated
 FFI/wire, tests, warm dependencies and uncompiled platform modules. Line/function
 percentages are 93.47/90.48 for bootstrap, 94.95/93.88 for crontab and
 96.21/95.35 for filelock. Owned instrumentation is removed after export; normal
-incrementals remain. The integrated repair still needs all six native jobs
-rerun without changing corpus bytes, source accounting or gates.
+incrementals remain. The successful native run above uses unchanged corpus
+bytes, source accounting and gates.
 
 ## Controller files
 

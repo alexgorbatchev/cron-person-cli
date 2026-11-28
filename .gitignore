@@ -23,4 +23,4 @@ coverage.out
 .DS_Store
 *.swp
 *.swo
-/rust/**/target/
+/rust/**/target

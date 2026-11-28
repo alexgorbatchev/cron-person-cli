@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 08:01
-last_modified: 2026-11-28 10:20
+last_modified: 2026-11-28 10:41
 status: current
 ---
 
@@ -8,8 +8,17 @@ status: current
 
 This is the implementation and validation record for the parent integrating the
 native lock library. Implementation and Linux unit validation are published in
-`db231f9`. Complete acceptance remains open: this Linux host cannot execute
-the required native macOS and Windows tests.
+`db231f9`, with platform repairs in `c3b1ee8`. Native library acceptance passes
+on Linux, macOS and Windows, each on x64 and ARM64.
+
+The [six-host foundation run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878)
+at `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1` passes default/plain tests,
+strict Clippy, fresh Go/Rust comparisons, native contention contracts and
+compilation on every host. Both Windows hosts execute the byte-range and
+rename/delete tests. Aggregate evidence and timings are in the
+[runbook](../research/native-ci.md). Platform limits below describe the earlier
+local checkpoint; the hosted run supersedes them. Application acceptance
+remains separate.
 
 ## Native CI repair evidence
 
@@ -53,7 +62,7 @@ architectures. Cross-compilation is not native acceptance.
 
 The completed implementation handoff covers `rust/reference/filelock*`,
 `rust/filelock-rs/**`, this ledger and ignored `.state/rust-filelock-*` reports.
-App wiring and complete platform acceptance remain with the parent.
+App wiring and whole-application acceptance remain with the parent.
 Private ownership and synchronization records remain in the task tracker and
 ignored local state; they are excluded from published source.
 

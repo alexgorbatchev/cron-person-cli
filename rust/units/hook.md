@@ -1,12 +1,16 @@
 ---
 created_on: 2026-11-25 08:46
-last_modified: 2026-11-25 09:04
+last_modified: 2026-11-28 10:41
 status: current
 ---
 
 # Hook boundary inventory
 
-This inventory is for maintainers integrating the native Rust CLI. `GenerateHookScript` has a native implementation and differential evidence. `HandleHookExport` remains incomplete: this crate contains no implementation, replacement status/discovery fixture, or adapter claiming to cover it. Application integration and native acceptance on every supported platform remain separate work.
+This inventory is for maintainers integrating the native Rust CLI. `GenerateHookScript` has a native implementation and differential evidence. `HandleHookExport` is implemented in the separate [export library](hook-export.md); generation-only evidence does not cover it.
+
+## Native platform acceptance
+
+The [six-host foundation run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878) at `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1` passes default/plain generation tests, strict Clippy, fresh Go/Rust comparisons and compilation on Linux, macOS and Windows, each on x64 and ARM64. Actual shell execution remains limited to installed bash/zsh; fish execution and whole-application acceptance remain open. The [runbook](../research/native-ci.md) records aggregate evidence and timings. Earlier platform limits below describe the local checkpoint.
 
 ## Source APIs and side effects
 

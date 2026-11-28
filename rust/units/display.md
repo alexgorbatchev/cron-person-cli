@@ -1,12 +1,16 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-25 08:38
+last_modified: 2026-11-28 10:41
 status: current
 ---
 
 # Display parity ledger
 
-Both original exports have actual Rust implementations in `display-rs/src/port.rs`. The unit passes its genuine rust-anything gate on Linux; application wiring and native platform execution remain open.
+Both original exports have actual Rust implementations in `display-rs/src/port.rs`. The unit passes its genuine rust-anything gate on Linux and the six-host native foundation workflow. Application acceptance remains separate.
+
+## Native platform acceptance
+
+The [native foundation run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878) at `c3b1ee8fde67740a0f3fb85628aaadbccbc7bed1` passes on Linux, macOS and Windows, each on x64 and ARM64. Display passes default/plain tests, strict Clippy, fresh Go/Rust comparisons and compilation on every host, including platform-selected HOME/USERPROFILE and Windows formatting tests. The [runbook](../research/native-ci.md) records aggregate counts, step timings and scope. Local-only platform limits below describe the earlier checkpoint; the hosted run supersedes them.
 
 | Source behavior | Bridge boundary | Additional evidence |
 | --- | --- | --- |
@@ -48,4 +52,4 @@ Ignored `.state/rust-display-feature-*` and `.state/rust-native-consumer.log`
 retain the reports. This is native library compatibility, not application
 command wiring.
 
-Wire real application callers after their dependent commands are ported; preserve the temporary original switch until lift. Do not label a no-op dispatch as wiring. Run native macOS/Windows comparisons, including HOME/USERPROFILE encoding. Test the selected final MSRV, carry the license into packaged artifacts, and rerun final coverage/bench and whole-app replay. The generated gate covers the reference adapter boundary only.
+Wire real application callers after their dependent commands are ported; preserve the temporary original switch until lift. Do not label a no-op dispatch as wiring. Test the selected final MSRV, carry the license into packaged artifacts, and rerun final coverage/bench and whole-app replay. The generated gate covers the reference adapter boundary only.
