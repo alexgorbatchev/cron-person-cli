@@ -1,0 +1,1026 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 5aae1ad..c37687e 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -68,6 +68,7 @@ pub mod report;
+ pub mod risks;
+ pub mod setup;
+ pub mod shadow;
++pub mod source_attribution;
+ pub mod tolerance;
+ pub mod ts;
+ pub mod walk;
+diff --git a/src/gate.rs b/src/gate.rs
+index 38f8b54..513c240 100644
+--- a/src/gate.rs
++++ b/src/gate.rs
+@@ -147,7 +147,7 @@ pub(crate) fn with_local_imports(root: &Path, files: Vec<PathBuf>) -> Vec<PathBu
+     seen.into_iter().collect()
+ }
+ 
+-fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
++pub(crate) fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
+     let mut files = files_under(
+         &manifest.root.join(&manifest.unit),
+         manifest.language.extensions(),
+@@ -163,6 +163,31 @@ fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
+             &ported,
+         ));
+     }
++    let attributed = match crate::source_attribution::load(crate_dir, manifest) {
++        Ok(Some(attribution)) => {
++            let count = attribution.files.len();
++            files = attribution.adapter_files;
++            files.extend(attribution.files);
++            count
++        }
++        Ok(None) => 0,
++        Err(error) => {
++            return Some(Check {
++                name: "size",
++                passed: false,
++                detail: format!("invalid source attribution: {error:#}"),
++                fix: Some("review source-attribution.json and re-record the original".into()),
++            });
++        }
++    };
++    if attributed > 0 {
++        files = files
++            .into_iter()
++            .map(|file| file.canonicalize().unwrap_or(file))
++            .collect();
++        files.sort();
++        files.dedup();
++    }
+     let source: usize = files
+         .iter()
+         .filter_map(|p| std::fs::read_to_string(p).ok())
+@@ -187,8 +212,13 @@ fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
+         name: "size",
+         passed,
+         detail: format!(
+-            "{rust} lines of Rust for {source} lines of {} ({growth:.1}x){}",
++            "{rust} lines of Rust for {source} lines of {} ({growth:.1}x){}{}",
+             manifest.language.name(),
++            if attributed == 0 {
++                String::new()
++            } else {
++                format!("; includes {attributed} verified production files")
++            },
+             if passed {
+                 String::new()
+             } else {
+diff --git a/src/recording.rs b/src/recording.rs
+index a81f213..19076aa 100644
+--- a/src/recording.rs
++++ b/src/recording.rs
+@@ -64,6 +64,9 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
+         return Ok(());
+     };
+     let mut saved = json!({ "unit": m.unit, "files": files, "fingerprint": hash });
++    if let Some(attribution) = crate::source_attribution::load(crate_dir, m)? {
++        saved["source_attribution"] = json!(attribution.fingerprint);
++    }
+     if let Some(c) = coverage {
+         saved["coverage"] = c.clone();
+     }
+@@ -282,8 +285,41 @@ fn spans(lines: impl Iterator<Item = usize>) -> String {
+ /// since `record`. `None` when they did not, or when there is nothing to compare (a recording
+ /// made before fingerprints, or the original not at hand).
+ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
+-    let saved: Value =
+-        serde_json::from_str(&std::fs::read_to_string(crate_dir.join(RECORDED_FROM)).ok()?).ok()?;
++    let attribution = match crate::source_attribution::load(crate_dir, m) {
++        Ok(attribution) => attribution.map(|attribution| attribution.fingerprint),
++        Err(error) => return Some(format!("invalid source attribution: {error:#}")),
++    };
++    let saved: Value = match std::fs::read_to_string(crate_dir.join(RECORDED_FROM))
++        .ok()
++        .and_then(|text| serde_json::from_str(&text).ok())
++    {
++        Some(saved) => saved,
++        None if attribution.is_some() => {
++            return Some(
++                "source attribution requires valid recorded-from.json; re-record the original"
++                    .into(),
++            );
++        }
++        None => return None,
++    };
++    if attribution.is_some()
++        && (saved["unit"].as_str() != Some(m.unit.as_str())
++            || saved["files"].as_u64().is_none_or(|files| files == 0)
++            || saved["fingerprint"].as_str().is_none_or(|hash| {
++                hash.len() != 16 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit())
++            }))
++    {
++        return Some(
++            "source attribution requires complete recording provenance; re-record the original"
++                .into(),
++        );
++    }
++    if saved["source_attribution"].as_str() != attribution.as_deref() {
++        return Some(format!(
++            "source attribution changed: review it and re-run `rust-anything record {}`",
++            crate_dir.display()
++        ));
++    }
+     let (now, _) = fingerprint(m)?;
+     (saved["fingerprint"].as_str()? != now).then(|| {
+         format!(
+diff --git a/src/source_attribution.rs b/src/source_attribution.rs
+new file mode 100644
+index 0000000..df93060
+--- /dev/null
++++ b/src/source_attribution.rs
+@@ -0,0 +1,740 @@
++//! Explicit, fingerprinted production Go files behind a characterization adapter.
++use std::{
++    collections::BTreeSet,
++    fs,
++    path::{Path, PathBuf},
++    process::Command,
++};
++
++use anyhow::{Context, Result, bail, ensure};
++use serde::Deserialize;
++
++use crate::{
++    bridge::Manifest,
++    lang::{Lang, go},
++};
++
++pub const FILE: &str = "source-attribution.json";
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Inventory {
++    schema: String,
++    adapter_unit: String,
++    targets: Vec<Target>,
++    files: Vec<Source>,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Target {
++    goos: String,
++    goarch: String,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "PascalCase")]
++struct Package {
++    dir: PathBuf,
++    import_path: String,
++    module: Option<Module>,
++    #[serde(default)]
++    go_files: Vec<String>,
++    #[serde(default)]
++    cgo_files: Vec<String>,
++    #[serde(default)]
++    incomplete: bool,
++    error: Option<serde_json::Value>,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "PascalCase")]
++struct Module {
++    path: String,
++    dir: PathBuf,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Source {
++    path: String,
++    fingerprint: String,
++    adapter_exports: Vec<String>,
++    rationale: String,
++}
++
++#[derive(Debug)]
++pub struct Attribution {
++    pub adapter_files: Vec<PathBuf>,
++    pub files: Vec<PathBuf>,
++    pub fingerprint: String,
++}
++
++/// Uses the recording format's existing FNV-1a fingerprint convention.
++pub fn fingerprint(bytes: &[u8]) -> String {
++    let mut value = 0xcbf2_9ce4_8422_2325u64;
++    for byte in bytes {
++        value ^= u64::from(*byte);
++        value = value.wrapping_mul(0x0100_0000_01b3);
++    }
++    format!("{value:016x}")
++}
++
++fn production_path(path: &str) -> bool {
++    !path.contains(['\\', ':'])
++        && path.split('/').all(|part| {
++            !matches!(
++                part,
++                "" | "." | ".." | "vendor" | "testdata" | "node_modules" | ".git" | "target"
++            )
++        })
++        && path.ends_with(".go")
++        && !path.ends_with("_test.go")
++        && path
++            .rsplit('/')
++            .next()
++            .is_some_and(|name| !name.starts_with(['_', '.']))
++}
++
++fn root_package_path(root: &Path, path: &Path) -> Result<()> {
++    ensure!(path.starts_with(root), "package escapes source root");
++    for ancestor in path.ancestors().take_while(|ancestor| *ancestor != root) {
++        ensure!(
++            !ancestor.join("go.mod").exists(),
++            "nested modules cannot be attributed: {}",
++            path.display()
++        );
++    }
++    Ok(())
++}
++
++// Match the recorder's workspace isolation, with network/module edits disabled.
++// The explicit targets use cgo-enabled Go source selection; this is not runtime acceptance.
++fn package(root: &Path, directory: &Path, module: &str, target: &Target) -> Result<Package> {
++    let output = Command::new("go")
++        .args(["list", "-e", "-json", "."])
++        .current_dir(directory)
++        .env("GOWORK", "off")
++        .env("GOENV", "off")
++        .env("GOFLAGS", "-mod=readonly")
++        .env("GOPROXY", "off")
++        .env("GOSUMDB", "off")
++        .env("GOPRIVATE", "")
++        .env("GONOPROXY", "")
++        .env("GONOSUMDB", "")
++        .env("GOTOOLCHAIN", "local")
++        .env("CGO_ENABLED", "1")
++        .env("GOOS", &target.goos)
++        .env("GOARCH", &target.goarch)
++        .output()
++        .context("resolving attributed Go package with offline go list")?;
++    ensure!(
++        output.status.success(),
++        "go list failed: {}",
++        String::from_utf8_lossy(&output.stderr)
++    );
++    let package: Package =
++        serde_json::from_slice(&output.stdout).context("decoding go list package")?;
++    ensure!(
++        !package.incomplete && package.error.is_none(),
++        "Go package is not buildable: {}",
++        package
++            .error
++            .as_ref()
++            .map_or(String::new(), ToString::to_string)
++    );
++    let resolved_module = package
++        .module
++        .as_ref()
++        .context("Go package has no module")?;
++    ensure!(
++        resolved_module.path == module && resolved_module.dir.canonicalize()? == root,
++        "Go package resolves outside the source module"
++    );
++    ensure!(
++        package.dir.canonicalize()? == directory,
++        "Go package resolves to a different directory"
++    );
++    Ok(package)
++}
++
++/// No inventory preserves the existing gate. Invalid opt-in data fails closed.
++pub fn load(crate_dir: &Path, manifest: &Manifest) -> Result<Option<Attribution>> {
++    let path = crate_dir.join(FILE);
++    let metadata = match fs::symlink_metadata(&path) {
++        Ok(metadata) => metadata,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        Err(error) => return Err(error).with_context(|| format!("reading {FILE}")),
++    };
++    ensure!(
++        metadata.is_file() && !metadata.is_symlink(),
++        "{FILE} must be a regular file"
++    );
++    ensure!(
++        manifest.language == Lang::Go,
++        "{FILE} supports Go adapters only"
++    );
++    let bytes = fs::read(&path).with_context(|| format!("reading {FILE}"))?;
++    let inventory: Inventory =
++        serde_json::from_slice(&bytes).with_context(|| format!("parsing {FILE}"))?;
++    ensure!(
++        inventory.schema == "rust-anything/source-attribution@1",
++        "unsupported attribution schema"
++    );
++    ensure!(
++        inventory.adapter_unit == manifest.unit,
++        "attribution belongs to a different adapter unit"
++    );
++    ensure!(
++        !inventory.files.is_empty(),
++        "attribution must list production files"
++    );
++    let root = manifest
++        .root
++        .canonicalize()
++        .context("resolving source root")?;
++    let unit_path = root.join(&manifest.unit);
++    let unit = unit_path.canonicalize().context("resolving adapter unit")?;
++    ensure!(unit.starts_with(&root), "adapter unit escapes source root");
++    ensure!(
++        unit == unit_path,
++        "symlinked or non-normal adapter paths are unsupported"
++    );
++    let adapter_directory = if unit.is_file() {
++        unit.parent().context("adapter needs a package")?
++    } else {
++        unit.as_path()
++    };
++    root_package_path(&root, adapter_directory)?;
++    let module_text = fs::read_to_string(root.join("go.mod"))?;
++    let module = go::module_path(&module_text).context("source root must declare a Go module")?;
++    ensure!(
++        !inventory.targets.is_empty() && inventory.targets.len() <= 64,
++        "attribution needs 1 to 64 explicit Go targets"
++    );
++    let mut seen_targets = BTreeSet::new();
++    let mut adapter_files = BTreeSet::new();
++    let mut target_imports = Vec::new();
++    for target in &inventory.targets {
++        ensure!(
++            [&target.goos, &target.goarch]
++                .iter()
++                .all(|value| !value.is_empty()
++                    && value
++                        .bytes()
++                        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())),
++            "invalid Go target"
++        );
++        ensure!(
++            seen_targets.insert((&target.goos, &target.goarch)),
++            "duplicate Go target"
++        );
++        let resolved = package(&root, adapter_directory, &module, target)?;
++        let mut imports = BTreeSet::new();
++        let mut selected = false;
++        for name in resolved.go_files.iter().chain(&resolved.cgo_files) {
++            let file = adapter_directory.join(name);
++            if unit.is_file() && file != unit {
++                continue;
++            }
++            ensure!(
++                production_path(name) && file.canonicalize()? == file,
++                "invalid or symlinked adapter source"
++            );
++            selected = true;
++            for import in go::scan(&fs::read_to_string(&file)?).imports {
++                imports.insert(import.specifier);
++            }
++            adapter_files.insert(file);
++        }
++        ensure!(
++            selected,
++            "adapter is not compiled for {}/{}",
++            target.goos,
++            target.goarch
++        );
++        target_imports.push(imports);
++    }
++    let exports: BTreeSet<&str> = manifest
++        .exports
++        .iter()
++        .map(|export| export.name.as_str())
++        .collect();
++    let mut seen = BTreeSet::new();
++    let mut files = Vec::new();
++    let mut snapshot = bytes;
++    snapshot.push(0);
++    snapshot.extend_from_slice(module_text.as_bytes());
++    for source in inventory.files {
++        ensure!(
++            production_path(&source.path),
++            "invalid production Go path: {}",
++            source.path
++        );
++        ensure!(
++            !source.rationale.trim().is_empty(),
++            "missing rationale: {}",
++            source.path
++        );
++        ensure!(
++            !source.adapter_exports.is_empty(),
++            "missing adapter export mapping: {}",
++            source.path
++        );
++        let mut mapped = BTreeSet::new();
++        for export in &source.adapter_exports {
++            ensure!(
++                exports.contains(export.as_str()) && mapped.insert(export),
++                "unknown or duplicate adapter export: {export}"
++            );
++        }
++        let lexical = root.join(&source.path);
++        let file = lexical
++            .canonicalize()
++            .with_context(|| format!("resolving {}", source.path))?;
++        ensure!(
++            file.starts_with(&root) && file.is_file(),
++            "production file escapes source root or is not a file: {}",
++            source.path
++        );
++        ensure!(
++            file == lexical,
++            "symlinked production paths are unsupported: {}",
++            source.path
++        );
++        ensure!(
++            seen.insert(file.clone()),
++            "duplicate production file: {}",
++            source.path
++        );
++        ensure!(
++            !adapter_files
++                .iter()
++                .any(|adapter| adapter.canonicalize().is_ok_and(|adapter| adapter == file)),
++            "adapter cannot attribute itself: {}",
++            source.path
++        );
++        let parent = lexical
++            .parent()
++            .context("production file needs a package")?;
++        root_package_path(&root, parent)?;
++        let relative_package = parent
++            .strip_prefix(&root)?
++            .to_string_lossy()
++            .replace('\\', "/");
++        let package_name = if relative_package.is_empty() {
++            module.clone()
++        } else {
++            format!("{module}/{relative_package}")
++        };
++        ensure!(
++            target_imports
++                .iter()
++                .any(|imports| imports.contains(&package_name)),
++            "production package is not directly imported by the adapter: {package_name}"
++        );
++        let mut compiled = false;
++        for (target, imports) in inventory.targets.iter().zip(&target_imports) {
++            if !imports.contains(&package_name) {
++                continue;
++            }
++            let resolved = package(&root, parent, &module, target)?;
++            ensure!(
++                resolved.import_path == package_name,
++                "Go package import identity differs"
++            );
++            compiled |= resolved
++                .go_files
++                .iter()
++                .chain(&resolved.cgo_files)
++                .any(|name| parent.join(name) == file);
++        }
++        ensure!(
++            compiled,
++            "production file is not compiled for any declared target: {}",
++            source.path
++        );
++        let contents = fs::read(&file)?;
++        if fingerprint(&contents) != source.fingerprint {
++            bail!(
++                "production fingerprint changed: {} (review and re-record)",
++                source.path
++            );
++        }
++        snapshot.push(0);
++        snapshot.extend_from_slice(source.path.as_bytes());
++        snapshot.push(0);
++        snapshot.extend_from_slice(&contents);
++        files.push(file);
++    }
++    Ok(Some(Attribution {
++        adapter_files: adapter_files.into_iter().collect(),
++        files,
++        fingerprint: fingerprint(&snapshot),
++    }))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::{Value, json};
++    use std::sync::atomic::{AtomicU64, Ordering};
++
++    static NEXT: AtomicU64 = AtomicU64::new(0);
++    struct Fixture(PathBuf);
++    impl Fixture {
++        fn new() -> Self {
++            let nonce = std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap()
++                .as_nanos();
++            let path = std::env::temp_dir().join(format!(
++                "rust-attribution-{}-{nonce}-{}",
++                std::process::id(),
++                NEXT.fetch_add(1, Ordering::Relaxed)
++            ));
++            fs::create_dir(&path).unwrap();
++            let fixture = Self(path);
++            for directory in ["adapter", "original", "port"] {
++                fs::create_dir(fixture.0.join(directory)).unwrap();
++            }
++            fs::write(fixture.0.join("go.mod"), "module example.org/app\n").unwrap();
++            fs::write(fixture.0.join("adapter/adapter.go"), "package adapter\nimport \"example.org/app/original\"\nfunc Run() string { return original.Value() }\n").unwrap();
++            fs::write(
++                fixture.0.join("original/value.go"),
++                "package original\nfunc Value() string { return \"ok\" }\n",
++            )
++            .unwrap();
++            fixture
++        }
++        fn manifest(&self) -> Manifest {
++            serde_json::from_value(json!({"schema":"rust-anything/bridge@1", "root":self.0, "unit":"adapter/", "language":"go", "kind":"ffi", "crate_name":"test-rs", "exports":[{"name":"Run", "file":"adapter/adapter.go", "line":3, "params":[], "returns":"string", "is_async":false, "is_generator":false, "type_params":[], "uses_instanceof":false}], "classes":[], "js_only":[]})).unwrap()
++        }
++        fn inventory(&self) -> Value {
++            json!({"schema":"rust-anything/source-attribution@1", "adapter_unit":"adapter/", "targets":[{"goos":"linux","goarch":"amd64"}], "files":[{"path":"original/value.go", "fingerprint":fingerprint(&fs::read(self.0.join("original/value.go")).unwrap()), "adapter_exports":["Run"], "rationale":"Run calls original.Value"}]})
++        }
++        fn write(&self, inventory: &Value) {
++            fs::write(
++                self.0.join("port").join(FILE),
++                serde_json::to_vec(inventory).unwrap(),
++            )
++            .unwrap();
++        }
++        fn load(&self) -> Result<Option<Attribution>> {
++            load(&self.0.join("port"), &self.manifest())
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) {
++            if let Err(error) = fs::remove_dir_all(&self.0) {
++                eprintln!("fixture cleanup failed: {error}");
++                assert!(std::thread::panicking(), "fixture cleanup failed");
++            }
++        }
++    }
++
++    #[test]
++    fn opt_in_preserves_default_and_checks_exact_production_bytes() {
++        let fixture = Fixture::new();
++        assert!(fixture.load().unwrap().is_none());
++        fixture.write(&fixture.inventory());
++        assert_eq!(fixture.load().unwrap().unwrap().files.len(), 1);
++        fs::write(
++            fixture.0.join("original/value.go"),
++            "package original\nfunc Value() string { return \"changed\" }\n",
++        )
++        .unwrap();
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("fingerprint changed")
++        );
++    }
++
++    #[test]
++    fn rejects_invalid_scope_and_export_mappings() {
++        let fixture = Fixture::new();
++        for inventory in [
++            json!({"schema":"unknown", "adapter_unit":"adapter/", "files":[]}),
++            json!({"schema":"rust-anything/source-attribution@1", "adapter_unit":"other/", "files":[]}),
++            json!({"schema":"rust-anything/source-attribution@1", "adapter_unit":"adapter/", "files":[]}),
++        ] {
++            fixture.write(&inventory);
++            assert!(fixture.load().is_err());
++        }
++        for exports in [json!([]), json!(["Unknown"]), json!(["Run", "Run"])] {
++            let mut inventory = fixture.inventory();
++            inventory["files"][0]["adapter_exports"] = exports;
++            fixture.write(&inventory);
++            assert!(fixture.load().is_err());
++        }
++        let mut inventory = fixture.inventory();
++        inventory["files"][0]["rationale"] = json!("");
++        fixture.write(&inventory);
++        assert!(fixture.load().is_err());
++        inventory = fixture.inventory();
++        inventory["unexpected"] = json!(true);
++        fixture.write(&inventory);
++        assert!(fixture.load().is_err());
++        inventory = fixture.inventory();
++        inventory["files"][0]["unexpected"] = json!(true);
++        fixture.write(&inventory);
++        assert!(fixture.load().is_err());
++        fixture.write(&fixture.inventory());
++        let mut manifest = fixture.manifest();
++        manifest.language = Lang::Ts;
++        assert!(load(&fixture.0.join("port"), &manifest).is_err());
++    }
++
++    #[test]
++    fn rejects_padding_escape_missing_duplicates_and_nested_modules() {
++        let fixture = Fixture::new();
++        for path in [
++            "../value.go",
++            "/value.go",
++            "C:/value.go",
++            "original\\value.go",
++            "original//value.go",
++            "original/./value.go",
++            "original/value_test.go",
++            "vendor/value.go",
++            "testdata/value.go",
++            "original/missing.go",
++            "adapter/adapter.go",
++        ] {
++            let mut inventory = fixture.inventory();
++            inventory["files"][0]["path"] = json!(path);
++            fixture.write(&inventory);
++            assert!(fixture.load().is_err(), "{path}");
++        }
++        let mut inventory = fixture.inventory();
++        let entry = inventory["files"][0].clone();
++        inventory["files"].as_array_mut().unwrap().push(entry);
++        fixture.write(&inventory);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("duplicate")
++        );
++        fs::create_dir(fixture.0.join("unrelated")).unwrap();
++        fs::copy(
++            fixture.0.join("original/value.go"),
++            fixture.0.join("unrelated/value.go"),
++        )
++        .unwrap();
++        inventory = fixture.inventory();
++        inventory["files"][0]["path"] = json!("unrelated/value.go");
++        fixture.write(&inventory);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("not directly imported")
++        );
++        fixture.write(&fixture.inventory());
++        fs::write(
++            fixture.0.join("original/go.mod"),
++            "module other.org/dependency\n",
++        )
++        .unwrap();
++        // Package resolution can reject the now-missing import before scope validation.
++        assert!(fixture.load().is_err());
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn rejects_symlink_escape_and_aliases() {
++        use std::os::unix::fs::symlink;
++        let fixture = Fixture::new();
++        let external = Fixture::new();
++        fs::remove_file(fixture.0.join("original/value.go")).unwrap();
++        symlink(
++            external.0.join("original/value.go"),
++            fixture.0.join("original/value.go"),
++        )
++        .unwrap();
++        fixture.write(&fixture.inventory());
++        assert!(fixture.load().unwrap_err().to_string().contains("escapes"));
++        fs::remove_file(fixture.0.join("original/value.go")).unwrap();
++        fs::copy(
++            external.0.join("original/value.go"),
++            fixture.0.join("original/value.go"),
++        )
++        .unwrap();
++        symlink(
++            fixture.0.join("original/value.go"),
++            fixture.0.join("original/alias.go"),
++        )
++        .unwrap();
++        let mut inventory = fixture.inventory();
++        let mut alias = inventory["files"][0].clone();
++        alias["path"] = json!("original/alias.go");
++        inventory["files"].as_array_mut().unwrap().push(alias);
++        fixture.write(&inventory);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("symlinked")
++        );
++    }
++
++    #[test]
++    fn rejects_ignored_files_and_validates_explicit_target_selection() {
++        let fixture = Fixture::new();
++        for (path, contents) in [
++            (
++                "original/_padding.go",
++                "package original\nconst Padding = 1\n",
++            ),
++            (
++                "original/.padding.go",
++                "package original\nconst Padding = 1\n",
++            ),
++            (
++                "original/omitted.go",
++                "//go:build ignore\n\npackage original\nconst Padding = 1\n",
++            ),
++            (
++                "original/never.go",
++                "//go:build custom_unselected_tag\n\npackage original\nconst Padding = 1\n",
++            ),
++        ] {
++            fs::write(fixture.0.join(path), contents).unwrap();
++            let mut inventory = fixture.inventory();
++            inventory["files"][0]["path"] = json!(path);
++            inventory["files"][0]["fingerprint"] = json!(fingerprint(contents.as_bytes()));
++            fixture.write(&inventory);
++            assert!(fixture.load().is_err(), "{path}");
++            fs::remove_file(fixture.0.join(path)).unwrap();
++        }
++        let path = "original/value_windows.go";
++        let contents = "package original\nconst WindowsValue = 1\n";
++        fs::write(fixture.0.join(path), contents).unwrap();
++        let mut inventory = fixture.inventory();
++        inventory["files"][0]["path"] = json!(path);
++        inventory["files"][0]["fingerprint"] = json!(fingerprint(contents.as_bytes()));
++        fixture.write(&inventory);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("not compiled")
++        );
++        inventory["targets"]
++            .as_array_mut()
++            .unwrap()
++            .push(json!({"goos":"windows","goarch":"amd64"}));
++        fixture.write(&inventory);
++        assert_eq!(fixture.load().unwrap().unwrap().files.len(), 1);
++        for targets in [
++            json!([]),
++            json!([{"goos":"unknown","goarch":"amd64"}]),
++            json!([{"goos":"linux","goarch":"amd64"},{"goos":"linux","goarch":"amd64"}]),
++        ] {
++            inventory["targets"] = targets;
++            fixture.write(&inventory);
++            assert!(fixture.load().is_err());
++        }
++    }
++
++    #[test]
++    fn rejects_nested_adapter_modules_and_excludes_adapter_tests_from_credit() {
++        let fixture = Fixture::new();
++        fs::write(
++            fixture.0.join("adapter/adapter_test.go"),
++            "package adapter\nfunc ExampleRun() {}\n",
++        )
++        .unwrap();
++        fs::create_dir(fixture.0.join("port/src")).unwrap();
++        fs::write(
++            fixture.0.join("port/src/port.rs"),
++            "pub fn f() {}\n".repeat(66),
++        )
++        .unwrap();
++        fixture.write(&fixture.inventory());
++        let check = crate::gate::size_check(&fixture.0.join("port"), &fixture.manifest()).unwrap();
++        assert!(!check.passed);
++        assert!(check.detail.contains("66 lines of Rust for 5 lines"));
++        fs::write(fixture.0.join("adapter/go.mod"), "module example.org/app\n").unwrap();
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("nested modules")
++        );
++    }
++
++    #[test]
++    fn opt_in_requires_complete_recording_metadata_but_legacy_absence_is_unchanged() {
++        let fixture = Fixture::new();
++        let port = fixture.0.join("port");
++        let manifest = fixture.manifest();
++        assert!(crate::recording::stale(&port, &manifest).is_none());
++        fixture.write(&fixture.inventory());
++        assert!(crate::recording::stale(&port, &manifest).is_some());
++        for metadata in ["not JSON", "{}", "{\"source_attribution\":null}"] {
++            fs::write(port.join("recorded-from.json"), metadata).unwrap();
++            assert!(crate::recording::stale(&port, &manifest).is_some());
++        }
++        crate::recording::save_fingerprint(&port, &manifest, None).unwrap();
++        assert!(crate::recording::stale(&port, &manifest).is_none());
++        fs::remove_file(port.join("recorded-from.json")).unwrap();
++        assert!(crate::recording::stale(&port, &manifest).is_some());
++    }
++
++    #[test]
++    fn attribution_changes_invalidate_recording_and_removal_is_not_a_bypass() {
++        let fixture = Fixture::new();
++        let port = fixture.0.join("port");
++        let manifest = fixture.manifest();
++        crate::recording::save_fingerprint(&port, &manifest, None).unwrap();
++        assert!(crate::recording::stale(&port, &manifest).is_none());
++        fixture.write(&fixture.inventory());
++        assert!(crate::recording::stale(&port, &manifest).is_some());
++        crate::recording::save_fingerprint(&port, &manifest, None).unwrap();
++        assert!(crate::recording::stale(&port, &manifest).is_none());
++        let mut inventory = fixture.inventory();
++        inventory["files"][0]["rationale"] = json!("Reviewed source mapping");
++        fixture.write(&inventory);
++        assert!(crate::recording::stale(&port, &manifest).is_some());
++        crate::recording::save_fingerprint(&port, &manifest, None).unwrap();
++        fs::remove_file(port.join(FILE)).unwrap();
++        assert!(crate::recording::stale(&port, &manifest).is_some());
++    }
++
++    #[test]
++    fn size_limit_retains_adapter_lines_and_exact_original_threshold() {
++        let fixture = Fixture::new();
++        let port = fixture.0.join("port");
++        fs::create_dir(port.join("src")).unwrap();
++        let rust = |lines: usize| {
++            (0..lines)
++                .map(|index| format!("pub fn f{index}() {{}}\n"))
++                .collect::<String>()
++        };
++        fs::write(port.join("src/port.rs"), rust(60)).unwrap();
++        let manifest = fixture.manifest();
++        assert!(!crate::gate::size_check(&port, &manifest).unwrap().passed);
++        fixture.write(&fixture.inventory());
++        let check = crate::gate::size_check(&port, &manifest).unwrap();
++        assert!(check.passed);
++        assert!(check.detail.contains("60 lines of Rust for 5 lines"));
++        fs::write(port.join("src/port.rs"), rust(65)).unwrap();
++        assert!(crate::gate::size_check(&port, &manifest).unwrap().passed);
++        fs::write(port.join("src/port.rs"), rust(66)).unwrap();
++        assert!(!crate::gate::size_check(&port, &manifest).unwrap().passed);
++        fs::write(fixture.0.join("original/value.go"), "package original\n").unwrap();
++        let check = crate::gate::size_check(&port, &manifest).unwrap();
++        assert!(!check.passed);
++        assert!(check.detail.contains("invalid source attribution"));
++    }
++}
+diff --git a/README.md b/README.md
+index 3fe592b..4f16610 100644
+--- a/README.md
++++ b/README.md
+@@ -245,6 +245,11 @@ rust-anything bench rust/fuzzy-rs                      # faster? the verdict say
+ rust-anything gate rust/fuzzy-rs                       # done means this passes
+ ```
+ 
++Go characterization adapters can opt into [explicit production-source attribution](docs/source-attribution.md).
++The inventory identifies the original files exercised by an adapter, requires explicit Go targets and
++fresh recording provenance, and preserves the `3x + 50` size limit. It requires offline Go package
++resolution; source selection does not establish native build or execution acceptance.
++
+ rust-anything does not translate code: your coding agent (Claude Code, Codex, Cursor, OpenCode, ...) or you write
+ the Rust. rust-anything supplies what an agent cannot guess reliably: where the time goes, what to port
+ first and in which order, a bridge so the rest of the code calls the Rust with its API unchanged,
+diff --git a/docs/install.md b/docs/install.md
+index d0eb8fa..7ad2369 100644
+--- a/docs/install.md
++++ b/docs/install.md
+@@ -15,6 +15,13 @@ with the FFI extension, the .NET SDK (`dotnet`) for C#, and PowerShell 7.4+ (`pw
+ `cargo install wasm-bindgen-cli --version <the crate's wasm-bindgen version> --locked`; `build` names
+ the exact version.
+ 
++Go adapters using [production-source attribution](source-attribution.md) also need a local Go
++toolchain compatible with the source module and all module dependencies already available locally.
++Attribution resolves explicitly declared targets with offline `go list`, workspaces disabled and
++`CGO_ENABLED=1`. Go may query a C compiler for cgo source selection; a successful inventory check
++does not prove C compilation, linking or native execution. Nested modules and symlinked source
++layouts are unsupported. Attribution requires complete, fresh recording metadata.
++
+ ### Windows
+ 
+ Native Windows CI uses the `x86_64-pc-windows-msvc` Rust target. Install the stable MSVC
+@@ -92,3 +99,4 @@ rust-anything setup --remove && npm uninstall -g rust-anything # remove (npm)
+ 
+ `setup --remove` takes out only rust-anything's entries; the copies it saved
+ (`<file>.rust-anything.bak`) stay until you delete them.
++
+diff --git a/docs/source-attribution.md b/docs/source-attribution.md
+new file mode 100644
+index 0000000..514a6ae
+--- /dev/null
++++ b/docs/source-attribution.md
+@@ -0,0 +1,105 @@
++---
++created_on: 2026-11-25 10:25
++last_modified: 2026-11-25 10:25
++status: current
++---
++
++# Production-source attribution for Go adapters
++
++This guide is for maintainers porting Go APIs through a characterization adapter. An optional
++`source-attribution.json` beside the port's `rust-anything.json` identifies the original production
++files the adapter exercises. The size gate counts the selected adapter files and attributed
++production files once each, while retaining the limit of three times the original lines plus 50.
++With no inventory, the existing size and recording rules apply unchanged.
++
++## Requirements and limits
++
++Use a locally installed Go toolchain compatible with the source module and locally available module
++dependencies. Package selection runs `go list -e -json .` with workspaces and Go environment files
++disabled, read-only modules, network proxies and checksum lookup disabled, `GOTOOLCHAIN=local`,
++`CGO_ENABLED=1`, and each declared `GOOS`/`GOARCH`. Inherited build tags are cleared. Missing Go,
++unavailable dependencies or package-resolution errors reject attribution. Go can query a C compiler
++during cgo selection. Success proves source selection, not compilation, linking, behavior or native
++platform acceptance; run those checks separately for every supported target.
++
++Only Go adapters in the root Go module are supported. Production files must belong to that same
++module and to packages directly imported by the selected adapter source. Nested modules, symlinked
++adapter or production paths, external dependency files, adapter self-attribution, duplicate files,
++test files, Go-ignored files and excluded directories such as `vendor` and `testdata` are rejected.
++An attributed file must be selected as `GoFiles` or `CgoFiles` for at least one declared target on
++which the adapter directly imports its package. Custom build tags are unsupported.
++
++File membership and mapped export names do not prove that every function in a file is exercised.
++Review the calls and the behavioral evidence before accepting the mapping. An inventory cannot
++replace parity, coverage, failure-path, performance or native-platform checks.
++
++## Inventory contract
++
++All paths are normalized, forward-slash paths relative to the original source root specified by
++the port manifest. `adapter_unit` must exactly match that manifest's `unit`, whether it identifies
++a file or a directory. Unknown fields fail validation at every level.
++
++| Field | Required value |
++| --- | --- |
++| `schema` | Exactly `rust-anything/source-attribution@1`. |
++| `adapter_unit` | The manifest's exact adapter unit string. |
++| `targets` | One to 64 unique objects with `goos` and `goarch`, each a nonempty lowercase ASCII letter/digit string. Go must recognize and resolve the target. |
++| `files` | A nonempty list of production-file mappings. |
++| `files[].path` | An existing regular `.go` file within the source root, with no absolute path, backslash, colon, empty, `.` or `..` component. |
++| `files[].fingerprint` | The exact lowercase, 16-digit hexadecimal FNV-1a 64-bit fingerprint of the file's bytes. |
++| `files[].adapter_exports` | A nonempty list of unique names present in the manifest's exports. |
++| `files[].rationale` | A nonempty explanation of the original behavior reached through those exports. |
++
++For example, suppose the root module is `example.org/app`, `adapter/adapter.go` exposes `Run`
++and directly imports `example.org/app/original`. If `original/value.go` contains exactly:
++
++```go
++package original
++
++func Value() int { return 7 }
++```
++
++including its final newline, the corresponding inventory is:
++
++```json
++{
++  "schema": "rust-anything/source-attribution@1",
++  "adapter_unit": "adapter/adapter.go",
++  "targets": [{ "goos": "linux", "goarch": "amd64" }],
++  "files": [{
++    "path": "original/value.go",
++    "fingerprint": "38b5544c6e031874",
++    "adapter_exports": ["Run"],
++    "rationale": "Run calls original.Value and records its returned integer."
++  }]
++}
++```
++
++Use the actual bytes of each production file. This optional Python 3 helper prints the required
++fingerprint without changing the file:
++
++```sh
++python3 -c 'import pathlib,sys; h=0xcbf29ce484222325; data=pathlib.Path(sys.argv[1]).read_bytes(); exec("for b in data:\n h=((h^b)*0x100000001b3)&0xffffffffffffffff"); print(f"{h:016x}")' original/value.go
++```
++
++## Record and validate
++
++1. Review the production calls and choose the exact adapter unit, export mappings and targets.
++2. Write the inventory beside `rust-anything.json`, using current file fingerprints.
++3. Record the actual original again, preserving the inputs needed to reach its behavior. For a
++   port at `rust/value-rs`, run `rust-anything record rust/value-rs`, retaining any required
++   `--inputs` or other recording options from the existing workflow.
++4. Run `rust-anything diff rust/value-rs` and `rust-anything gate rust/value-rs`. Investigate every
++   mismatch and every failing check. Attribution does not waive the unchanged size limit.
++
++Recording saves an attribution fingerprint covering the inventory bytes, the root `go.mod` and
++the attributed production paths and bytes. The normal original-unit fingerprint is also required.
++Adding, removing or editing the inventory, changing its rationale or targets, or changing the
++module or production files invalidates existing provenance. Missing, malformed or incomplete
++`recorded-from.json` also fails when attribution is enabled. Review changed sources and record the
++actual original again; do not hand-edit provenance or expected results to clear a failure.
++
++Removing the inventory from an attributed recording makes that recording stale. After an
++intentional return to the default workflow, re-record without the inventory; the default size
++denominator applies again. No source-attribution file grants broader publication or migration
++approval.

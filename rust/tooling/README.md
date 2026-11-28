@@ -1,0 +1,54 @@
+---
+created_on: 2026-11-28 08:02
+last_modified: 2026-11-28 08:02
+status: current
+---
+
+# Migration tool source accounting
+
+The Go characterization adapters call production packages. The migration's size
+gate counts those actual implementations through an explicit, reviewed
+`source-attribution.json` beside each affected crate. The limit remains three
+times the original effective lines plus 50. This does not grant behavioral,
+coverage or platform acceptance.
+
+[`source-attribution.patch`](source-attribution.patch) applies to
+[`rust-anything` commit 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b](https://github.com/erkamyaman/rust-anything/commit/93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b),
+version 4.1.0. Its SHA-256 is
+`369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb`.
+The included upstream code and documentation retain their
+[MIT license](LICENSE-rust-anything). This is a local tool modification, not an
+upstream release.
+
+From the repository root, reproduce the tool without modifying application
+sources or recorded expectations:
+
+```sh
+mkdir -p .tmp
+tool_source=$(mktemp -d .tmp/rust-anything-source.XXXXXX)
+git clone https://github.com/erkamyaman/rust-anything.git "$tool_source"
+git -C "$tool_source" checkout --detach 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b
+git -C "$tool_source" apply --check "$PWD/rust/tooling/source-attribution.patch"
+git -C "$tool_source" apply "$PWD/rust/tooling/source-attribution.patch"
+cargo test --manifest-path "$tool_source/Cargo.toml" --target-dir "$PWD/.cache/rust-source-attribution-target" --locked --lib
+cargo clippy --manifest-path "$tool_source/Cargo.toml" --target-dir "$PWD/.cache/rust-source-attribution-target" --locked --all-targets -- -D warnings
+cargo install --path "$tool_source" --target-dir "$PWD/.cache/rust-source-attribution-target" --locked --force
+```
+
+Stop consumers and remove the invocation's exact `tool_source` scratch directory
+after installation. Keep normal incremental caches. Restart any already running
+migration MCP process, or invoke the newly installed CLI explicitly.
+
+The patch adds `docs/source-attribution.md` with the complete inventory contract.
+Source files must be real production Go files in the root module and directly
+imported by the adapter. Tests, ignored files, symlink paths, nested modules and
+external dependencies are rejected. Explicit Go targets are checked using
+offline package selection; this does not execute or compile those platforms.
+An inventory fingerprints the selected files and requires genuine fresh
+recordings. Missing, malformed or stale provenance fails closed. Removing the
+inventory does not silently restore acceptance of an attributed recording.
+
+The activated patch passes 374 upstream library tests and all-target Clippy
+with warnings denied. Independent review exercised 100 isolated source-selection
+and provenance checks. Each application crate still needs its own gate, native
+tests and whole-application replay.
