@@ -24,6 +24,17 @@
         "hook"
       ],
       "switch": "RUST_ANYTHING_UNIT_HOOK"
+    },
+    {
+      "name": "store",
+      "crate": "store-rs",
+      "path": "../store-rs",
+      "commands": [
+        "dir",
+        "allow",
+        "deny"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_STORE"
     }
   ]
 }

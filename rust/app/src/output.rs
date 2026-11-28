@@ -59,3 +59,10 @@ pub fn report_error(error: &[u8]) -> ExitCode {
     }
     ExitCode::FAILURE
 }
+
+pub fn write_stdout(bytes: &[u8]) -> ExitCode {
+    match io::stdout().lock().write_all(bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => report_error(&write_error("/dev/stdout", error)),
+    }
+}

@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-28 10:01
+  last_modified: 2026-11-28 10:42
   status: current
 ---
 
@@ -202,7 +202,9 @@ Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. M
 
 ### Rust migration testing
 
-The default build remains Go. For migration checks, build the reference with `go build -o bin/cron-person-go-reference ./cmd/cron-person`, then run `cargo build --manifest-path rust/app/Cargo.toml --locked`. The temporary entry point is `rust/app/target/debug/cron-person`. It generates bash/zsh/fish hooks natively and delegates other forms and commands to the Go reference. `RUST_ANYTHING_UNIT_HOOK=original` forces hook generation back to Go; `RUST_ANYTHING_FALLBACK_LOG=<path>` appends one line per fallback invocation. Run fixture-isolated replay with `rust-anything app replay . --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person' --json`; the fixture observes both native and fallback paths. Read `rust/MAP.md` before further migration work.
+The default build remains Go. For migration checks, build the reference with `go build -o bin/cron-person-go-reference ./cmd/cron-person`, then run `cargo build --manifest-path rust/app/Cargo.toml --locked`. The temporary entry point is `rust/app/target/debug/cron-person`. It performs hook generation/export and directory allow/deny/check/status, including root allow/deny aliases, through native libraries; unported command forms delegate to the Go reference. `RUST_ANYTHING_UNIT_HOOK=original` forces both hook operations back to Go; `RUST_ANYTHING_UNIT_STORE=original` does the same for directory operations. `RUST_ANYTHING_FALLBACK_LOG=<path>` appends one line per fallback invocation. Run fixture-isolated replay with `bun rust/reference/cli-acceptance.mjs --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person'`; it preserves the genuine comparator report and accepts only exact approved authorization diagnostics. Read `rust/MAP.md` before further migration work.
+
+The Rust authorization store uses Serde/Chrono JSON and timestamp semantics. Malformed authorization JSON therefore has Rust diagnostics. Authorizing a Unix directory whose name contains invalid UTF-8 fails serialization without persisting approval; byte-oriented syntax checking, status output, revocation and filesystem diagnostics retain raw bytes. This authorization-data exception does not apply to configuration or run history.
 
 ### Reporting defects
 

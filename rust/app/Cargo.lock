@@ -140,7 +140,9 @@ dependencies = [
 name = "cron-person"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "clap",
+ "cronrc-rs",
  "display-rs",
  "filelock-rs",
  "hook-export-rs",

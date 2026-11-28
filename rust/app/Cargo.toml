@@ -17,6 +17,8 @@ filelock-rs = { path = "../filelock-rs", default-features = false }
 display-rs = { path = "../display-rs", default-features = false }
 store-rs = { path = "../store-rs", default-features = false }
 hook-export-rs = { path = "../hook-export-rs", default-features = false }
+cronrc-rs = { path = "../cronrc-rs", default-features = false }
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

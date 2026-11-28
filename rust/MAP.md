@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-28 10:01
+last_modified: 2026-11-28 10:42
 status: current
 ---
 
@@ -11,19 +11,20 @@ Goal: a standalone Rust cron-person preserving the CLI, persisted state, platfor
 | Order | Unit | State | Evidence / coverage ledger |
 | --- | --- | --- | --- |
 | 0 | Full CLI/HTTP baseline | recorded | [Ledger](units/application-baseline.md): 556/556 original CLI and 337/337 HTTP; 34 inspected pre-change screenshots |
-| 1 | Rust front door | native shell generation and export | 554 exact CLI cases and two exact approved JSON diagnostics; 537 Go fallbacks; both kill switches pass 556 exact cases; 337/337 HTTP through Go |
-| 2 | display | library published as 8bb6179 | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; application/native-platform acceptance pending |
+| 1 | Rust front door | native hook and directory operations | [Application ledger](units/application-baseline.md): 548 exact CLI cases plus eight exact approved JSON diagnostics; 450 Go fallbacks; combined kill switches restore 556 exact cases; 17 process tests and blind-reviewed captures pass; 337/337 HTTP through Go |
+| 2 | display | library published as 8bb6179; six-host native checks pass | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; full application acceptance pending |
 | 3 | cronrc | library integrated as 3141923; loader decision pending | [Ledger](units/cronrc.md): all 12 gates and 830 cases; original 777-case prefix and sole approved panic-to-error difference retained; named-IANA/custom-ZONEINFO behavior incomplete |
-| 3 | filelock | library published as db231f9 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons, 116 Linux process assertions; application/native-platform acceptance pending |
+| 3 | filelock | library published as db231f9; six-host repairs in c3b1ee8 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons; native contention checks pass on all six hosts; full application acceptance pending |
 | 3 | config | library integrated as c9aac39 | [Ledger](units/config.md): all 12 gates, 892 exact comparisons, 98.78% lines / 98.08% functions; 533/536 source lines; application/native-platform acceptance pending |
 | 4 | history | library integrated as dc74ed3, repaired in 82ed2d4 | [Ledger](units/history.md): all 12 gates, 3,971 exact comparisons, 305 Linux process assertions, 94.79% lines; application/native-platform acceptance pending |
 | 4 | store | library integrated as 964110e; raw diagnostics repaired in 7c1a5a8 | [Ledger](units/store.md): all 12 gates, 93 cases with 16 approved authorization-data differences, 160 Linux assertions; raw path bytes survive Store and Cronrc contexts; native hook-export integration passes |
 | 5 | crontab | independent operations published as 51c009f | [Ledger](units/crontab.md): all 12 gates and 1,793 exact comparisons; generation/store sync, Windows commands and application acceptance open |
+| 5 | crontab store integration | claimed by crontab-sync worker, 2026-11-28 | Native generation, preview, serialized sync and uninstall; separate genuine adapters and gates; application wiring remains parent-owned |
 | 5 | hook | generation published as 687ba4e; export library as 0e77f7a | [Generation](units/hook.md) passes all 12 gates and 468 exact comparisons. [Export](units/hook-export.md) passes all 12 gates, 104 cases with one approved JSON difference and 96.60% line coverage; native CLI/process/visual checks pass |
 | 5 | runner | library integrated as aaba87f | [Ledger](units/runner.md): all 12 gates, 318 cases with three approved authorization-data differences, 131 Linux lifecycle assertions, 91.35% lines / 90.11% functions; application/native-platform acceptance pending |
 | 6 | CLI/dashboard | open | Complete command/help/attachment and HTTP/static/security contracts |
-| 7 | Build/release helpers | isolated bootstrap published as d4515f3 | [Ledger](units/bootstrap.md): all 12 Linux gates and 169 observations; fake tools preserve installed state; three terminal pairs pass blind review; platform/recipe integration open |
-| 7 | Native six-platform CI | published as 9edd8d7; repair delivery awaits integration | [Runbook](research/native-ci.md), [first run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831): all six hosts executed and failed; process/locking/fixture repairs have partial Linux validation, with final coverage, gates and native rerun open |
+| 7 | Build/release helpers | isolated bootstrap published as d4515f3; six-host repairs in c3b1ee8 | [Ledger](units/bootstrap.md): all 12 Linux gates and 169 observations; six-host process tests pass; fake tools preserve installed state; three terminal pairs pass blind review; recipe integration open |
+| 7 | Native six-platform CI | five foundation libraries pass on all six hosts at c3b1ee8 | [Runbook](research/native-ci.md), [native run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46175452878): 69,634 fresh comparisons, zero differences; default/plain tests, strict Clippy and compilation pass on every host; application qualification remains open |
 | 8 | Lift/default build | open | All unit gates, complete replay, zero fallbacks, native platforms, coverage, UI, capacity and daemon evidence required |
 
 No complete application unit is accepted on all six platforms. Unit ledgers inventory source APIs, side effects, adapters, observations, native tests and unresolved gaps. A passing generated gate alone never closes a source unit. Generate `PORT_MAP.md` with `rust-anything map --write` at checkpoints and reconcile its measured state with this plan.

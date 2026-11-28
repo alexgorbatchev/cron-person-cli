@@ -1,12 +1,24 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-28 10:01
+last_modified: 2026-11-28 10:50
 status: current
 ---
 
 # Application characterization boundary
 
-This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs shell generation and export natively; unported commands still delegate to Go.
+This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook and directory operations natively; unported command forms still delegate to Go.
+
+## Native directory checkpoint
+
+Directory allow/deny/check/status and root allow/deny aliases consume the real native Store and Cronrc libraries. Store loading precedes discovery except for syntax checking. Status parses the inspected snapshot; output preserves raw Unix bytes and human/agent formatting. Authorization JSON/timestamp semantics follow ADR-011: invalid-UTF-8 directory approval fails Serde serialization instead of persisting Go's replacement-character path. Syntax checking, status, revocation and filesystem diagnostics remain byte-oriented. Help, unknown flags, excess arguments and unported forms retain explicit Go fallback.
+
+All 17 application process tests pass in 0.513 s, including six directory tests covering actual mutations, nearest-ancestor discovery, syntax and load-error ordering, changed/missing files, global flags, kill switches, raw bytes, failed stdout writes and closed-stream SIGPIPE. Strict all-target Clippy passes in 0.577 s. First-party coverage includes every application source file: 445/474 lines (93.88%) and 43/47 functions (91.49%) in 2.146 s. All 17 tests run under instrumentation; test/dependency code is excluded. Its 35,282,944-byte sampled owned scratch is removed after report export, preserving warm dependencies and ordinary incrementals.
+
+Full CLI acceptance passes in 1.969 s: 548 exact observations and eight exact approved malformed-authorization-JSON diagnostics, with no unexplained differences or stale approvals. There are 450 Go fallbacks, down from 537. The combined Store/Hook kill switches restore 556 exact observations in 2.060 s. Original recordings remain unchanged; the acceptance wrapper retains the genuine comparator's raw failures. The source-size gates belong to the qualified native libraries; application glue is additionally exercised by process tests and complete replay.
+
+Seven comparable terminal pairs cover authorization, revocation, syntax checking, authorized task status, changed-file agent output, invalid schedules and malformed authorization JSON at 100 columns by 18 rows. Every final image was inspected and passed independent blind review without material defects. Decoder wording is the approved difference; random fixture suffixes differ. The published before/after page is retained with the private task evidence. These are Linux application checks; six-platform application qualification and zero-fallback acceptance remain open. Earlier measurements below describe previous checkpoints.
+
+Integrated root checks pass: `just test` in 46.976 s, `just vet` in 0.421 s and `just coverage` in 58.573 s. The unchanged per-package 90% race-coverage gate passes; aggregate coverage is 93.2% (3,382/3,630 statements). Post-test comparison finds no new system or project temporary entries and no owned directory-command processes. Instrumentation scratch is removed; ordinary incremental state and retained visual evidence remain.
 
 ## Reference and reproducibility
 

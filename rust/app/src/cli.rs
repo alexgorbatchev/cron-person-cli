@@ -5,6 +5,19 @@ use clap::{Arg, ArgAction, Command, value_parser};
 /// The command `units::dispatch` gets when argv names no subcommand.
 pub const ROOT: &str = "cron-person";
 
+pub fn get_store(matches: &clap::ArgMatches) -> store_rs::store::Result<store_rs::store::Store> {
+    use std::path::Path;
+    use store_rs::store::{self, Store};
+
+    let path = match matches.get_one::<OsString>("store") {
+        Some(path) if !path.is_empty() => Path::new(path).to_owned(),
+        _ => store::default_store_path().map_err(|error| {
+            store::Error::Context("resolving store path".into(), Box::new(error))
+        })?,
+    };
+    Store::new(store::absolute(&path)?)
+}
+
 fn rest() -> Arg {
     Arg::new("args")
         .num_args(0..)
