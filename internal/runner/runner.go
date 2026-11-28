@@ -132,12 +132,16 @@ func runGroup(cmd *exec.Cmd, grace time.Duration) error {
 	prepareGroup(cmd)
 	var group atomic.Pointer[taskGroup]
 	var escalation atomic.Pointer[time.Timer]
+	escalated := make(chan struct{})
 	cmd.Cancel = func() error {
 		g := group.Load()
 		if g == nil {
 			return cmd.Process.Kill()
 		}
-		escalation.Store(time.AfterFunc(grace, func() { _ = g.kill() }))
+		escalation.Store(time.AfterFunc(grace, func() {
+			_ = g.kill()
+			close(escalated)
+		}))
 		return g.terminate()
 	}
 	cmd.WaitDelay = grace
@@ -150,8 +154,11 @@ func runGroup(cmd *exec.Cmd, grace time.Duration) error {
 	}
 	group.Store(g)
 	err = cmd.Wait()
-	if t := escalation.Load(); t != nil {
-		t.Stop()
+	if escalation.Load() != nil {
+		// The shell may exit on TERM while a descendant ignores it and has
+		// redirected both output streams. Wait then finishes before the group
+		// is empty; pending KILL must finish before its resource is closed.
+		<-escalated
 	}
 	return errors.Join(err, g.close())
 }
