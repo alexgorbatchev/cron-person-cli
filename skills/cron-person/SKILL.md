@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-28 09:09
+  last_modified: 2026-11-28 10:01
   status: current
 ---
 
@@ -196,7 +196,7 @@ Prints a shell completion script. Each shell subcommand (`cron-person completion
 
 ## Errors and exit codes
 
-Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. Commands exit `0` on success and `1` on failure, except task runs, which exit with the task's own code as described under `task run`. A run whose history cannot be written still executes; the command then exits non-zero with the recording error. A group command (`dir`, `task`, `crontab`) given an unknown subcommand, such as the removed `dir list`, fails with `unknown command` instead of printing its help.
+Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. Malformed authorization JSON reports the decoder's diagnostic; its wording can vary between builds. Commands exit `0` on success and `1` on failure, except task runs, which exit with the task's own code as described under `task run`. A run whose history cannot be written still executes; the command then exits non-zero with the recording error. A group command (`dir`, `task`, `crontab`) given an unknown subcommand, such as the removed `dir list`, fails with `unknown command` instead of printing its help.
 
 ## Contributing fixes
 

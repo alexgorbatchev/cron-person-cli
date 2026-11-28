@@ -1,5 +1,6 @@
 mod cli;
 mod original;
+mod output;
 mod units;
 
 use std::ffi::OsString;

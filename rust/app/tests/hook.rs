@@ -34,12 +34,26 @@ fn scripts_are_native_and_unported_forms_fall_back() -> io::Result<()> {
         vec!["hook", "zsh"],
         vec!["hook", "fish"],
         vec!["hook", "--", "bash"],
+        vec!["--store", "unused.json", "hook", "bash"],
+        vec!["hook", "bash", "--config", "unused.json"],
+        vec![
+            "hook",
+            "--store",
+            "first.json",
+            "bash",
+            "--store",
+            "last.json",
+        ],
+        vec!["hook", "bash", "--store", "--path-looking-like-a-flag"],
     ] {
         let log = fixture.path().join("fallback.log");
         let expected = command(&original(), &args, "0", &log).output()?;
         let actual = command(rust, &args, "0", &log).output()?;
         same_output(&expected, &actual);
-        assert!(fs::read(&log)?.is_empty(), "native generation fell back");
+        assert!(
+            fs::read(&log)?.is_empty(),
+            "native generation fell back: {args:?}"
+        );
         fs::remove_file(log)?;
     }
     for args in [
@@ -118,6 +132,36 @@ fn native_broken_stdout_preserves_sigpipe() -> io::Result<()> {
         .output()?;
         assert_eq!(output.status.signal(), Some(libc::SIGPIPE));
         assert!(output.stderr.is_empty());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn native_broken_error_stream_preserves_sigpipe() -> io::Result<()> {
+    use std::os::{
+        fd::OwnedFd,
+        unix::{net::UnixStream, process::ExitStatusExt},
+    };
+    let fixture = tempfile::tempdir()?;
+    for executable in [
+        original(),
+        Path::new(env!("CARGO_BIN_EXE_cron-person")).to_path_buf(),
+    ] {
+        let (writer, reader) = UnixStream::pair()?;
+        drop(reader);
+        let fd: OwnedFd = writer.into();
+        let output = command(
+            &executable,
+            &["hook", "bash"],
+            "0",
+            &fixture.path().join("fallback.log"),
+        )
+        .stdout(fs::File::options().write(true).open("/dev/full")?)
+        .stderr(Stdio::from(fd))
+        .output()?;
+        assert_eq!(output.status.signal(), Some(libc::SIGPIPE));
+        assert!(output.stdout.is_empty());
     }
     Ok(())
 }

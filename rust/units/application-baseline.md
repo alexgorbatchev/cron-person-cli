@@ -1,12 +1,12 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-25 09:13
+last_modified: 2026-11-28 10:01
 status: current
 ---
 
 # Application characterization boundary
 
-This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs shell generation natively; unported commands still delegate to Go.
+This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs shell generation and export natively; unported commands still delegate to Go.
 
 ## Reference and reproducibility
 
@@ -21,7 +21,7 @@ bun rust/reference/cli-inputs.mjs
 rust-anything app record . --inputs rust/reference/cli-inputs.jsonl --normalize timestamps --timeout 8 --name cron-person --json -- bun rust/reference/cli-run.mjs bin/cron-person-go-reference
 rust-anything app replay . --json
 cargo build --manifest-path rust/app/Cargo.toml --locked
-rust-anything app replay . --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person' --json
+bun rust/reference/cli-acceptance.mjs --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person'
 rust-anything app replay rust/http-baseline --json
 rust-anything app replay rust/http-baseline --build 'bun ../reference/http-run.mjs ../../rust/app/target/debug/cron-person {port}' --json
 ```
@@ -42,7 +42,11 @@ The fixture adapter wraps the entire Rust entry point, so native and fallback ca
 
 The table above is the original all-fallback checkpoint. After native hook generation and fixture-boundary integration, original replay passes 556/556 (3.04 s), the per-unit kill switch passes 556/556 with all 556 fallbacks (2.19 s), and final native replay passes 556/556 with 553 fallbacks (2.35 s). HTTP remains 337/337 (0.32 s), entirely Go-served. Final application tests pass three process tests (0.32 s command, 0.06 s test execution), clippy passes (0.14 s), and required `just test` / `just vet` pass (7.55 s / 0.56 s, with cached packages). These are migration checkpoints, not standalone-runtime acceptance.
 
-Native application process tests verify exact bash/zsh/fish generation, supported `--` separation, fallback for unported help/error/argument forms, the kill switch, eight agent-mode variants for real `/dev/full` write failures, and Unix SIGPIPE termination. Application coverage is 186/202 lines (92.08%) and 14/14 functions (100%), excluding tests and including unexecuted application source. Native hook export remains unported.
+The current native export checkpoint passes 11 process tests in 0.534 s and strict all-target Clippy in 1.808 s. Full replay passes in 2.033 s: 554 exact observations and two exact malformed-authorization-JSON diagnostics approved by ADR-011. There are 537 Go fallbacks, down from 553. The original comparator still exits 1 for those two diagnostics; the acceptance command retains that raw report and requires the exact case, arguments and all field differences in `reference/cli-known-diffs.json`. It rejects unexplained differences and stale approvals. Original recordings remain unchanged. Both hook kill switches pass 556 exact cases in 2.030/2.033 s; disabling only export retains native generation. HTTP replay passes 337/337 in 1.292 s, entirely Go-served.
+
+Native application tests exercise actual store states, global flags before and after arguments, repeated flags, raw filename bytes, missing home variables, deleted-current-directory error precedence, both kill switches, real `/dev/full` write failures and closed-stream SIGPIPE termination. Application coverage includes all seven first-party source files: 251/267 lines (94.01%) and 25/25 functions (100%) in 1.304 s, with dependencies and tests excluded. Its 25,284,608-byte sampled instrumentation scratch is removed after exporting reports; warm dependencies and normal incrementals remain. The command/flag skill catalog check passes in 0.327 s.
+
+Five comparable Go/Rust terminal pairs cover unauthorized, modified, quiet authorized and malformed-store states in human and agent modes at 100 columns by 12 rows. Every final image was inspected and passed independent blind review without material defects. Malformed JSON wording is the intentional approved change; fixture path suffixes differ between invocations. The screenshots and private acceptance receipts remain under `.state/rust-hook-export-ui/`.
 
 CLI coverage includes human and agent help at 40/80/unset widths; version and skill; hooks and parser failures; authorization changes and missing, modified, orphaned and corrupt records; config errors; crontab generation/sync/uninstall; task environment, exit failures and invalid stdout/stderr bytes; history/log limits and errors. File observations include contents, modes, links and derived task/run identity assertions.
 

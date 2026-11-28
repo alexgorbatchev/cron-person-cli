@@ -20,7 +20,22 @@ pub fn command() -> Command {
         .disable_help_flag(true)
         .disable_version_flag(true)
         .disable_help_subcommand(true)
-        .args_conflicts_with_subcommands(true)
+        .arg(
+            Arg::new("store")
+                .long("store")
+                .global(true)
+                .overrides_with("store")
+                .allow_hyphen_values(true)
+                .value_parser(value_parser!(OsString)),
+        )
+        .arg(
+            Arg::new("config")
+                .long("config")
+                .global(true)
+                .overrides_with("config")
+                .allow_hyphen_values(true)
+                .value_parser(value_parser!(OsString)),
+        )
         .arg(rest())
         .subcommand(
             Command::new("allow")
@@ -74,7 +89,7 @@ pub fn command() -> Command {
             Command::new("hook")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
+                .arg(rest().trailing_var_arg(false).allow_hyphen_values(false)),
         )
         .subcommand(
             Command::new("skill")

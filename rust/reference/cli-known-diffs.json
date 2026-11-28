@@ -1,0 +1,24 @@
+[
+  {
+    "case": "hook-export-bash-corrupt-store-agent-0",
+    "args": ["hook", "export", "bash"],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library JSON diagnostics for authorization data. Original recording remains unchanged."
+  },
+  {
+    "case": "hook-export-bash-corrupt-store-agent-1",
+    "args": ["hook", "export", "bash"],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library JSON diagnostics for authorization data. Original recording remains unchanged."
+  }
+]

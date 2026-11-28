@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 09:05
-last_modified: 2026-11-28 10:00
+last_modified: 2026-11-28 10:01
 status: current
 ---
 
@@ -72,8 +72,7 @@ An actual native probe reproduced invalid authorization-store filename byte `ff`
 
 ## Parent integration and remaining acceptance
 
-1. Add `hook-export-rs = { path = "../hook-export-rs", default-features = false }` to the application. Construct the real store before obtaining the current directory, supply agent/home state, and pass actual stderr. Preserve raw error bytes and SIGPIPE handling at the application boundary.
-2. Complete application replay, actual terminal before/after acceptance, six-platform native CI and shared-ledger reconciliation. None is established by the passing Linux library gate.
+The Linux application now consumes `hook-export-rs` with `default-features = false`, constructs the real store before obtaining the current directory, supplies agent/home state and passes actual stderr. Raw error bytes and SIGPIPE behavior are checked through real executable tests. The [application ledger](application-baseline.md) records 11 passing process tests, full replay with exactly two approved authorization JSON diagnostics, both kill switches, coverage and five blind-reviewed terminal pairs. Six-platform native CI and whole-application completion remain open.
 
 The unit does not implement shell generation, app dispatch, process-level stderr/SIGPIPE policy, named-IANA/custom-ZONEINFO architecture, whole-app acceptance or release publication. The existing hook-generation crate and corpus are untouched. The test adapter's closed-file sink records actual open/close effects, then returns its closed lifecycle error; native propagation also has an independent real OS file-write failure test.
 
