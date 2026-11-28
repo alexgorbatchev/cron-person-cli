@@ -1,0 +1,1 @@
+{"fn":"Describe","args":["0 9 * ? *"],"actual":{"error":"describing schedule: cannot describe month \"?\""},"reason":"User-approved replacement of the original month-question-mark description panic with a description error; preserve the original recording."}

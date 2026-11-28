@@ -1,0 +1,103 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "rust/reference/cronrc/cronrc.go",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "cronrc-rs",
+  "exports": [
+    {
+      "name": "Describe",
+      "file": "rust/reference/cronrc/cronrc.go",
+      "line": 17,
+      "params": [
+        {
+          "name": "schedule",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func Describe(schedule string) (string, error)"
+    },
+    {
+      "name": "FileCase",
+      "file": "rust/reference/cronrc/cronrc.go",
+      "line": 22,
+      "params": [
+        {
+          "name": "content",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "kind",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func FileCase(content, kind string) (string, error)"
+    },
+    {
+      "name": "Hash",
+      "file": "rust/reference/cronrc/cronrc.go",
+      "line": 85,
+      "params": [
+        {
+          "name": "content",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func Hash(content string) (string, error)"
+    },
+    {
+      "name": "ParseBytes",
+      "file": "rust/reference/cronrc/cronrc.go",
+      "line": 94,
+      "params": [
+        {
+          "name": "content",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func ParseBytes(content string) (string, error)"
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

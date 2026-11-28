@@ -1,0 +1,75 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/cronrc/cronrc.go",
+  "targets": [
+    {
+      "goos": "linux",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "linux",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "arm64"
+    }
+  ],
+  "files": [
+    {
+      "path": "internal/cronrc/cronrc.go",
+      "fingerprint": "9cb3fcfbb0410b3b",
+      "adapter_exports": [
+        "Describe",
+        "ParseBytes",
+        "FileCase",
+        "Hash"
+      ],
+      "rationale": "The named adapters directly call internal/cronrc APIs for native parsing, descriptions, raw hashing, file reads and ancestor discovery. Platform open files are selected for their declared targets."
+    },
+    {
+      "path": "internal/cronrc/description.go",
+      "fingerprint": "a05a5ad2df627042",
+      "adapter_exports": [
+        "Describe"
+      ],
+      "rationale": "The named adapters directly call internal/cronrc APIs for native parsing, descriptions, raw hashing, file reads and ancestor discovery. Platform open files are selected for their declared targets."
+    },
+    {
+      "path": "internal/cronrc/read.go",
+      "fingerprint": "0618e4074ea34315",
+      "adapter_exports": [
+        "FileCase"
+      ],
+      "rationale": "The named adapters directly call internal/cronrc APIs for native parsing, descriptions, raw hashing, file reads and ancestor discovery. Platform open files are selected for their declared targets."
+    },
+    {
+      "path": "internal/cronrc/open_unix.go",
+      "fingerprint": "24e6812c71889fa5",
+      "adapter_exports": [
+        "FileCase"
+      ],
+      "rationale": "The named adapters directly call internal/cronrc APIs for native parsing, descriptions, raw hashing, file reads and ancestor discovery. Platform open files are selected for their declared targets."
+    },
+    {
+      "path": "internal/cronrc/open_windows.go",
+      "fingerprint": "e6812497a39de67e",
+      "adapter_exports": [
+        "FileCase"
+      ],
+      "rationale": "The named adapters directly call internal/cronrc APIs for native parsing, descriptions, raw hashing, file reads and ancestor discovery. Platform open files are selected for their declared targets."
+    }
+  ]
+}
