@@ -116,9 +116,11 @@ impl LockFile {
             use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
             options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
         }
-        let file = options
-            .open(path.as_ref())
-            .map_err(|e| Error::Os(e).at("open", path.as_ref()))?;
+        let file = options.open(path.as_ref()).map_err(|e| {
+            #[cfg(windows)]
+            let e = platform::open_error(path.as_ref(), e);
+            Error::Os(e).at("open", path.as_ref())
+        })?;
         Ok(Self::from_file(file, path.as_ref()))
     }
     /// Adopt an already-open file; a fresh open must be used for liveness probes.
@@ -276,6 +278,9 @@ mod platform {
         if code == (1 << 29) + 39 {
             return "invalid argument".into();
         }
+        if code == (1 << 29) + 42 {
+            return "is a directory".into();
+        }
         let flags = FORMAT_MESSAGE_FROM_SYSTEM
             | FORMAT_MESSAGE_ARGUMENT_ARRAY
             | FORMAT_MESSAGE_IGNORE_INSERTS;
@@ -305,6 +310,25 @@ mod platform {
     // Go syscall/zerrors_windows.go: APPLICATION_ERROR + EINVAL's iota (39).
     pub fn invalid_argument() -> io::Error {
         io::Error::from_raw_os_error((1 << 29) + 39)
+    }
+    pub fn open_error(path: &Path, error: io::Error) -> io::Error {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::{
+            Foundation::ERROR_ACCESS_DENIED,
+            Storage::FileSystem::{
+                FILE_ATTRIBUTE_DIRECTORY, GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
+            },
+        };
+        if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) {
+            let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+            // SAFETY: the name is NUL-terminated; open rejected embedded NUL before this call.
+            let attributes = unsafe { GetFileAttributesW(name.as_ptr()) };
+            if attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                // Go syscall.Open maps a failed writable directory open to its synthetic EISDIR.
+                return io::Error::from_raw_os_error((1 << 29) + 42);
+            }
+        }
+        error
     }
     use windows_sys::Win32::{
         Foundation::{CloseHandle, ERROR_INVALID_HANDLE, ERROR_LOCK_VIOLATION},

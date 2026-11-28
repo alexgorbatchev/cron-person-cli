@@ -1,12 +1,22 @@
 ---
 created_on: 2026-11-25 09:26
-last_modified: 2026-11-25 09:48
+last_modified: 2026-11-28 10:20
 status: current
 ---
 
 # Independent crontab operations
 
 This ledger gives maintainers the implementation boundary, differential evidence and remaining work for the independent crontab operations. The Linux implementation of removal, merging and system-command reads/writes passes its unit gate. **The crontab package and application are incomplete.** The independent library is ready for source integration; application wiring remains unfinished.
+
+## Native CI repair evidence
+
+The [first hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831) at `9edd8d76ff4e4948b2bcd4e0df5f1c1fcc9cddd1` reports two fresh Go/Rust mismatches out of 1,793 cases on both Darwin architectures. Malformed executable fixtures enter Rust/libc's ENOEXEC shell fallback; Go instead returns the native spawn error. The direct error-source assertion then fails and poisons the fixture mutex, causing subsequent test failures. `src/exec.rs` prepares C strings and pointer arrays before fork, then calls `execve` in Command's pre-exec hook and returns its errno. The existing native error-source assertions remain intact. The boundary follows [Rust's pre-exec safety contract](https://doc.rust-lang.org/std/os/unix/process/trait.CommandExt.html#tymethod.pre_exec) and avoids the fallback in [Rust 1.100's Unix spawn implementation](https://github.com/rust-lang/rust/blob/1.100.0/library/std/src/sys/process/unix/unix.rs).
+
+Darwin fixtures retain invalid-byte paths when supported. When macOS rejects creation, the test asserts actual EILSEQ and executes the complete process suite using a Unicode name; raw content bytes remain unchanged. Windows strict Clippy's needless-return finding is corrected without an allow attribute. Windows process execution remains outside this unit's implemented API.
+
+Linux default/plain full tests pass (1.538/0.487 s), strict all-target Clippy passes (0.104/0.102 s), fresh Go/Rust comparison matches 1,793/1,793 and direct text comparison matches 1,674/1,674 in each mode. Windows GNU and Darwin ARM strict cross-Clippy pass both modes. Root normal race-enabled coverage reports reference own coverage 90.2%, probe 96.6%, and 93.3% overall (2459/2636); root tests and vet pass. These changes preserve the corpus and thresholds.
+
+The child exceeded its additional artifact allocation before detection. Parent qualification resumed within the existing total migration allocation after retiring completed first-party executables and preserving ordinary incrementals. Final default/plain tests, including the restored space/control bytes in the raw-path fixture, pass in 1.058/0.400 s. The unchanged migration gate passes 12/12 in 1.659 s with 1,793/1,793 cases and 531 Rust / 173 Go source lines. Fresh native comparison also passes. Bounded first-party coverage is 376/396 lines (94.95%), 46/49 functions (93.88%); native implementation 275/293 lines (93.86%), 36/39 functions (92.31%). Coverage takes 2.661 s and removes 14,458,880 sampled allocated bytes of instrumentation after counter export. Generated FFI/wire, test source and warm dependencies are excluded; every compiled implementation and adapter file is included. Earlier measurements below describe the preceding implementation. Native Darwin rerun is required after integration; cross-Clippy does not establish runtime parity.
 
 ## Production API and side-effect inventory
 
@@ -35,10 +45,11 @@ The dedicated stdin writer blocks SIGPIPE only in its own short-lived thread. Th
 | Path | Purpose |
 | --- | --- |
 | `rust/crontab-rs/src/native.rs` | Actual byte-oriented library and Unix process implementation; forbids unsafe code. |
+| `rust/crontab-rs/src/exec.rs` | Small audited Unix pre-exec boundary; preserves original ENOEXEC and underlying error source. |
 | `rust/crontab-rs/src/entry.rs` | Public native module; optional bridge entry. |
 | `rust/crontab-rs/src/port.rs` | Test-only scalar/hex adapters and isolated fake-command fixtures; not application implementation. |
 | `rust/crontab-rs/src/lib.rs`, `src/wire.rs` | Generated optional FFI bindings; unchanged generated unsafe blocks carry safety comments. |
-| `rust/crontab-rs/Cargo.toml`, `Cargo.lock` | Standalone crate and pinned dependencies. Unix dependencies use native `filelock-rs` with `default-features = false` for OS diagnostic bytes, rustix for executable access, and nix for the thread-local signal mask. No filelock source is changed. |
+| `rust/crontab-rs/Cargo.toml`, `Cargo.lock` | Standalone crate and pinned dependencies. Unix dependencies use native `filelock-rs` with `default-features = false` for OS diagnostic bytes, rustix for executable access, nix for the thread-local signal mask and libc for exact exec. |
 | `rust/reference/crontab/crontab.go` | Genuine adapters: `Text` calls production removal/merge; the child protocol calls production read/write. Only random fixture-directory prefixes in diagnostics are normalized. Bytes cross JSON as hex. |
 | `rust/reference/crontab/crontab_test.go` | Recorded-corpus replay, actual production-call child protocol tests, isolated test executables and real reader/output failures. |
 | `rust/reference/crontab/probe/main.go`, `main_test.go` | Covered Go executable and protocol tests for returned bytes, errors, malformed calls and failed output. |
@@ -97,7 +108,7 @@ mkdir -p "$E/gocover" "$E/build"
 GOTMPDIR="$E/build" go build -covermode=atomic -cover -coverpkg=./rust/reference/crontab/... -o "$E/probe" ./rust/reference/crontab/probe
 uv run --no-project python rust/reference/crontab-coverage.py "$E/probe" "$E/gocover"
 cargo llvm-cov --manifest-path rust/crontab-rs/Cargo.toml --locked --json --output-path "$E/native.json"
-uv run --no-project python -c 'import json,sys; f=next(f for f in json.load(open(sys.argv[1]))["data"][0]["files"] if f["filename"].endswith("/native.rs")); print(f["summary"]); assert all(f["summary"][k]["percent"] >= 90 for k in ("lines","functions"))' "$E/native.json"
+uv run --no-project python -c 'import json,sys; fs=[f for f in json.load(open(sys.argv[1]))["data"][0]["files"] if f["filename"].endswith(("/native.rs","/exec.rs"))]; assert len(fs)==2; s={k:sum(f["summary"][k]["covered"] for f in fs)*100/sum(f["summary"][k]["count"] for f in fs) for k in ("lines","functions")}; print(s); assert all(v>=90 for v in s.values())' "$E/native.json"
 ```
 
 The Go reference source's package-init children exit before main's coverage hook. Covered test subprocesses execute the same `serveChild`/production calls after Go's test coverage setup and emit real counters; the aggregate preserves uncovered statements rather than manufacturing counters. No production adapter behavior is replaced for this measurement.

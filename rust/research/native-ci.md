@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-28 08:10
+last_modified: 2026-11-28 10:20
 status: current
 ---
 
@@ -60,7 +60,16 @@ use UTF-8 even when the inherited Python pipe encoding differs.
 | Filelock | Fresh scenario errors plus real Go/Rust holder/waiter interoperability in all four language pairings. Blocking, contention, unlock, close, exit, kill, inheritance, retained files and Windows byte-range/share behavior run through the existing native harness under both feature modes. |
 | Hook | String and byte generation compared to Go under both features. Existing shell execution tests run on Unix and explicitly skip shells absent from the image. |
 | Crontab | Text transformation bytes under both features. On Unix, fresh Go/Rust process corpus comparisons cover fake crontab argv, installed bytes, lookup, failures, diagnostics and signals; direct native tests exercise pipe pressure and process behavior with both features. |
-| Bootstrap | Native compiled fake executables replace shell scripts for cross-platform lookup, argv/Unicode, cwd, missing executables, empty commands, failing status, bounded stderr and registration effects under both features. On Unix, the default-feature corpus is also replayed against fresh Go and Rust executables, including the actual main. Existing native Unix tests cover signals, broken pipes and non-UTF-8 paths. |
+| Bootstrap | Native compiled fake executables replace shell scripts for cross-platform lookup, malformed executables, argv/Unicode, cwd, missing executables, empty commands, failing status, bounded stderr and registration effects under both features. Windows adds PATHEXT and implicit-current-directory/ErrDot cases. On Unix, the default-feature corpus is also replayed against fresh Go and Rust executables, including the actual main. Native Unix tests cover signals, deterministically closed pipes, inherited environment bytes and filesystem support for non-UTF-8 paths. |
+
+The stored bootstrap corpus is an immutable Linux recording. Its Go own-package
+test asserts the stored values on Linux; other hosts execute every input twice
+and require stable actual Go observations. Native CI independently compares
+fresh Go and Rust values for every supported host corpus. Platform-specific
+diagnostics and deleted-cwd behavior are not normalized to Linux. Filesystems
+that reject invalid UTF-8 names must produce matching native Go/Rust errno;
+the remaining process checks execute with valid Unicode names. A rejected path
+does not certify successful raw-path execution.
 
 Windows crontab process execution is **not accepted**: the published native API
 and its process fixtures are Unix-only. Its Windows job verifies the text API;
@@ -143,10 +152,32 @@ to the explicit workflow/controller lists only after the parent accepts and
 publishes their source. Configuration, cronrc, history, store and application
 candidates remain outside this workflow.
 
-## Implementation files
+## Repair status
 
-The implementation adds these ten files. Existing published library sources,
-recordings, normal Go workflows and shared migration accounting are unchanged.
+The [first hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831)
+at `9edd8d76ff4e4948b2bcd4e0df5f1c1fcc9cddd1` fails on all six
+hosts. The unit ledgers for [bootstrap](../units/bootstrap.md),
+[crontab](../units/crontab.md) and [filelock](../units/filelock.md) record the
+actual failures, source-backed corrections and pending acceptance. Local Linux
+fresh comparisons match 169 bootstrap, 1,793 crontab and 62 filelock cases;
+default/plain tests and strict Clippy pass. The expanded bootstrap process
+contracts match 11 cases per mode on Linux and define 18 per mode on Windows.
+Windows GNU and Darwin ARM strict cross-Clippy pass but do not establish native
+acceptance. Parent qualification completes all 36 unchanged migration checks:
+169/169 bootstrap, 1,793/1,793 crontab and 62/62 filelock observations. Final
+Linux default/plain tests and fresh contracts pass. Bounded coverage includes
+every compiled first-party implementation/adapter file and excludes generated
+FFI/wire, tests, warm dependencies and uncompiled platform modules. Line/function
+percentages are 93.47/90.48 for bootstrap, 94.95/93.88 for crontab and
+96.21/95.35 for filelock. Owned instrumentation is removed after export; normal
+incrementals remain. The integrated repair still needs all six native jobs
+rerun without changing corpus bytes, source accounting or gates.
+
+## Controller files
+
+The controller consists of these ten files. Unit repairs also affect the
+published foundational libraries and their reference tests; the recordings,
+normal Go workflows and shared migration accounting remain unchanged.
 
 - `.github/workflows/rust-migration.yml`
 - `rust/reference/native-ci.py`

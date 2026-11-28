@@ -126,6 +126,7 @@ func TestRunErrors(t *testing.T) {
 }
 
 func TestBootstrapWithoutWorkingDirectory(t *testing.T) {
+	t.Setenv("PATH", "")
 	root := t.TempDir()
 	directory := filepath.Join(root, "removed")
 	if err := os.Mkdir(directory, 0o755); err != nil {
@@ -135,7 +136,15 @@ func TestBootstrapWithoutWorkingDirectory(t *testing.T) {
 	if err := os.Remove(directory); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bootstrap("bin/cron-person", "relative-dotfiles"); err == nil || !strings.Contains(err.Error(), "resolving dotfiles directory") {
-		t.Fatalf("missing working directory error = %v", err)
+	_, cwdErr := os.Getwd()
+	_, err := bootstrap("bin/cron-person", "relative-dotfiles")
+	want := "update dotfiles to a version supporting 'tool dev use' before bootstrapping"
+	if cwdErr != nil {
+		want = "resolving dotfiles directory: " + cwdErr.Error()
+	}
+	// Darwin's Go/libc wrapper can retain the deleted directory's path. In that
+	// case resolution succeeds and the empty PATH makes the capability check fail.
+	if err == nil || err.Error() != want {
+		t.Fatalf("deleted cwd (Getwd error %v): got %v, want %q", cwdErr, err, want)
 	}
 }

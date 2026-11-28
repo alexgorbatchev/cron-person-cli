@@ -1,10 +1,10 @@
 #![cfg(all(unix, feature = "bridge"))]
 use serde_json::{Value, json};
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     io::Write,
-    os::unix::{ffi::OsStringExt, fs::PermissionsExt},
+    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicU64, Ordering},
@@ -15,15 +15,17 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Result<Self> {
+        Self::with_suffix(OsStr::new("雪"))
+    }
+    fn with_suffix(suffix: &OsStr) -> Result<Self> {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
-        let mut raw = format!(
+        let mut name = OsString::from(format!(
             "bootstrap-native-{}-{}-",
             std::process::id(),
             SERIAL.fetch_add(1, Ordering::Relaxed)
-        )
-        .into_bytes();
-        raw.push(0xff);
-        let root = std::env::temp_dir().join(OsString::from_vec(raw));
+        ));
+        name.push(suffix);
+        let root = std::env::temp_dir().join(name);
         fs::create_dir(&root)?;
         for name in ["repo", "commands", "home", "child"] {
             if let Err(error) = fs::create_dir(root.join(name)) {
@@ -58,7 +60,11 @@ impl Fixture {
             .env("PATH", search)
             .env("GODEBUG", debug)
             .env("BOOTSTRAP_PROBE", "1")
-            .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|v| ("LLVM_PROFILE_FILE", v)))
+            .envs(
+                ["LLVM_PROFILE_FILE", "__LLVM_PROFILE_RT_INIT_ONCE"]
+                    .into_iter()
+                    .filter_map(|key| std::env::var_os(key).map(|value| (key, value))),
+            )
             .current_dir(self.0.join("repo"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -134,6 +140,9 @@ fn main_broken_standard_pipes_match_go() -> Result<()> {
             PathBuf::from(std::env::var_os("BOOTSTRAP_GO_MAIN").ok_or("missing original main")?);
         for broken in ["stdout", "stderr"] {
             let observe = |binary: &Path| -> Result<_> {
+                // Close before spawn: closing a captured pipe after spawn races a fast main.
+                let (reader, writer) = std::io::pipe()?;
+                drop(reader);
                 let mut command = Command::new(binary);
                 command
                     .env_clear()
@@ -144,15 +153,11 @@ fn main_broken_standard_pipes_match_go() -> Result<()> {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
                 if broken == "stdout" {
-                    command.env("dotfiles_dir", "../commands");
-                }
-                let mut child = command.spawn()?;
-                if broken == "stdout" {
-                    drop(child.stdout.take());
+                    command.env("dotfiles_dir", "../commands").stdout(writer);
                 } else {
-                    drop(child.stderr.take());
+                    command.stderr(writer);
                 }
-                let status = child.wait_with_output()?.status;
+                let status = command.spawn()?.wait_with_output()?.status;
                 Ok((status.code(), status.signal()))
             };
             let first = observe(&go)?;
@@ -203,6 +208,8 @@ fn command_lookup_quoting_and_failure_precedence() -> Result<()> {
         f.compare(request("bad\0program", "missing"), "", "")?;
         f.compare(request("./bad\0program", "missing"), "", "")?;
         f.compare(request("missing", ""), "<unset>", "")?;
+        f.compare(request("/usr/bin/env", ""), "", "")?;
+        f.compare(request("/usr/bin/env", "../child"), "", "")?;
         Ok(())
     })();
     f.finish(result)
@@ -245,16 +252,41 @@ fn bounded_stderr_signal_and_raw_path_errors() -> Result<()> {
 fn bootstrap_preserves_non_utf8_and_symbolic_working_paths() -> Result<()> {
     let f = Fixture::new()?;
     let result = (|| {
-        f.write("commands/dotfiles", b"#!/bin/sh\nif [ \"$4\" = '--help' ]; then printf '%s' '--bin'; elif [ \"$2\" = 'which' ]; then printf '%s\\n' \"$PWD\"; fi\n")?;
-        f.write("repo/tool", b"#!/bin/sh\nprintf 'v1\\n'\n")?;
-        for source in ["tool", "missing"] {
-            let mut req = request("", "");
-            req["Op"] = json!("bootstrap");
-            req["Source"] = json!(source);
-            req["Dotfiles"] = json!("../commands");
-            f.compare(req, "../commands", "execerrdot=0")?;
+        let mut raw = f.0.as_os_str().as_bytes().to_vec();
+        raw.extend(b"/invalid-\xff");
+        let mut req = request(&hex::encode(raw), "");
+        req["Op"] = json!("mkdir");
+        // Both native APIs must agree on support or the exact filesystem errno.
+        f.compare(req, "", "")?;
+        match Fixture::with_suffix(OsStr::from_bytes(&[0xff])) {
+            Ok(raw) => {
+                let result = bootstrap_working_paths(&raw);
+                raw.finish(result)?;
+            }
+            Err(error) => {
+                #[cfg(not(target_os = "macos"))]
+                return Err(error);
+                #[cfg(target_os = "macos")]
+                {
+                    let error = error.downcast::<std::io::Error>()?;
+                    assert_eq!(error.raw_os_error(), Some(libc::EILSEQ));
+                }
+            }
         }
-        Ok(())
+        bootstrap_working_paths(&f)
     })();
     f.finish(result)
+}
+
+fn bootstrap_working_paths(f: &Fixture) -> Result<()> {
+    f.write("commands/dotfiles", b"#!/bin/sh\nif [ \"$4\" = '--help' ]; then printf '%s' '--bin'; elif [ \"$2\" = 'which' ]; then printf '%s\\n' \"$PWD\"; fi\n")?;
+    f.write("repo/tool", b"#!/bin/sh\nprintf 'v1\\n'\n")?;
+    for source in ["tool", "missing"] {
+        let mut req = request("", "");
+        req["Op"] = json!("bootstrap");
+        req["Source"] = json!(source);
+        req["Dotfiles"] = json!("../commands");
+        f.compare(req, "../commands", "execerrdot=0")?;
+    }
+    Ok(())
 }

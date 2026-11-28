@@ -34,7 +34,7 @@ pub fn process(input: String) -> Result<String, String> {
     }
     #[cfg(windows)]
     {
-        return Err("process fixtures require Unix".to_owned());
+        Err("process fixtures require Unix".to_owned())
     }
     #[cfg(unix)]
     fixture(request).map_err(|e| e.to_string())

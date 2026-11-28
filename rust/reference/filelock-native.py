@@ -1,5 +1,6 @@
 """Native Go/Rust interoperability, using owned helpers, deadlines and cleanup."""
 import contextlib
+import ctypes
 import itertools
 import os
 from pathlib import Path
@@ -14,6 +15,20 @@ import time
 TIMEOUT = 5
 executables = dict(zip(('go', 'rust'), sys.argv[1:]))
 checks = 0
+
+def read_windows_byte(reader):
+    # Python's CRT read translates ERROR_LOCK_VIOLATION to errno EACCES and loses
+    # winerror. ReadFile preserves the native byte-range locking observation.
+    import msvcrt
+    from ctypes import wintypes
+    read_file = ctypes.WinDLL('kernel32', use_last_error=True).ReadFile
+    read_file.argtypes = (wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                          ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID)
+    read_file.restype = wintypes.BOOL
+    data, count = ctypes.create_string_buffer(1), wintypes.DWORD()
+    if not read_file(msvcrt.get_osfhandle(reader.fileno()), data, 1, ctypes.byref(count), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return data.raw[:count.value]
 
 class Process:
     def __init__(self, language, mode, path):
@@ -83,9 +98,9 @@ with tempfile.TemporaryDirectory(prefix='filelock-native-') as fixture:
                     # The reference protects exactly byte 0, not std's much larger range.
                     with path.open('rb', buffering=0) as reader:
                         reader.seek(1)
-                        assert reader.read(1) == b'b'
+                        assert read_windows_byte(reader) == b'b'
                         reader.seek(0)
-                        try: reader.read(1)
+                        try: read_windows_byte(reader)
                         except OSError as error: assert error.winerror == 33
                         else: raise AssertionError('locked first byte was readable')
                     for mutation in (lambda: path.rename(path.with_suffix('.moved')), path.unlink):
@@ -124,5 +139,5 @@ with tempfile.TemporaryDirectory(prefix='filelock-native-') as fixture:
                 checks += 1
     for language in executables:
         probe(language, root / 'missing' / 'lock', 'os:3' if os.name == 'nt' else 'os:2')
-        probe(language, root, 'os:5' if os.name == 'nt' else 'os:21')
+        probe(language, root, f'os:{(1 << 29) + 42}' if os.name == 'nt' else 'os:21')
 print(f'{checks} native assertions passed in {time.monotonic()-start:.3f}s; all four Go/Rust holder/waiter combinations')

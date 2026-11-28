@@ -22,6 +22,19 @@ fn probe() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::remove_dir(std::env::current_dir()?)?;
     }
     let result = match req.op.as_str() {
+        #[cfg(unix)]
+        "mkdir" => {
+            use std::os::unix::ffi::OsStringExt;
+            let path = OsString::from_vec(hex::decode(req.executable)?);
+            let value = match std::fs::create_dir(&path) {
+                Ok(()) => {
+                    std::fs::remove_dir(&path)?;
+                    "ok".to_owned()
+                }
+                Err(error) => error.raw_os_error().ok_or(error)?.to_string(),
+            };
+            Ok(value.into_bytes())
+        }
         "command" => bootstrap::command_output(
             Path::new(&req.directory),
             req.executable.as_ref(),

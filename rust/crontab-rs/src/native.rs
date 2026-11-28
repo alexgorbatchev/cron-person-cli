@@ -206,16 +206,18 @@ mod process {
                         Stdio::piped()
                     })
                     .stderr(Stdio::piped());
-                let mut child = cmd.spawn().map_err(|e| {
-                    let mut bytes = b"fork/exec ".to_vec();
-                    bytes.extend_from_slice(executable.as_os_str().as_bytes());
-                    bytes.extend_from_slice(b": ");
-                    bytes.extend(os_message(&e));
-                    Error {
-                        bytes,
-                        source: Some(e),
-                    }
-                })?;
+                let mut child = crate::exec::exact_program(&mut cmd, &self.environment)
+                    .and_then(|()| cmd.spawn())
+                    .map_err(|e| {
+                        let mut bytes = b"fork/exec ".to_vec();
+                        bytes.extend_from_slice(executable.as_os_str().as_bytes());
+                        bytes.extend_from_slice(b": ");
+                        bytes.extend(os_message(&e));
+                        Error {
+                            bytes,
+                            source: Some(e),
+                        }
+                    })?;
                 // Concurrent stdin and output draining avoids deadlock when both pipes exceed capacity.
                 let (output, copied) = thread::scope(|scope| {
                     let writer = child.stdin.take().map(|mut stdin| {

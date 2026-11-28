@@ -1,4 +1,5 @@
 //! Development override registration, preserving the Go helper's command order and bytes.
+#[cfg(unix)]
 use crate::quote::quote;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -46,7 +47,13 @@ fn system_error(err: io::Error) -> Error {
     if err.kind() == io::ErrorKind::InvalidInput {
         return Error::text("invalid argument");
     }
+    #[cfg(windows)]
+    {
+        Error(crate::windows::os_message(err).into_bytes())
+    }
+    #[cfg(not(windows))]
     let text = err.to_string();
+    #[cfg(not(windows))]
     Error::text(
         text.split(" (os error ")
             .next()
@@ -97,6 +104,21 @@ fn working_directory() -> Result<PathBuf, Error> {
             return Ok(pwd);
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        // Go's Darwin wrapper tests getcwd's pointer return against -1, not NULL.
+        // libc can leave F_GETPATH's deleted path in the caller's PATH_MAX buffer
+        // before returning NULL. Go returns those bytes, including after rmdir.
+        let mut buffer = [0u8; 1024];
+        // SAFETY: writable PATH_MAX-sized buffer, valid for the entire call.
+        unsafe {
+            libc::getcwd(buffer.as_mut_ptr().cast(), buffer.len());
+        }
+        if let Some(end) = buffer.iter().position(|&b| b == 0).filter(|&end| end != 0) {
+            return Ok(PathBuf::from(OsString::from_vec(buffer[..end].to_vec())));
+        }
+    }
     env::current_dir().map_err(|e| system_error(e).context(b"getwd: "))
 }
 
@@ -141,6 +163,7 @@ fn executable(path: &Path) -> bool {
         Err(_) => false,
     }
 }
+#[cfg(unix)]
 fn lookup(program: &OsStr) -> Result<PathBuf, Error> {
     if program.is_empty() {
         return Err(Error::text("exec: no command"));
@@ -194,11 +217,15 @@ pub fn command_output(
     args: &[OsString],
 ) -> Result<Vec<u8>, Error> {
     let context = [b"running ".as_slice(), &bytes(program), b": "].concat();
+    #[cfg(unix)]
     let executable = lookup(program).map_err(|e| e.context(&context))?;
+    #[cfg(windows)]
+    let executable = crate::windows::lookup(program, directory).map_err(|e| e.context(&context))?;
     let mut command = Command::new(&executable);
     command.args(args).stdin(Stdio::null());
     if !directory.as_os_str().is_empty() {
         command.current_dir(directory);
+        #[cfg(unix)]
         command.env("PWD", absolute(directory).map_err(|e| e.context(&context))?);
         directory
             .metadata()
@@ -208,6 +235,8 @@ pub fn command_output(
     {
         use std::os::unix::process::CommandExt;
         command.arg0(program);
+        crate::exec::exact_program(&mut command, program)
+            .map_err(|e| path_error("fork/exec ", &executable, e).context(&context))?;
     }
     let output = command
         .output()

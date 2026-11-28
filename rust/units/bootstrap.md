@@ -1,12 +1,30 @@
 ---
 created_on: 2026-11-25 09:50
-last_modified: 2026-11-25 10:31
+last_modified: 2026-11-28 10:20
 status: current
 ---
 
 # Development bootstrap helper
 
-This ledger gives the integrating maintainer the implementation boundary, evidence and remaining work for `scripts/dev-bootstrap.go`. The isolated Linux library/helper passes all twelve migration gates and matches 169 genuine Go observations. Windows behavior and native macOS/Windows acceptance remain unfinished. Root recipes still use Go; no installed override or application wiring changes belong to this delivery.
+This ledger gives the integrating maintainer the implementation boundary, evidence and remaining work for `scripts/dev-bootstrap.go`. The repaired Linux library/helper matches 169 genuine Go observations and passes all 12 migration gates. Native macOS/Windows acceptance awaits a six-host rerun. Root recipes still use Go; no installed override or application wiring changes belong to this delivery.
+
+## Native CI repair evidence
+
+The [first hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831) at `9edd8d76ff4e4948b2bcd4e0df5f1c1fcc9cddd1` fails on all six hosts. Both architectures of each OS show the same affected contracts. Retained host artifacts supply exact native Go/Rust differences; no stored expectation is regenerated.
+
+| Verified failure | Correction and acceptance boundary |
+| --- | --- |
+| Linux closed-stderr test sometimes observes Go exit 1 instead of SIGPIPE 13. | The fixture closes the read end before spawning either executable. This removes the close-versus-write race while preserving exact repeated Go/Rust signal comparison. |
+| Darwin malformed executables enter Rust/libc's ENOEXEC shell fallback; Go returns the original spawn error. | A small Unix pre-exec module calls `execve` on the already-resolved path. Argument/environment storage is prepared before fork; the child retains Command's stdio, cwd and signal setup and returns the native errno. Linux also compares exact `/usr/bin/env` output to detect inherited-environment/PWD ordering changes. |
+| Darwin deleted-cwd observations differ from the Linux recording in four fresh cases. | The implementation follows Go's actual Darwin getcwd wrapper and its PATH_MAX-sized buffer, including the nonempty path libc leaves after deletion. The Go test first characterizes actual `os.Getwd`, then asserts the corresponding exact bootstrap error. Production Go is unchanged. |
+| APFS rejects invalid UTF-8 fixture directory names with EILSEQ before any process check can run. | Ordinary fixtures use Unicode names. A separate Go/Rust mkdir probe compares actual errno; raw-path tests run when creation succeeds and assert Darwin EILSEQ when the filesystem rejects it. Unicode, raw output bytes, signal and process checks still run. |
+| Windows process comparisons differ in six of twelve cases per feature mode. | A native Windows module implements Go's PATHEXT lookup, implicit-current-directory/ErrDot rules, child-directory extension resolution and English-first WinAPI diagnostics. Windows does not receive the Unix-only PWD update. Fresh native tests add malformed executables, custom extensions and four implicit-current-directory cases; these require a real Windows rerun. |
+
+The source basis is [Go's Windows lookup implementation](https://github.com/golang/go/blob/go1.26.11/src/os/exec/lp_windows.go), [Go's environment handling](https://github.com/golang/go/blob/go1.26.11/src/os/exec/exec.go), [Go's Darwin syscall wrapper](https://github.com/golang/go/blob/go1.26.11/src/syscall/syscall_darwin.go), [Apple libc getcwd](https://github.com/apple-oss-distributions/Libc/blob/main/gen/FreeBSD/getcwd.c) and [Rust's Unix process implementation](https://github.com/rust-lang/rust/blob/1.100.0/library/std/src/sys/process/unix/unix.rs). The unsafe pre-exec boundary follows [CommandExt's child-safety requirements](https://doc.rust-lang.org/std/os/unix/process/trait.CommandExt.html#tymethod.pre_exec).
+
+Current Linux validation passes default/plain full tests (2.349/1.494 s), strict all-target Clippy (0.232/0.144 s), fresh 169-case comparison and 11 native process contracts per feature mode, including registration effects. Final tests also include the environment-order checks. Windows GNU and Darwin ARM cross-Clippy pass both modes; they establish compilation only. Root `just test` (26.620 s), `just vet` (1.264 s) and the normal race-enabled `just coverage` checker pass; bootstrap reference own coverage is 92.1%, scripts 90.7%, and root total 93.3% (2459/2636). The coverage command's wall time was not separately captured.
+
+The child exceeded its additional artifact allocation before detection. Parent qualification resumed within the existing total migration allocation after removing completed first-party executables while preserving ordinary incrementals. Final default/plain tests pass in 2.419/0.245 s. The unchanged gate passes 12/12 in 4.220 s with 169/169 cases and 897 Rust / 319 Go source lines. Fresh native process contracts pass in both feature modes. Bounded first-party coverage links warm uninstrumented dependencies: 458/490 lines (93.47%), 57/63 functions (90.48%); native implementation 377/401 lines (94.01%), 49/54 functions (90.74%). It takes 4.511 s and removes 10,366,976 sampled allocated bytes of owned instrumentation after exporting counters. Generated FFI/wire, test source, dependencies and uncompiled Windows code are excluded explicitly. The environment fixture forwards LLVM's runtime marker equally to both probes, preserving exact environment-output comparison under instrumentation. Existing Linux corpus bytes, source accounting, known-diff policy and gate thresholds are unchanged. Native macOS and Windows acceptance still requires the integrated repair on both architectures.
 
 ## Complete source API inventory
 
@@ -27,12 +45,13 @@ The helper itself delegates override and managed-release policy to dotfiles. The
 
 | Paths | Purpose |
 | --- | --- |
-| `rust/bootstrap-rs/src/bootstrap.rs`, `quote.rs`, `main.rs` | Native process/path/error behavior, Go quoting, standalone entry point. |
+| `rust/bootstrap-rs/src/bootstrap.rs`, `quote.rs`, `main.rs`, `exec.rs`, `windows.rs` | Native process/path/error behavior, Go quoting, standalone entry point, exact Unix exec and Windows lookup/diagnostics. |
 | `rust/bootstrap-rs/src/entry.rs` | Native module and optional bridge boundary. |
 | `rust/bootstrap-rs/src/port.rs`, `probe.rs` | Test-only scalar adapter and actual Rust API probe. The adapter launches the genuine Go fixture driver with the actual Rust target; the driver supplies fixtures, not a Go fallback implementation. |
 | `rust/bootstrap-rs/src/lib.rs`, `wire.rs` | Generated FFI; 15 unsafe uses retain SAFETY comments. |
 | `rust/bootstrap-rs/tests/native.rs`, `process.rs` | Direct native process/failure checks, repeated original comparison, full recorded replay and actual FFI invocation. |
 | `rust/bootstrap-rs/Cargo.toml`, `Cargo.lock`, `.gitignore`, `README.md` | Standalone crate, pinned dependencies and generated crate support. Rust 1.100 is the compiler used here; no older MSRV is asserted. |
+| `rust/bootstrap-rs/NOTICES.md`, `LICENSE-GO` | Provenance and retained Go BSD notice for the translated Windows executable lookup; required in accompanying binary-distribution materials. |
 | `rust/bootstrap-rs/cases.jsonl`, `recorded-from.json`, `rust-anything.json` | Immutable original observations, original reference fingerprint and current export metadata. |
 | `rust/bootstrap-rs/go/go.mod`, `go/bootstrapreference.go`, `go/shadow/bootstrapreference.go`, `go/shadow/corpus_test.go` | Generated cgo bridge/shadow and complete shadow replay. |
 | `rust/reference/bootstrap/bootstrap.go`, `process_unix.go`, `process_windows.go`, `driver/main.go` | Isolated fixture orchestration, bounded child execution and driver entry point. |
@@ -79,13 +98,13 @@ The portable manifest selects only `rust/reference/bootstrap/bootstrap.go`, excl
 
 Actual Go and Rust standalone helper output was captured in matching 100-column by 8-row PTYs for success, missing recipe environment and unsupported tool capability. All three before/after pairs are text-identical, inspected and independently reviewed without visible defects. These stills establish appearance; recorded/process tests establish exit status and effects. Fake tools and a stable fixture destination were used, with no installed override changes; owned fixtures were removed.
 
-Windows command lookup, PATHEXT/implicit-current-directory behavior, drive/root-relative path resolution, UTF-16 and native diagnostic formatting remain incomplete. The non-Unix fallback compiles but is not accepted as parity. Shell fixture tests are Unix-only, and the reference returns an explicit unsupported-fixture error on Windows. macOS compiles but its native filesystem/process/signal behavior has not run here. Other Unix systems use the Darwin signal table and are outside demonstrated parity. Release acceptance still needs the applicable six native targets; compilation is not native validation.
+Windows lookup and diagnostic corrections compile but await native acceptance, including drive/root-relative and UTF-16 behavior. Shell fixture tests are Unix-only, and the reference returns an explicit unsupported-fixture error on Windows. The first hosted macOS run demonstrates the failures described above; the repairs have only cross-compiled locally. Other Unix systems use the Darwin signal table and are outside demonstrated parity. Release acceptance still needs the applicable six native targets; compilation is not native validation.
 
 Not forced here: inherited environment/PWD races in a multithreaded embedding host; process/resource exhaustion; privilege-specific executable access; a real core-dump flag; stopped-child job control; filesystem races between stat/lookup/spawn; write failures other than EPIPE on actual standard streams. The Linux contracts above are demonstrated by the finite fixtures, not claims about every kernel error. The original helper permits a called executable to hang; the library does not add a production timeout.
 
 ## Reproduction and handoff
 
-Run from repository root with its existing `.venv`. Set `BOOTSTRAP_EVIDENCE` to an invocation-owned `.state` directory. Set `BOOTSTRAP_GO_BIN` only when selecting an already installed compiler; no toolchain fetch is permitted. `prepare` exports the actual Go main/probe/fixture driver. Validation commands are passed to the bounded runner so fake targets and evidence paths are supplied:
+Run from repository root using `uv run --no-project python`; preserve the existing `.venv`. Set `BOOTSTRAP_EVIDENCE` to an invocation-owned `.state` directory. Set `BOOTSTRAP_GO_BIN` only when selecting an already installed compiler; no toolchain fetch is permitted. Set `CARGO_TARGET_DIR` when reusing an existing cache; the probe follows that target directory. Measure attributable artifacts before building. `prepare` exports the actual Go main/probe/fixture driver. Validation commands are passed to the bounded runner so fake targets and evidence paths are supplied:
 
 ```sh
 uv run --no-project python rust/reference/bootstrap-tools.py prepare
@@ -100,4 +119,4 @@ uv run --no-project python rust/reference/bootstrap-tools.py run bench rust-anyt
 uv run --no-project python rust/reference/bootstrap-tools.py run gate rust-anything gate rust/bootstrap-rs --json
 ```
 
-The runner records argv, exit status, wall time and output. Deliberate recording refresh uses `rust-anything record rust/bootstrap-rs --count 0 --inputs rust/reference/bootstrap-inputs.jsonl` through the same runner; repeat twice and verify existing observations before accepting source-provenance changes. Normal validation does not rerecord. Native platform acceptance and switching the development recipe remain separate from this gated Linux helper delivery.
+The runner records argv, exit status, wall time and output. Coverage counts all compiled first-party sources, including exact Unix exec or Windows lookup as applicable; the report names the uncompiled platform module separately. Neither that omission nor Linux coverage certifies the other platform. The immutable Linux recordings are not refreshed for platform repairs: native CI executes the same inputs against fresh genuine Go and Rust on each host. Native platform acceptance and switching the development recipe remain separate from this Linux helper delivery.

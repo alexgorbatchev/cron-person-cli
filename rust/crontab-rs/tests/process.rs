@@ -33,10 +33,23 @@ fn native_roundtrip_isolated_parallel_byte_paths() -> Result<(), Box<dyn std::er
     let mut fixtures = Vec::new();
     for i in 0..8 {
         let dir = tempfile::tempdir()?;
-        let path = dir
+        let raw = dir
             .path()
             .join(OsString::from_vec(vec![b'x', b' ', b'\'', 0xff, i + 1]));
-        fs::create_dir(&path)?;
+        let path = match fs::create_dir(&raw) {
+            Ok(()) => raw,
+            Err(error) => {
+                #[cfg(not(target_os = "macos"))]
+                return Err(error.into());
+                #[cfg(target_os = "macos")]
+                {
+                    assert_eq!(error.raw_os_error(), Some(libc::EILSEQ));
+                    let path = dir.path().join(format!("x '雪-{i}"));
+                    fs::create_dir(&path)?;
+                    path
+                }
+            }
+        };
         let crontab = fixture(&path, b"#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" >> calls\nif [ \"$1\" = '-' ]; then /bin/cat > data; else /bin/cat data; fi\n")?;
         fixtures.push((dir, path, crontab, i));
     }

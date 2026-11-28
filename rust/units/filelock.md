@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 08:01
-last_modified: 2026-11-25 09:11
+last_modified: 2026-11-28 10:20
 status: current
 ---
 
@@ -10,6 +10,44 @@ This is the implementation and validation record for the parent integrating the
 native lock library. Implementation and Linux unit validation are published in
 `db231f9`. Complete acceptance remains open: this Linux host cannot execute
 the required native macOS and Windows tests.
+
+## Native CI repair evidence
+
+The [first hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46164789831)
+at `9edd8d76ff4e4948b2bcd4e0df5f1c1fcc9cddd1` reports three fresh
+Go/Rust scenario mismatches out of 62 on both Windows architectures. Go maps a
+failed writable directory open to synthetic EISDIR (536870954), while Rust
+returns WinAPI access denied (5). The Rust open-error conversion now follows
+[Go's Windows syscall.Open mapping](https://github.com/golang/go/blob/go1.26.11/src/syscall/syscall_windows.go),
+including exact error text. Missing-parent fixtures now join native path
+components separately, preserving Windows separators in diagnostic bytes.
+
+The Windows native harness also fails because Python's CRT read exposes errno
+13 without retaining winerror 33. The test now uses
+[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)
+on the actual OS handle. It still requires an unlocked read of byte one and
+ERROR_LOCK_VIOLATION on byte zero, then checks rename/delete denial. This retains
+the actual byte-range lock assertion; it does not accept a generic permission
+error or skip the host.
+
+Linux default/plain full tests pass (1.833/2.046 s), strict all-target Clippy
+passes (0.043/0.042 s), and fresh comparison matches 62/62. Windows GNU and
+Darwin ARM strict cross-Clippy pass both feature modes. Root race-enabled Go
+coverage/checker, tests and vet pass. These changes preserve the original
+recordings, known-diff policy and thresholds. The child exceeded its additional
+artifact allocation before detection. Parent qualification resumed within the
+existing total allocation after retiring completed first-party executables and
+preserving ordinary incrementals. Final default/plain tests pass in 2.061/1.995 s.
+The unchanged migration gate passes 12/12 in 2.258 s with 62/62 cases and 518 Rust /
+340 Go source lines. Bounded first-party coverage is 279/290 lines (96.21%) and
+41/43 functions (95.35%); native implementation is 155/160 lines (96.88%) and
+31/31 functions (100%). Coverage takes 3.651 s and removes 7,172,096 sampled
+allocated bytes of instrumentation after export. Generated FFI/wire, test source,
+warm dependencies and uncompiled Windows code are excluded explicitly. Every
+compiled implementation and adapter file is included. Earlier measurements
+below describe the preceding implementation.
+The repaired Windows API and Python branches require a native rerun on both
+architectures. Cross-compilation is not native acceptance.
 
 ## Ownership and checkpoint
 

@@ -15,11 +15,12 @@ if not os.environ.get('BOOTSTRAP_EVIDENCE'):
 STATE = Path(os.environ['BOOTSTRAP_EVIDENCE']).resolve()
 STATE.mkdir(parents=True, exist_ok=True)
 CRATE = ROOT / 'rust/bootstrap-rs'
+TARGET = Path(os.environ.get('CARGO_TARGET_DIR', CRATE / 'target')).resolve()
 ENV = dict(os.environ, CARGO_NET_OFFLINE='true', GOPROXY='off', GOTOOLCHAIN='local',
            BOOTSTRAP_GO_MAIN=str(STATE / 'go-main'),
            BOOTSTRAP_GO_PROBE=str(STATE / 'go-probe'),
            BOOTSTRAP_FIXTURE_DRIVER=str(STATE / 'fixture-driver'),
-           BOOTSTRAP_RUST_PROBE=str(CRATE / 'target/release/bootstrap-probe'))
+           BOOTSTRAP_RUST_PROBE=str(TARGET / 'release/bootstrap-probe'))
 # The installed Go launcher may otherwise try to verify/download the cached toolchain.
 # Select an already provisioned compiler; never fetch one in this offline runner.
 if os.environ.get('BOOTSTRAP_GO_BIN'):
@@ -124,11 +125,15 @@ def coverage():
         if code: return code
         files = json.loads(report.read_text())['data'][0]['files']
         generated = {'lib.rs','wire.rs','entry.rs'}
-        expected = {str(p.resolve()) for p in (CRATE/'src').glob('*.rs') if p.name not in generated}
+        uncompiled = {'exec.rs'} if os.name == 'nt' else {'windows.rs'}
+        expected = {str(p.resolve()) for p in (CRATE/'src').glob('*.rs')
+                    if p.name not in generated | uncompiled}
         actual = {f['filename']: f['summary'] for f in files if f['filename'] in expected}
         if set(actual) != expected: raise RuntimeError('coverage omitted a first-party source')
-        summary = {'files': actual, 'excluded': sorted(generated), 'groups': {}}
-        for name, sources in [('first_party', expected), ('native', {str(CRATE/'src'/p) for p in ['bootstrap.rs','quote.rs','main.rs']})]:
+        summary = {'files': actual, 'excluded': sorted(generated),
+                   'uncompiled_platform': sorted(uncompiled), 'groups': {}}
+        native = expected - {str(CRATE/'src'/p) for p in ['port.rs', 'probe.rs']}
+        for name, sources in [('first_party', expected), ('native', native)]:
             totals = {}
             for metric in ['lines','functions']:
                 count = sum(actual[p][metric]['count'] for p in sources)

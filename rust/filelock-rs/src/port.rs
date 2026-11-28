@@ -47,7 +47,7 @@ pub fn scenario(name: String) -> Result<String, String> {
 fn error_text(name: &str, dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let path = dir.join("lock");
     let observed = match name {
-        "missing-parent" => filelock::lock_path(dir.join("missing/lock")).err(),
+        "missing-parent" => filelock::lock_path(dir.join("missing").join("lock")).err(),
         "directory" => filelock::lock_path(dir).err(),
         "nul" => filelock::lock_path(dir.join("lock\0")).err(),
         "non-utf8" => {
@@ -95,7 +95,7 @@ fn run_scenario(name: &str, path: &Path) -> Result<String, Box<dyn std::error::E
     let mut events = Vec::new();
     if ["missing-parent", "directory", "nul"].contains(&name) {
         let invalid = match name {
-            "missing-parent" => path.join("missing/lock"),
+            "missing-parent" => path.join("missing").join("lock"),
             "directory" => path.parent().ok_or("missing fixture parent")?.to_path_buf(),
             _ => path.with_file_name("lock\0"),
         };

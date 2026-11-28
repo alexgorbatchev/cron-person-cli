@@ -13,11 +13,13 @@ name = "bootstrap-rs"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "libc",
  "rustix",
  "serde",
  "serde_json",
  "signal-hook",
  "unicode-general-category",
+ "windows-sys",
 ]
 
 [[package]]

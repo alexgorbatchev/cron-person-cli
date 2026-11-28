@@ -66,9 +66,9 @@ class Run:
     def binary(self, name):
         return self.state / (name + SUFFIX)
 
-    def command(self, name, argv, data=None, env=None, timeout=180):
+    def command(self, name, argv, data=None, env=None, timeout=180, cwd=None):
         start = time.monotonic()
-        child = subprocess.Popen([str(a) for a in argv], cwd=ROOT, env=env or self.env,
+        child = subprocess.Popen([str(a) for a in argv], cwd=cwd or ROOT, env=env or self.env,
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  start_new_session=os.name != "nt")
         try:
@@ -82,7 +82,7 @@ class Run:
                 for stream in (child.stdin, child.stdout, child.stderr):
                     if stream is not None:
                         stream.close()
-        result = {"name": name, "argv": [str(a) for a in argv], "exit": code,
+        result = {"name": name, "argv": [str(a) for a in argv], "cwd": str(cwd or ROOT), "exit": code,
                   "seconds": round(time.monotonic() - start, 3)}
         self.results.append(result)
         (self.state / (name + ".log")).write_bytes(out + b"\n--- stderr ---\n" + err)
@@ -282,6 +282,9 @@ class Run:
             tool = root / "commands" / ("tool" + SUFFIX)
             shutil.copyfile(self.binary("reference"), tool)
             tool.chmod(0o700)
+            malformed = root / "commands" / ("malformed" + SUFFIX)
+            malformed.write_bytes(b"not an executable\n")
+            malformed.chmod(0o700)
             fake = root / "commands" / ("dotfiles" + SUFFIX)
             shutil.copyfile(tool, fake)
             fake.chmod(0o700)
@@ -294,6 +297,7 @@ class Run:
                        NATIVE_CI_STDOUT="2076657273696f6e0d0a",
                        NATIVE_CI_STDERR="", PATH=str(tool.parent), PATHEXT=".COM;.EXE;.BAT;.CMD")
             scenarios = [("absolute", str(tool), "", [], {}),
+                         ("invalid-format", str(malformed), "", [], {}),
                          ("child-cwd", str(tool), str(root / "child"), ["a b", 'quote"\\', "雪"], {}),
                          ("lookup", "tool", "", [], {}),
                          ("missing", "missing-native-ci", "", [], {}),
@@ -303,14 +307,25 @@ class Run:
                          ("stderr", str(tool), "", [], {"NATIVE_CI_STATUS": "23", "NATIVE_CI_STDERR": "206661696c65640d0a"}),
                          ("stderr-pressure", str(tool), "", [], {"NATIVE_CI_STATUS": "7", "NATIVE_CI_STDERR_BYTES": "65537"})]
             if os.name == "nt":
+                implicit = root / "implicit.exe"
+                shutil.copyfile(tool, implicit)
+                custom = root / "commands" / "custom.native-ci"
+                shutil.copyfile(tool, custom)
+                env = {key: value for key, value in env.items()
+                       if key.casefold() != "nodefaultcurrentdirectoryinexepath"}
                 scenarios += [("explicit-exe", "tool.exe", "", [], {}),
-                              ("missing-drive-path", r"C:\native-ci-absent\tool.exe", "", [], {})]
+                              ("missing-drive-path", r"C:\native-ci-absent\tool.exe", "", [], {}),
+                              ("custom-extension", "custom", "", [], {"PATHEXT": "NATIVE-CI"}),
+                              ("implicit-current-directory", "implicit", "", [], {}),
+                              ("implicit-permitted", "implicit", "", [], {"GODEBUG": "execerrdot=0"}),
+                              ("implicit-same-explicit", "implicit", "", [], {"PATH": str(root)}),
+                              ("implicit-suppressed-empty", "implicit", "", [], {"NoDefaultCurrentDirectoryInExePath": ""})]
             for label, executable, directory, arguments, extra in scenarios:
                 request = {"Op": "command", "Directory": directory, "Executable": executable,
                            "Args": arguments, "Source": "", "Dotfiles": "", "RemoveCwd": False}
                 case_env = dict(env, **extra)
-                go = self.command(prefix + "-" + label + "-go", [self.binary("go-probe")], json.dumps(request).encode(), case_env)
-                rust = self.command(prefix + "-" + label + "-rust", [native, "command", directory, executable, *arguments], env=case_env)
+                go = self.command(prefix + "-" + label + "-go", [self.binary("go-probe")], json.dumps(request).encode(), case_env, cwd=root)
+                rust = self.command(prefix + "-" + label + "-rust", [native, "command", directory, executable, *arguments], env=case_env, cwd=root)
                 if json.loads(go) != json.loads(rust):
                     failures.append({"case": label, "go": json.loads(go), "rust": json.loads(rust)})
                 checks += 1
