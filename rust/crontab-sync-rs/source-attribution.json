@@ -1,0 +1,40 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/crontab-sync/crontab_sync.go",
+  "targets": [
+    {
+      "goos": "linux",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "linux",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "arm64"
+    }
+  ],
+  "files": [
+    {
+      "path": "internal/crontab/crontab.go",
+      "fingerprint": "13bacaabe560181b",
+      "adapter_exports": [
+        "Scenario"
+      ],
+      "rationale": "Scenario directly calls production GenerateBlock, Preview, Sync and Uninstall, including path validation, cron/shell quoting, store snapshot scheduling, update serialization and the actual crontab process boundary."
+    }
+  ]
+}

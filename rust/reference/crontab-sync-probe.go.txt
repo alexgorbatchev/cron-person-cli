@@ -1,0 +1,76 @@
+// Fixture-only process entry point. Build a private copy inside the repository.
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"github.com/alexgorbatchev/cron-person-cli/internal/crontab"
+	"github.com/alexgorbatchev/cron-person-cli/internal/store"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+}
+func run() error {
+	if len(os.Args) < 5 {
+		return fmt.Errorf("expected operation, store, executable and configuration paths")
+	}
+	var st *store.Store
+	var err error
+	if os.Args[1] != "uninstall" {
+		st, err = store.NewStore(os.Args[2])
+		if err != nil {
+			return err
+		}
+	}
+	if marker := os.Getenv("PROBE_STARTED"); marker != "" {
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			return err
+		}
+	}
+	block, count, skipped := "", 0, 0
+	switch os.Args[1] {
+	case "allow":
+		if len(os.Args) != 6 {
+			return fmt.Errorf("allow requires one project")
+		}
+		_, err = st.Allow(os.Args[5])
+	case "preview", "generate":
+		var omitted []store.Skipped
+		block, count, omitted, err = crontab.Preview(st, os.Args[3], os.Args[4])
+		skipped = len(omitted)
+	case "sync":
+		var omitted []store.Skipped
+		count, omitted, err = crontab.Sync(st, os.Args[3], os.Args[4])
+		skipped = len(omitted)
+	case "uninstall":
+		var path string
+		path, err = filepath.Abs(os.Args[2])
+		if err == nil {
+			err = crontab.Uninstall(filepath.Dir(path))
+		}
+	default:
+		return fmt.Errorf("unknown operation")
+	}
+	message, number := "", 0
+	if err != nil {
+		message = hex.EncodeToString([]byte(err.Error()))
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			number = int(errno)
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{
+		"block": hex.EncodeToString([]byte(block)), "count": count,
+		"skipped": skipped, "error": message, "errno": number,
+	})
+}
