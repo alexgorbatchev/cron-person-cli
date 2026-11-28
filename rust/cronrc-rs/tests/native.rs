@@ -332,6 +332,7 @@ fn raw_hash_read_bounds_and_file_hash_identity() {
     assert!(
         native::parse_file(&path)
             .unwrap_err()
+            .to_string()
             .ends_with("larger than 1048576 bytes")
     );
     assert!(matches!(
@@ -485,6 +486,41 @@ fn scalar_boundary_and_native_description_baselines() {
         serde_json::from_str(&port::parse_bytes(encoded).unwrap()).unwrap();
     assert_eq!(output["env"]["KEY"], "/w==");
     assert_eq!(output["tasks"][0]["line"], 2);
+}
+
+#[test]
+#[cfg(unix)]
+fn native_file_errors_keep_raw_paths_and_sources() {
+    use std::os::unix::ffi::OsStringExt;
+    let root = tempfile::tempdir().unwrap();
+    let path = root
+        .path()
+        .join(std::ffi::OsString::from_vec(b"cronrc-\xff".to_vec()));
+    let error = native::parse_file(&path).unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::ENOENT));
+    assert!(error.source().unwrap().source().is_some());
+    assert_eq!(
+        error.error_bytes(),
+        [
+            b"reading cronrc file ".as_slice(),
+            path.as_os_str().as_encoded_bytes(),
+            b": open ",
+            path.as_os_str().as_encoded_bytes(),
+            b": no such file or directory",
+        ]
+        .concat()
+    );
+    fs::create_dir(&path).unwrap();
+    let error = native::parse_file(&path).unwrap_err();
+    assert_eq!(error.raw_os_error(), None);
+    assert!(error.error_bytes().ends_with(b": not a regular file"));
+    assert!(error.to_string().ends_with(": not a regular file"));
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, b"invalid\n").unwrap();
+    let error = native::parse_file(&path).unwrap_err();
+    assert_eq!(error.raw_os_error(), None);
+    assert!(error.source().is_none());
+    assert_eq!(error.error_bytes(), error.to_string().as_bytes());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 08:22
-last_modified: 2026-11-28 08:30
+last_modified: 2026-11-28 09:43
 status: current
 ---
 
@@ -12,7 +12,7 @@ The native unit passes all 12 migration gates and 830 observations, with one app
 
 UTC, Local, empty names and lexically invalid timezone prefixes now preserve Go's validation order and diagnostics. Two fresh genuine recordings append 53 observations, yielding SHA-256 `d3a91b1cad11285856a577694530fa89bf0472356aded3c86345f0836a2116aa`; the original 777-case prefix retains its checksum below. The corpus contains 349 Describe, 326 ParseBytes, 62 Hash and 93 FileCase calls, with 374 successes, 455 errors and the original panic. The sole known difference remains unchanged.
 
-The current gate passes 12/12 in 6.081 seconds and diff accepts 830/830 in 1.768 seconds. Fourteen default/plain native tests pass, including fresh-process checks with corrupt ZONEINFO and broken local TZ. A bridge-disabled consumer links and calls the public APIs. First-party coverage is 674/705 lines (95.60%) and 81/86 functions (94.19%). Source accounting uses 948 Rust lines against the unchanged 1,409-line allowance. The earlier 777-case results below describe the preserved original corpus, not coverage of the unresolved named-zone loader.
+The current gate passes 12/12 in 6.364 seconds and accepts 830/830 observations. Fifteen default/plain native tests pass, including fresh-process checks with corrupt ZONEINFO and broken local TZ and raw-path read errors. A bridge-disabled consumer links and calls the public APIs. First-party coverage is 714/745 lines (95.84%) and 87/92 functions (94.57%). Source accounting uses 1,013 Rust lines against the unchanged 1,409-line allowance. The earlier 777-case results below describe the preserved original corpus, not coverage of the unresolved named-zone loader.
 
 Actual Go probes establish that named zones require file/ZIP validity and fallback-error precedence beyond the portable fast cases. Maintained timezone libraries differ in those semantics. The existing user decision must resolve the validity-only loader architecture and fallback-data policy before implementation; no extra accepted difference conceals this gap.
 
@@ -32,13 +32,22 @@ Implementation paths are `rust/cronrc-rs/**`, `rust/reference/cronrc*` and this 
 | `DescribeSchedule`, `descriptionFields` | `port::describe`, private `schedule` and `english` | 302 recorded descriptions, aliases, English/24-hour prose, compact intervals and separate DOM/DOW clauses. |
 | Shared Go `%q` formatting | `port::native::quote(&[u8]) -> String` | Public byte-string formatter, directly tested with invalid UTF-8 and escapes; included in first-party coverage. |
 
-Existing parse, file and hash signatures are preserved. Native Rust consumers set `default-features = false`; the default `bridge` feature provides generated FFI comparison exports. The production operations read, inspect, hash and parse; they do not install crontabs, execute tasks or write source files. `FileCase` creates and removes its own test fixtures and is not an application API.
+Native `parse_file` returns `ParseFileError`, preserving read causes, OS error codes and arbitrary Unix path bytes through `error_bytes()`. Syntax errors keep their original text. The recorded bridge signatures are preserved. Native Rust consumers set `default-features = false`; the default `bridge` feature provides generated FFI comparison exports. The production operations read, inspect, hash and parse; they do not install crontabs, execute tasks or write source files. `FileCase` creates and removes its own test fixtures and is not an application API.
 
 ## Source and licensing
 
+The raw-path error repair passes all twelve gates in 6.364 seconds: 830/830
+observations, with the same single approved exception. Fifteen native tests pass;
+plain tests take 1.169 seconds and plain all-target strict Clippy takes 1.810
+seconds. Fresh first-party coverage is 714/745 lines (95.84%) and 87/92 functions
+(94.57%), measured in 1.888 seconds. Its sampled instrumentation peak is
+12,423,168 allocated bytes; owned scratch is removed and normal incrementals
+remain. Actual source accounting is 1,013 Rust lines against the unchanged
+1,409-line allowance. This repair does not resolve named-zone loader acceptance.
+
 The evaluated croner/cron-descriptor adaptation only matched 547/777 observations and could not preserve ordered diagnostics or prose. Those two dependencies and the probe example are removed. The replacement grammar derives from the exact pinned robfig/cron/v3 v3.0.1 `parser.go`/`spec.go`; the reachable English formatter derives from lnquy/cron v1.1.1 `cron.go`, `parser.go` and `i18n/en.go`. Both upstream MIT notices are retained verbatim in `rust/cronrc-rs/THIRD-PARTY-NOTICES.md`. Seconds, years, locales, Quartz modifiers and a runtime scheduler are not added.
 
-`source-attribution.json` identifies the five actual first-party production Go files behind the adapters, their fingerprints, calling exports and six intended release OS/architecture pairs. These targets describe source selection, not native execution evidence. The activated source-attribution CLI verifies this inventory. Its unchanged size rule is **Rust <= 3 × original Go + 50**: **926 Rust nonblank lines / 453 original Go lines**, limit **1,409**. The original denominator includes the adapter and five verified production files; tests and external dependencies are excluded. No source padding or threshold weakening is used.
+`source-attribution.json` identifies the five actual first-party production Go files behind the adapters, their fingerprints, calling exports and six intended release OS/architecture pairs. These targets describe source selection, not native execution evidence. The activated source-attribution CLI verifies this inventory. Its unchanged size rule is **Rust <= 3 × original Go + 50**: **1,013 Rust nonblank lines / 453 original Go lines**, limit **1,409**. The original denominator includes the adapter and five verified production files; tests and external dependencies are excluded. No source padding or threshold weakening is used.
 
 ## Original recordings and accepted difference
 

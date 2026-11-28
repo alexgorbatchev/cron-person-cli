@@ -19,11 +19,11 @@ pub enum Error {
         source: io::Error,
     },
 }
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Error {
+    pub fn error_bytes(&self) -> Vec<u8> {
         match self {
-            Self::NotRegular => f.write_str("not a regular file"),
-            Self::TooLarge => write!(f, "larger than {MAX_SIZE} bytes"),
+            Self::NotRegular => b"not a regular file".to_vec(),
+            Self::TooLarge => format!("larger than {MAX_SIZE} bytes").into_bytes(),
             Self::Io {
                 operation,
                 path,
@@ -31,9 +31,21 @@ impl fmt::Display for Error {
             } => {
                 let text = source.to_string();
                 let text = text.split(" (os error ").next().unwrap_or(&text);
-                write!(f, "{operation} {}: {}", path.display(), text.to_lowercase())
+                [
+                    operation.as_bytes(),
+                    b" ",
+                    &path_bytes(path),
+                    b": ",
+                    text.to_lowercase().as_bytes(),
+                ]
+                .concat()
             }
         }
+    }
+}
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.error_bytes()))
     }
 }
 impl std::error::Error for Error {
@@ -42,6 +54,17 @@ impl std::error::Error for Error {
             Self::Io { source, .. } => Some(source),
             _ => None,
         }
+    }
+}
+
+pub(super) fn path_bytes(path: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        path.as_os_str().as_encoded_bytes().to_vec()
+    }
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().as_bytes().to_vec()
     }
 }
 

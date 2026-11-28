@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 09:54
-last_modified: 2026-11-28 08:37
+last_modified: 2026-11-28 09:43
 status: current
 ---
 
@@ -12,11 +12,27 @@ differences. It includes authorization creation and scheduling eligibility.
 Application integration and native macOS/Windows acceptance remain outstanding;
 the Go application remains the default.
 
+Native diagnostic contexts preserve arbitrary Unix filename bytes, including
+initial loads, reloads, failed commits and nested cron-file validation errors.
+The Cronrc dependency retains its typed read cause through Store. Actual
+filesystem regressions cover byte `ff` without replacing it with Unicode
+replacement characters. Display formatting remains a text convenience;
+application writers use `error_bytes()`.
+
+After this repair all twelve gates pass in 14.614 seconds, with the unchanged
+93 observations and 16 approved exceptions. Default tests and strict Clippy pass
+through the gate; plain tests pass in 1.601 seconds and plain all-target Clippy
+in 0.541 seconds. Fresh first-party coverage is 600/640 lines (93.75%) and
+89/98 functions (90.82%), including the adapter and actual mixed-process
+durability checks: 160 assertions and 62 reaped children. Coverage takes
+4.739 seconds; its sampled instrumentation peak is 42,364,928 allocated bytes.
+Owned instrumentation is removed and the ordinary native probe is restored.
+
 ## Source and native API
 
 The port covers `internal/store/store.go` and both platform sync implementations.
 The source-attribution manifest credits those three actual production files,
-excluding Go tests. The gate counts 819 effective Rust lines against 662 Go
+excluding Go tests. The gate counts 851 effective Rust lines against 662 Go
 lines (434 production and 228 adapter); the unchanged allowance is 2,036 lines.
 
 | Go surface | Rust surface | Behavior |
@@ -65,14 +81,13 @@ request matches Go's error without an exception.
 
 | Check | Result | Wall time |
 | --- | --- | --- |
-| Activated `rust-anything gate rust/store-rs --json` | All 12 gates pass; 93/93 cases, including 16 declared differences | 6.803 s |
+| Activated `rust-anything gate rust/store-rs --json` | All 12 gates pass; 93/93 cases, including 16 declared differences | 14.614 s |
 | Ordinary Go race/coverage tests: production, reference, native helper | 94.1%, 94.1%, 92.3% own-package statements | 2.813 s |
 | Go vet for those packages | Pass | 0.090 s |
-| Rust default-feature tests and strict Clippy | Pass through the gate; eight tests | Included above |
-| Rust plain-feature tests | Seven tests pass | 1.668 s |
-| Plain all-target strict Clippy | Pass | 0.114 s |
-| Rust first-party coverage | 580/619 lines (93.70%); 87/96 functions (90.63%) | 3.153 s |
-| Native core coverage | 563/595 lines (94.62%); 86/92 functions (93.48%) | Same report |
+| Rust default-feature tests and strict Clippy | Pass through the gate; nine tests | Included above |
+| Rust plain-feature tests | Eight tests pass | 1.601 s |
+| Plain all-target strict Clippy | Pass | 0.541 s |
+| Rust first-party coverage | 600/640 lines (93.75%); 89/98 functions (90.82%) | 4.739 s |
 | Actual mixed Go/Rust process harness | 160 assertions; 62 children reaped | Included in native tests |
 | Plain consumer build | Native store linked with bridge disabled | 0.668 s |
 | Execute plain consumer and inspect defined symbols | Pass; no bridge call/free symbols; fixture removed | Executed after build |

@@ -24,27 +24,35 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     Io(filelock::Error),
     Lock(filelock::ReleaseError),
+    Cronrc(cronrc::ParseFileError),
     Message(String),
-    Context(String, Box<Error>),
+    Bytes(Vec<u8>),
+    Context(Vec<u8>, Box<Error>),
 }
 impl Error {
-    fn context(self, context: impl Into<String>) -> Self {
-        Self::Context(context.into(), Box::new(self))
+    fn context(self, context: impl AsRef<[u8]>) -> Self {
+        Self::Context(context.as_ref().to_vec(), Box::new(self))
+    }
+    fn at(self, prefix: &str, path: &Path) -> Self {
+        self.context([prefix.as_bytes(), &path_bytes(path)].concat())
     }
     pub fn error_bytes(&self) -> Vec<u8> {
         match self {
             Self::Io(e) => e.error_bytes(),
             Self::Lock(e) => e.error_bytes(),
+            Self::Cronrc(e) => e.error_bytes(),
             Self::Message(s) => s.as_bytes().to_vec(),
-            Self::Context(c, e) => [c.as_bytes(), b": ", &e.error_bytes()].concat(),
+            Self::Bytes(bytes) => bytes.clone(),
+            Self::Context(c, e) => [c.as_slice(), b": ", &e.error_bytes()].concat(),
         }
     }
     pub fn raw_os_error(&self) -> Option<i32> {
         match self {
             Self::Io(e) => e.raw_os_error(),
             Self::Lock(e) => e.0.iter().find_map(filelock::Error::raw_os_error),
+            Self::Cronrc(e) => e.raw_os_error(),
             Self::Context(_, e) => e.raw_os_error(),
-            Self::Message(_) => None,
+            Self::Message(_) | Self::Bytes(_) => None,
         }
     }
 }
@@ -58,9 +66,20 @@ impl error::Error for Error {
         match self {
             Self::Io(e) => Some(e),
             Self::Lock(e) => Some(e),
+            Self::Cronrc(e) => Some(e),
             Self::Context(_, e) => Some(e),
-            Self::Message(_) => None,
+            Self::Message(_) | Self::Bytes(_) => None,
         }
+    }
+}
+fn path_bytes(path: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        path.as_os_str().as_encoded_bytes().to_vec()
+    }
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().as_bytes().to_vec()
     }
 }
 pub(crate) fn io_at(op: &'static str, path: &Path, e: io::Error) -> Error {
@@ -261,12 +280,20 @@ impl Inspection {
         {
             Some((
                 DirStatus::Unauthorized,
-                Error::Message(format!(
-                    "store entry {} is not the canonical path {}: run 'cron-person deny {}' to remove it, then allow the directory again",
-                    cronrc::quote(self.record.dir.as_os_str().as_encoded_bytes()),
-                    abs.display(),
-                    abs.display()
-                )),
+                Error::Bytes(
+                    [
+                        format!(
+                            "store entry {} is not the canonical path ",
+                            cronrc::quote(self.record.dir.as_os_str().as_encoded_bytes())
+                        )
+                        .as_bytes(),
+                        &path_bytes(&abs),
+                        b": run 'cron-person deny ",
+                        &path_bytes(&abs),
+                        b"' to remove it, then allow the directory again",
+                    ]
+                    .concat(),
+                ),
             ))
         } else if unschedulable(&self.record.dir) {
             Some((DirStatus::Invalid, Error::Message("directory path contains a line break or NUL, which a crontab entry cannot hold".into())))
@@ -281,10 +308,15 @@ impl Inspection {
                 Some(DirStatus::Allowed) => None,
                 Some(DirStatus::Changed) => Some((
                     DirStatus::Changed,
-                    Error::Message(format!(
-                        ".cronrc changed since it was allowed: run 'cron-person allow {}' to approve it",
-                        self.record.dir.display()
-                    )),
+                    Error::Bytes(
+                        [
+                            b".cronrc changed since it was allowed: run 'cron-person allow "
+                                .as_slice(),
+                            &path_bytes(&self.record.dir),
+                            b"' to approve it",
+                        ]
+                        .concat(),
+                    ),
                 )),
                 Some(DirStatus::Orphan) => Some((
                     DirStatus::Orphan,
@@ -340,16 +372,12 @@ pub struct Store {
 }
 impl Store {
     pub fn new(file_path: impl AsRef<Path>) -> Result<Self> {
-        let path = absolute(file_path.as_ref()).map_err(|e| {
-            e.context(format!(
-                "resolving store path {}",
-                file_path.as_ref().display()
-            ))
-        })?;
+        let path = absolute(file_path.as_ref())
+            .map_err(|e| e.at("resolving store path ", file_path.as_ref()))?;
         let records = match load(&path) {
             Ok(r) => r,
             Err(e) if e.raw_os_error() == Some(not_found()) => Records::new(),
-            Err(e) => return Err(e.context(format!("loading store from {}", path.display()))),
+            Err(e) => return Err(e.at("loading store from ", &path)),
         };
         Ok(Self {
             file_path: path,
@@ -372,14 +400,15 @@ impl Store {
                 return Ok(());
             }
             Err(e) => {
-                return Err(io_at("stat", &self.file_path, e)
-                    .context(format!("loading store from {}", self.file_path.display())));
+                return Err(
+                    io_at("stat", &self.file_path, e).at("loading store from ", &self.file_path)
+                );
             }
             Ok(info) if info.is_dir() => return Ok(()),
             _ => (),
         }
-        *records = load(&self.file_path)
-            .map_err(|e| e.context(format!("loading store from {}", self.file_path.display())))?;
+        *records =
+            load(&self.file_path).map_err(|e| e.at("loading store from ", &self.file_path))?;
         Ok(())
     }
     pub fn get(&self, dir: impl AsRef<Path>) -> Result<Option<Record>> {
@@ -415,9 +444,8 @@ impl Store {
             )));
         }
         let path = dir.join(".cronrc");
-        let parsed = cronrc::parse_file(&path).map_err(|e| {
-            Error::Message(e).context(format!("validating .cronrc in {}", dir.display()))
-        })?;
+        let parsed = cronrc::parse_file(&path)
+            .map_err(|e| Error::Cronrc(e).at("validating .cronrc in ", &dir))?;
         let record = Record {
             dir: dir.clone(),
             path,
@@ -472,12 +500,12 @@ impl Store {
             .collect();
         if !failures.is_empty() {
             let _ = fs::remove_file(&tmp);
-            return Err(Error::Message(
+            return Err(Error::Bytes(
                 failures
                     .iter()
-                    .map(ToString::to_string)
+                    .map(Error::error_bytes)
                     .collect::<Vec<_>>()
-                    .join("\n"),
+                    .join(&b'\n'),
             )
             .context("writing store temp file"));
         }
@@ -489,12 +517,17 @@ impl Store {
             };
         if let Err(e) = renamed {
             let _ = fs::remove_file(&tmp);
-            return Err(Error::Message(format!(
-                "rename {} {}: {}",
-                tmp.display(),
-                self.file_path.display(),
-                filelock::Error::Os(e)
-            ))
+            return Err(Error::Bytes(
+                [
+                    b"rename ".as_slice(),
+                    &path_bytes(&tmp),
+                    b" ",
+                    &path_bytes(&self.file_path),
+                    b": ",
+                    &filelock::Error::Os(e).error_bytes(),
+                ]
+                .concat(),
+            )
             .context("committing store file"));
         }
         *records = next;
@@ -565,8 +598,7 @@ impl Store {
                 }),
                 Err(error) => skipped.push(Skipped {
                     status: DirStatus::Invalid,
-                    problem: Error::Message(error)
-                        .context(format!("parsing {}", inspection.record.path.display())),
+                    problem: Error::Message(error).at("parsing ", &inspection.record.path),
                     record: inspection.record,
                 }),
             }

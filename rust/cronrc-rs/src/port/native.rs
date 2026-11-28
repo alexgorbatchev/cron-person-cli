@@ -273,10 +273,55 @@ pub fn parse(reader: impl Read, path: &Path) -> Result<CronFile, String> {
     Ok(file)
 }
 
-pub fn parse_file(path: &Path) -> Result<CronFile, String> {
-    let data =
-        raw::read_file(path).map_err(|e| format!("reading cronrc file {}: {e}", path.display()))?;
-    let mut file = parse(data.as_slice(), path)?;
+#[derive(Debug)]
+pub enum ParseFileError {
+    Read { path: PathBuf, source: raw::Error },
+    Parse(String),
+}
+impl ParseFileError {
+    pub fn error_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Read { path, source } => [
+                b"reading cronrc file ".as_slice(),
+                &raw::path_bytes(path),
+                b": ",
+                &source.error_bytes(),
+            ]
+            .concat(),
+            Self::Parse(message) => message.as_bytes().to_vec(),
+        }
+    }
+    pub fn raw_os_error(&self) -> Option<i32> {
+        match self {
+            Self::Read {
+                source: raw::Error::Io { source, .. },
+                ..
+            } => source.raw_os_error(),
+            _ => None,
+        }
+    }
+}
+impl std::fmt::Display for ParseFileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.error_bytes()))
+    }
+}
+impl std::error::Error for ParseFileError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read { source, .. } => Some(source),
+            Self::Parse(_) => None,
+        }
+    }
+}
+
+/// Parse an actual file, retaining original path bytes in I/O diagnostics.
+pub fn parse_file(path: &Path) -> Result<CronFile, ParseFileError> {
+    let data = raw::read_file(path).map_err(|source| ParseFileError::Read {
+        path: path.to_owned(),
+        source,
+    })?;
+    let mut file = parse(data.as_slice(), path).map_err(ParseFileError::Parse)?;
     file.hash = raw::compute_hash(&data);
     Ok(file)
 }

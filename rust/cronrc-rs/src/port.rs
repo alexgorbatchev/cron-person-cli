@@ -126,7 +126,7 @@ pub fn file_case(content: String, kind: String) -> Result<String, String> {
         parse_error: parsed
             .as_ref()
             .err()
-            .map(|e| normalize(e.to_owned()))
+            .map(|e| normalize(e.to_string()))
             .unwrap_or_default(),
         hash: parsed.map(|f| f.hash).unwrap_or_default(),
         found: raw::find_cronrc(&nested)
