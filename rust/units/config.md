@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 08:35
-last_modified: 2026-11-28 08:30
+last_modified: 2026-11-28 11:13
 status: current
 ---
 
@@ -20,6 +20,7 @@ The production source is [internal/config/config.go](../../internal/config/confi
 | `History.MaxOutputBytes`, `History.Retention` | `History::max_output_bytes`, `History::retention`; `Defaults` and `LoadCase` | Preserve zero limits and signed overflow with explicit wrapping shifts/multiplication. Retention age is represented in nanoseconds. |
 | `Load` | `port::load(&Path)`, `port::parse`; `LoadCase` | Read a real file; missing files select defaults. Other I/O errors precede parsing. Preserve path bytes in typed errors, JSON duplicate/null merging, Unicode simple field folding, strict unknown fields, type/syntax precedence, trailing-data refusal and negative-value validation. No writes or persistent migration. |
 | `DefaultPath` | `port::default_path_os(&OsStr, Option<&OsStr>)`, UTF-8 `default_path`; `DefaultPathCase` | Absolute XDG path wins; relative XDG is ignored. Otherwise use HOME on Unix or USERPROFILE on Windows and the existing `.config/cron-person/config.json` layout. Clean lexically without resolving symlinks. Missing/empty home fails. Native Unix paths retain arbitrary non-NUL bytes. |
+| Shared JSON compatibility helpers | `port::json::{text, space, quote, structure, syntax}` | Reuse the existing Go-compatible byte replacement, diagnostic quoting, JSON whitespace and structural-context helpers. Syntax diagnostics take the caller's actual Go destination type; configuration continues to pass `config.Config`. |
 
 The Go path wrapper temporarily changes actual environment variables under a mutex and restores them. Rust receives explicit values, so production callers must read the native environment at the application boundary. Invalid NUL environment inputs are refused before creating paths. The file wrapper owns and removes its temporary directory; only that invocation-dependent path is normalized to `CONFIG`.
 
@@ -31,21 +32,54 @@ Depth cases cover the boundary, complete/truncated arrays and objects, quoted br
 
 Native errors retain their original `PathBuf` and I/O source. `error_bytes()` preserves non-UTF-8 Unix paths; `Display` necessarily uses replacement characters. Native application diagnostics must use `error_bytes()` at byte output boundaries. The published filelock implementation supplies OS error wording; display supplies lexical path cleaning, both with default features disabled.
 
+The shared diagnostic entry point is
+`json::syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &[usize], go_type: &str) -> String`.
+Obtain `text` and `offsets` from `json::text(original)` and pass the corresponding
+Serde syntax error. A top-level leading-zero number reports the destination
+type supplied by the caller, so dashboard requests do not inherit a
+configuration-specific diagnostic. Existing public configuration APIs and all
+recorded behavior remain unchanged; the JSON module was previously private.
+`quote` formats Go diagnostic strings and can emit Go-specific escapes; use a
+JSON serializer for response bodies. `structure` supplies depth/container context
+after Serde grammar validation, not a standalone grammar validator.
+
 ## Measured evidence
 
 | Check | Result |
 | --- | --- |
 | Original recording | Two fresh genuine Go recordings with the default generated-input count of 200 are byte-identical to each other and to the existing corpus. Corpus: 892 cases (2 defaults, 588 file cases, 302 path/environment cases), SHA-256 `3af57e55efea47253d7c6f04fc27829651dd623eef8353cdc0970a84464b44da`. |
 | Differential replay | 892/892 match. Includes real missing/directory/non-directory-parent paths, malformed JSON, duplicate/null fields, unknown fields, integer boundaries/overflow, byte and Unicode cases and depth 10,000 boundaries. |
-| Rust coverage | 404/409 lines (98.78%) and 51/52 functions (98.08%). Generated `lib.rs`, `wire.rs` and integration test source are excluded; native implementation and wrapper behavior are included. All six tests pass in the default bridge configuration. |
-| Plain native feature configuration | Four tests pass with `--no-default-features` in 0.490 s. A separate consumer linked native config/filelock alongside the default display bridge and executed successfully without duplicate FFI symbols. |
+| Rust coverage | Final shared-helper source: 411/416 lines (98.80%) and 52/53 functions (98.11%), seven tests, 1.041 s. Exact first-party files are `config.rs`, `error.rs`, `json.rs` and `port.rs`; entry contains only module/reexport declarations and has no executable counters. Generated `lib.rs`, `wire.rs`, tests and dependencies are excluded. The JSON helper file has 16/16 functions covered. |
+| Plain native feature configuration | Five tests pass with `--no-default-features` in 0.525 s, including the new public-helper contract test. Strict plain all-target Clippy passes in 0.332 s. The earlier independent native consumer linked config/filelock alongside the default display bridge without duplicate FFI symbols; the helper change adds no FFI exports. |
 | Go coverage and vet | Production config: 100% statements; reference adapter: 91.5%, with genuine production imports. Both packages pass `go vet`. |
 | Generated Go shadow | All 892 observations match in each of old, shadow and new modes. Shadow mode records 892 comparisons and zero mismatches. |
-| Gate | All 12 checks pass in 2.507 s, including fmt, clippy, tests, audited generated FFI unsafe uses, locked dependencies, no placeholders, failing cases, panic review, shared-library build, API and all 892 behavior cases. |
-| Source size | The activated source-attribution tool verifies 93 adapter lines plus 69 actual production lines, excluding adapter tests. The unchanged three-times-plus-fifty limit allows 536 effective Rust lines; the implementation uses 533. Simplification removes 74 production lines; all six tests move intact to integration tests. No production logic moves outside the inventory. |
-| Cross compilation | Final-source Darwin arm64 and Windows amd64 GNU checks pass with default features disabled. These are compilation results, not native runtime acceptance. The full six-target acceptance workflow remains open. |
+| Gate | Shared-helper source passes all 12 checks in 4.710 s, including fmt, strict Clippy, tests, audited generated FFI unsafe uses, locked dependencies, no placeholders, failing cases, panic review, shared-library build, API and all 892 behavior cases. An independent final diff passes 892/892 with zero mismatches in 0.702 s. |
+| Source size | The activated source-attribution tool verifies 93 adapter lines plus 69 actual production lines, excluding adapter tests. The unchanged three-times-plus-fifty limit allows 536 effective Rust lines; the implementation uses exactly 536. Helper exposure retains the limit through equivalent simplifications of control escaping, EOF/context/depth handling and fixture cleanup-result composition. No production logic moves outside the inventory. |
+| Cross compilation | Before the shared-helper change, Darwin arm64 and Windows amd64 GNU checks passed with default features disabled. This repair establishes Linux default/plain execution; it adds no platform-specific logic. Current-source native release qualification remains parent-owned. Compilation is not native runtime acceptance. |
 
 The genuine bridge benchmark executes all three exports in 1.509 s. These measurements include adapters and filesystem work and establish no application speedup.
+
+The shared-helper regression checks invalid UTF-8 replacement offsets, unpaired
+surrogate replacement, Go control/Unicode quoting, JSON whitespace, quoted
+brackets and container context. It then checks the same leading-zero input
+through the shared helper with a dashboard destination type and through the
+unchanged configuration API with `config.Config`. Existing assertions and all
+892 original observations remain intact. No new recording, source fingerprint
+change, known-difference waiver or threshold adjustment was needed.
+
+This repair's warm-cache allocation was sampled through command completion.
+The largest observed attributable closure was 69,455,872 bytes against an
+80,000,000-byte reservation, within the unchanged parent allowance. First-party
+instrumentation added at most 17,424,384 sampled bytes; raw merged profiles,
+losslessly compressed LLVM exports, source hashes and cleanup receipts remain
+in ignored `.state/config-json-helpers/`. The initial reporting assertion
+expected an entry-point counter that LLVM does not emit for declarations only;
+its completed test/export evidence is retained, and the corrected final report
+includes every executable first-party file. Completed owned test executables,
+debug dynamic variants and instrumentation are retired only after consumer
+checks; ordinary incrementals, native rlibs and shared dependencies remain.
+The parent runs aggregate checks and owns publication; this dependency worker
+made no commits or pushes.
 
 ## Files and reproduction
 

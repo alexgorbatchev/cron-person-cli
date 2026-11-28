@@ -1,6 +1,48 @@
 use config_rs::port::*;
 
 #[test]
+fn shared_json_helpers_preserve_bytes_and_use_the_callers_go_type() {
+    use serde::Deserialize;
+    use serde_json::value::RawValue;
+
+    let original = b"[\"\xff\",\"\\ud800\"]";
+    let (text, offsets) = json::text(original);
+    assert_eq!(text, "[\"\u{fffd}\",\"\\ufffd\"]");
+    assert_eq!(&offsets[2..5], &[2, 2, 2]);
+    assert_eq!(
+        json::quote("a\n\u{7}\u{2028}'", '\''),
+        "'a\\n\\a\\u2028\\''"
+    );
+    assert!(b" \t\r\n".iter().copied().all(json::space));
+    assert!(!json::space(0x0b));
+    assert_eq!(
+        json::structure(br#"{"quoted":"[", "items":["#),
+        Ok(Some(b'['))
+    );
+
+    let original = b"01";
+    let (text, offsets) = json::text(original);
+    let error = <&RawValue>::deserialize(&mut serde_json::Deserializer::from_str(&text))
+        .expect_err("leading-zero number");
+    assert_eq!(
+        json::syntax(
+            &error,
+            &text,
+            original,
+            &offsets,
+            "dashboard.EditTaskRequest"
+        ),
+        "json: cannot unmarshal number into Go value of type dashboard.EditTaskRequest"
+    );
+    assert_eq!(
+        parse(original, "CONFIG")
+            .expect_err("config number")
+            .to_string(),
+        "parsing config CONFIG: json: cannot unmarshal number into Go value of type config.Config"
+    );
+}
+
+#[test]
 #[cfg(unix)]
 #[cfg(feature = "bridge")]
 fn recorded_original_config_behavior() {

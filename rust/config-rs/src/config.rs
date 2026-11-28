@@ -180,8 +180,15 @@ pub fn parse(bytes: &[u8], path: impl AsRef<Path>) -> Result<Config, Error> {
     let mut decoder = serde_json::Deserializer::from_str(&text);
     // Decode one value without StreamDeserializer's extra scalar-boundary check.
     // Go's Decoder accepts the first value even when another token immediately follows it.
-    let value = <&RawValue>::deserialize(&mut decoder)
-        .map_err(|error| parsing(json::syntax(&error, &text, bytes, &offsets)))?;
+    let value = <&RawValue>::deserialize(&mut decoder).map_err(|error| {
+        parsing(json::syntax(
+            &error,
+            &text,
+            bytes,
+            &offsets,
+            "config.Config",
+        ))
+    })?;
     let value = value.get();
     json::structure(value.as_bytes()).map_err(parsing)?;
     let consumed = text.bytes().take_while(|byte| json::space(*byte)).count() + value.len();

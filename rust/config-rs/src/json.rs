@@ -25,8 +25,7 @@ pub fn quote(text: &str, delimiter: char) -> String {
     for ch in text.chars() {
         match ch {
             ch if ch == delimiter || ch == '\\' => {
-                out.push('\\');
-                out.push(ch);
+                out.extend(['\\', ch]);
             }
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
@@ -35,9 +34,7 @@ pub fn quote(text: &str, delimiter: char) -> String {
             '\u{8}' => out.push_str("\\b"),
             '\u{b}' => out.push_str("\\v"),
             '\u{c}' => out.push_str("\\f"),
-            ch if ch <= '\u{1f}' || ch == '\u{7f}' => {
-                out.push_str(&format!("\\x{:02x}", ch as u32))
-            }
+            '\0'..='\u{1f}' | '\u{7f}' => out.push_str(&format!("\\x{:02x}", ch as u32)),
             ch if !printable(ch) && ch <= '\u{ffff}' => {
                 out.push_str(&format!("\\u{:04x}", ch as u32))
             }
@@ -97,7 +94,15 @@ fn hex_unit(bytes: &[u8], index: usize) -> Option<u16> {
     u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
 }
 
-pub fn syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &[usize]) -> String {
+/// Render Go decoder diagnostics using the caller's target type for scalar errors.
+/// `offsets` comes from `text`; `go_type` names the original Go destination type.
+pub fn syntax(
+    error: &serde_json::Error,
+    text: &str,
+    original: &[u8],
+    offsets: &[usize],
+    go_type: &str,
+) -> String {
     let start = text
         .split_inclusive('\n')
         .take(error.line().saturating_sub(1))
@@ -110,7 +115,12 @@ pub fn syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &
         return error;
     }
     if error.is_eof() {
-        return eof(original);
+        return if original.iter().all(|byte| space(*byte)) {
+            "EOF"
+        } else {
+            "unexpected EOF"
+        }
+        .into();
     }
     let message = error.to_string();
     // SliceRead reports an unconsumed control at its preceding byte, whereas
@@ -137,7 +147,6 @@ pub fn syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &
         .copied()
         .unwrap_or(0);
     let before = &text.as_bytes()[..index.min(text.len())];
-    let enclosing = structure(before).unwrap_or_default();
     let literal = if message.starts_with("expected ident") {
         ["true", "false", "null"].iter().find_map(|literal| {
             (1..literal.len())
@@ -174,10 +183,11 @@ pub fn syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &
                 return "unexpected EOF".into();
             }
             if before.ends_with(b"0") && byte.is_ascii_digit() {
-                match enclosing {
+                match structure(before).unwrap_or_default() {
                     None => {
-                        return "json: cannot unmarshal number into Go value of type config.Config"
-                            .into();
+                        return format!(
+                            "json: cannot unmarshal number into Go value of type {go_type}"
+                        );
                     }
                     Some(b'[') => "after array element",
                     _ => "after object key:value pair",
@@ -203,15 +213,6 @@ pub fn syntax(error: &serde_json::Error, text: &str, original: &[u8], offsets: &
     )
 }
 
-fn eof(original: &[u8]) -> String {
-    if original.iter().all(|byte| space(*byte)) {
-        "EOF"
-    } else {
-        "unexpected EOF"
-    }
-    .into()
-}
-
 // RawValue validates iteratively without a nesting limit. Recover the diagnostic
 // container context and match Go's 10,000-level scanner limit over a validated value
 // or the prefix reached before its first syntax error. Serde owns all grammar checks.
@@ -227,15 +228,13 @@ pub fn structure(prefix: &[u8]) -> Result<Option<u8>, String> {
         match byte {
             b'\\' if string => escaped = true,
             b'"' => string = !string,
-            b'[' | b'{' if !string => {
-                stack.push(byte);
-                if stack.len() > 10_000 {
-                    return Err(format!(
-                        "invalid character '{}' exceeded max depth",
-                        byte as char
-                    ));
-                }
+            b'[' | b'{' if !string && stack.len() >= 10_000 => {
+                return Err(format!(
+                    "invalid character '{}' exceeded max depth",
+                    byte as char
+                ));
             }
+            b'[' | b'{' if !string => stack.push(byte),
             b']' | b'}' if !string => {
                 stack.pop();
             }

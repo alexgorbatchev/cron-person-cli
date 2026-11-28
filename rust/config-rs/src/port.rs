@@ -6,7 +6,7 @@ mod config;
 #[path = "error.rs"]
 mod error;
 #[path = "json.rs"]
-mod json;
+pub mod json;
 pub use config::{Config, History, default_path, default_path_os, load, parse};
 pub use error::Error;
 
@@ -68,9 +68,7 @@ pub fn load_case(data: String, kind: String) -> Result<String, String> {
             .replace(path.to_string_lossy().as_ref(), "CONFIG")
     });
     let cleanup = dir.close().map_err(fixture_error);
-    let config = loaded?;
-    cleanup?;
-    Ok(result(config))
+    loaded.and_then(|config| cleanup.map(|()| result(config)))
 }
 
 /// Explicit inputs keep the bridge independent of process-global environment mutation.
