@@ -1,5 +1,56 @@
 use super::*;
 #[test]
+#[cfg(unix)]
+fn rename_directory_destination_preserves_go_error_precedence() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("meta.json");
+    fs::create_dir(&destination).unwrap();
+    assert_eq!(
+        replace(&source, &destination).unwrap_err().error_bytes(),
+        rename_error(
+            io::Error::from_raw_os_error(libc::ENOENT),
+            &source,
+            &destination
+        )
+        .error_bytes()
+    );
+    fs::write(&source, b"pending").unwrap();
+    let expected = rename_error(
+        io::Error::from_raw_os_error(libc::EEXIST),
+        &source,
+        &destination,
+    );
+    assert_eq!(
+        replace(&source, &destination).unwrap_err().error_bytes(),
+        expected.error_bytes()
+    );
+    assert_eq!(fs::read(&source).unwrap(), b"pending");
+    let same = rename_error(
+        io::Error::from_raw_os_error(libc::EEXIST),
+        &destination,
+        &destination,
+    );
+    assert_eq!(
+        replace(&destination, &destination)
+            .unwrap_err()
+            .error_bytes(),
+        same.error_bytes()
+    );
+    let committed = write_json(&destination, b"{}").unwrap_err();
+    assert!(committed.error_bytes().ends_with(b": file exists"));
+    assert_eq!(
+        fs::read_dir(root.path()).unwrap().count(),
+        2,
+        "failed commit must remove its temporary"
+    );
+    fs::remove_dir(&destination).unwrap();
+    fs::write(&destination, b"previous").unwrap();
+    replace(&source, &destination).unwrap();
+    assert_eq!(fs::read(&destination).unwrap(), b"pending");
+    assert!(!source.exists());
+}
+#[test]
 fn filesystem_failures_and_owned_cleanup() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("nested");

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 08:55
-last_modified: 2026-11-28 08:02
+last_modified: 2026-11-28 08:44
 status: current
 ---
 
@@ -27,6 +27,23 @@ for source accounting by this checkpoint. Application integration and native
 platform execution are not inferred from a source-selection or unit gate pass.
 
 ## Recovery boundary
+
+Runner integration exposed a further Unix replacement diagnostic: replacing
+`meta.json` with an empty directory before finalization must return `file exists`,
+not the raw rename syscall's `is a directory`. The native implementation now
+preserves Go's destination-directory precheck, source-error precedence,
+same-file exception and interrupted-syscall retry. The regression also checks
+failed-commit temporary cleanup and ordinary file replacement. Actual Go probes
+confirm the three error cases and successful replacement in 0.135 seconds.
+
+After the repair, plain native tests pass in 0.880 seconds and all twelve gates
+pass in 10.921 seconds, retaining all 3,971 observations. Effective Rust size is
+2,532 lines within the existing 2,573-line allowance. Coverage takes 4.744 seconds:
+1,819/1,919 first-party lines (94.79%) and 220/239 functions (92.05%); native core
+is 1,682/1,777 lines (94.65%) and 204/219 functions (93.15%). The 305 real lifecycle
+assertions still pass. Root Go tests and vet pass in 1.579 and 0.388 seconds.
+These results supersede the earlier size/coverage measurements only; native
+macOS/Windows execution and application acceptance remain open.
 
 The parent owns integration of `rust/history-rs/**`, `rust/reference/history*` and this ledger. Ownership receipts, execution identity and earlier failed commands remain in private task evidence. Resume technical validation from this ledger and `.state/rust-history-timings.jsonl`; do not infer successful app integration from the library results.
 

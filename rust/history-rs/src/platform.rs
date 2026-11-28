@@ -210,7 +210,28 @@ fn rename_error(e: std::io::Error, src: &Path, dst: &Path) -> Error {
 }
 #[cfg(unix)]
 fn replace(src: &Path, dst: &Path) -> Result<()> {
-    fs::rename(src, dst).map_err(|e| rename_error(e, src, dst))
+    use std::os::unix::fs::MetadataExt;
+    if let Ok(destination) = fs::symlink_metadata(dst)
+        && destination.is_dir()
+    {
+        let source = fs::symlink_metadata(src).map_err(|e| rename_error(e, src, dst))?;
+        if src.as_os_str() == dst.as_os_str()
+            || source.dev() != destination.dev()
+            || source.ino() != destination.ino()
+        {
+            return Err(rename_error(
+                io::Error::from_raw_os_error(libc::EEXIST),
+                src,
+                dst,
+            ));
+        }
+    }
+    loop {
+        match fs::rename(src, dst) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result.map_err(|e| rename_error(e, src, dst)),
+        }
+    }
 }
 #[cfg(windows)]
 fn replace(src: &Path, dst: &Path) -> Result<()> {
