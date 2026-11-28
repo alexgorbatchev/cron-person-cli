@@ -1,0 +1,56 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/runner/runner.go",
+  "targets": [
+    {
+      "goos": "linux",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "linux",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "darwin",
+      "goarch": "arm64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "amd64"
+    },
+    {
+      "goos": "windows",
+      "goarch": "arm64"
+    }
+  ],
+  "files": [
+    {
+      "path": "internal/runner/runner.go",
+      "fingerprint": "7d257b5c7e4e3d05",
+      "adapter_exports": [
+        "Scenario"
+      ],
+      "rationale": "Scenario directly invokes production Runner.Exec and its selected process-group implementation; platform source selection is not native execution evidence."
+    },
+    {
+      "path": "internal/runner/process_unix.go",
+      "fingerprint": "271bc616ff6f14c0",
+      "adapter_exports": [
+        "Scenario"
+      ],
+      "rationale": "Scenario directly invokes production Runner.Exec and its selected process-group implementation; platform source selection is not native execution evidence."
+    },
+    {
+      "path": "internal/runner/process_windows.go",
+      "fingerprint": "5e13bddad60a6b90",
+      "adapter_exports": [
+        "Scenario"
+      ],
+      "rationale": "Scenario directly invokes production Runner.Exec and its selected process-group implementation; platform source selection is not native execution evidence."
+    }
+  ]
+}
