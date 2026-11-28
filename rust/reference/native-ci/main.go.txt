@@ -1,0 +1,145 @@
+// Native migration fixture executable; all observations call the Go implementation.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	crontab "github.com/alexgorbatchev/cron-person-cli/rust/reference/crontab"
+	display "github.com/alexgorbatchev/cron-person-cli/rust/reference/display"
+	filelock "github.com/alexgorbatchev/cron-person-cli/rust/reference/filelock"
+	hook "github.com/alexgorbatchev/cron-person-cli/rust/reference/hook"
+)
+
+func main() {
+	if os.Getenv("NATIVE_CI_TOOL") == "1" {
+		if err := tool(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
+	if err := serve(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+}
+
+func serve() error {
+	decoder, encoder := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
+	for {
+		var req struct {
+			Function string            `json:"fn"`
+			Args     []json.RawMessage `json:"args"`
+		}
+		if err := decoder.Decode(&req); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		arg := func(i int) string {
+			var value string
+			if err := json.Unmarshal(req.Args[i], &value); err != nil {
+				panic(err)
+			}
+			return value
+		}
+		var value string
+		var err error
+		switch req.Function {
+		case "PathBytes", "ErrorBytes":
+			var present bool
+			if err := json.Unmarshal(req.Args[2], &present); err != nil {
+				return err
+			}
+			if req.Function == "PathBytes" {
+				value, err = display.PathBytes(arg(0), arg(1), present)
+			} else {
+				value, err = display.ErrorBytes(arg(0), arg(1), present)
+			}
+		case "GenerateHookBytes":
+			value, err = hook.GenerateHookBytes(arg(0), arg(1))
+		case "GenerateHookScript":
+			value, err = hook.GenerateHookScript(arg(0), arg(1))
+		case "Text":
+			value, err = crontab.Text(arg(0), arg(1), arg(2))
+		case "Process":
+			value, err = crontab.Process(arg(0))
+		case "Scenario":
+			value, err = filelock.Scenario(arg(0))
+		default:
+			return fmt.Errorf("unknown function %q", req.Function)
+		}
+		reply := map[string]string{"ok": value}
+		if err != nil {
+			reply = map[string]string{"error": err.Error()}
+		}
+		if err := encoder.Encode(reply); err != nil {
+			return err
+		}
+	}
+}
+
+// A native executable replaces shell scripts on Windows and never calls real tools.
+func tool() error {
+	if filepath.Base(os.Args[0]) == "dotfiles.exe" || filepath.Base(os.Args[0]) == "dotfiles" {
+		encoded, err := json.Marshal(os.Args[1:])
+		if err != nil {
+			return err
+		}
+		log, err := os.OpenFile(os.Getenv("NATIVE_CI_CALLS"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_, writeErr := fmt.Fprintln(log, string(encoded))
+		closeErr := log.Close()
+		if writeErr != nil {
+			return writeErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if len(os.Args) > 1 && os.Args[1] == "tool" {
+			if os.Args[len(os.Args)-1] == "--help" {
+				_, err = fmt.Fprint(os.Stdout, "--bin")
+				return err
+			}
+			if os.Args[2] == "which" {
+				_, err = fmt.Fprintln(os.Stdout, os.Getenv("NATIVE_CI_DESTINATION"))
+				return err
+			}
+			return nil
+		}
+	}
+	for _, stream := range []struct {
+		key    string
+		writer io.Writer
+	}{{"NATIVE_CI_STDOUT", os.Stdout}, {"NATIVE_CI_STDERR", os.Stderr}} {
+		data, err := hex.DecodeString(os.Getenv(stream.key))
+		if err != nil {
+			return err
+		}
+		if size := os.Getenv(stream.key + "_BYTES"); size != "" {
+			count, err := strconv.Atoi(size)
+			if err != nil {
+				return err
+			}
+			data = bytes.Repeat([]byte{'x'}, count)
+		}
+		if _, err := stream.writer.Write(data); err != nil {
+			return err
+		}
+	}
+	code, err := strconv.Atoi(os.Getenv("NATIVE_CI_STATUS"))
+	if err != nil {
+		return err
+	}
+	os.Exit(code)
+	return nil
+}
