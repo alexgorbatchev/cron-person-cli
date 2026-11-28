@@ -1,0 +1,38 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/history/history.go",
+  "targets": [
+    { "goos": "linux", "goarch": "amd64" },
+    { "goos": "linux", "goarch": "arm64" },
+    { "goos": "darwin", "goarch": "amd64" },
+    { "goos": "darwin", "goarch": "arm64" },
+    { "goos": "windows", "goarch": "amd64" },
+    { "goos": "windows", "goarch": "arm64" }
+  ],
+  "files": [
+    {
+      "path": "internal/history/history.go",
+      "fingerprint": "908480109f02243b",
+      "adapter_exports": ["TaskIDBytes", "StoreDirBytes", "DecodeRun", "Scenario", "DurationRun"],
+      "rationale": "The adapter calls production identity, store-location, Run decoding, duration, lookup, listing and output APIs. Native tests separately exercise following and pruning."
+    },
+    {
+      "path": "internal/history/recording.go",
+      "fingerprint": "0c78e0263d456cad",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Scenario calls the actual production start, stdout/stderr capture, warning, rejection and finish lifecycle."
+    },
+    {
+      "path": "internal/history/replace_unix.go",
+      "fingerprint": "1052ba1541f712f5",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Production metadata publication uses this replacement implementation on Unix targets."
+    },
+    {
+      "path": "internal/history/replace_windows.go",
+      "fingerprint": "f1066b1f046614f4",
+      "adapter_exports": ["Scenario"],
+      "rationale": "Production metadata publication selects this replacement implementation on Windows. Source selection does not establish native Windows execution."
+    }
+  ]
+}

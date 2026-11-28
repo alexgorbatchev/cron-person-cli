@@ -1,0 +1,73 @@
+use super::*;
+#[test]
+fn filesystem_failures_and_owned_cleanup() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("nested");
+    mkdir_all(&dir).unwrap();
+    mkdir_all(&dir).unwrap();
+    let file = dir.join("file");
+    fs::write(&file, b"bytes").unwrap();
+    assert!(
+        mkdir_all(&file.join("deeper"))
+            .unwrap_err()
+            .to_string()
+            .contains("not a directory")
+    );
+    assert_eq!(read_json(&file).unwrap(), b"bytes");
+    assert!(read_json(&dir).unwrap_err().to_string().contains("reading"));
+    let mut reader = read_output(&dir).unwrap();
+    assert!(
+        Error::from_io(reader.read(&mut [0; 8]).unwrap_err())
+            .to_string()
+            .contains("read")
+    );
+    assert!(
+        write_json(&dir.join("absent/meta.json"), b"{}")
+            .unwrap_err()
+            .is_missing()
+    );
+    assert!(
+        write_json(&dir, b"{}")
+            .unwrap_err()
+            .to_string()
+            .contains("committing")
+    );
+    assert_eq!(
+        fs::read_dir(root.path()).unwrap().count(),
+        1,
+        "failed rename must remove its temporary"
+    );
+    assert!(dir_size(&file).is_err());
+    assert_eq!(dir_size(&dir).unwrap(), 5);
+    remove_all(&file).unwrap();
+    remove_all(&file).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&dir, root.path().join("link")).unwrap();
+        remove_all(&root.path().join("link")).unwrap();
+        assert!(dir.exists());
+    }
+    remove_all(&dir).unwrap();
+    assert!(!dir.exists());
+    #[cfg(unix)]
+    if !unsafe_is_root() {
+        use std::os::unix::fs::PermissionsExt;
+        let denied = root.path().join("denied");
+        fs::create_dir(&denied).unwrap();
+        fs::write(denied.join("file"), b"x").unwrap();
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o0)).unwrap();
+        let errors = (
+            dir_size(&denied),
+            write_json(&denied.join("meta.json"), b"{}"),
+            remove_all(&denied.join("file")),
+            remove_all(&denied),
+        );
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(errors.0.is_err() && errors.1.is_err() && errors.2.is_err() && errors.3.is_err());
+    }
+}
+#[cfg(unix)]
+fn unsafe_is_root() -> bool {
+    // SAFETY: geteuid takes no pointers and has no preconditions.
+    unsafe { libc::geteuid() == 0 }
+}

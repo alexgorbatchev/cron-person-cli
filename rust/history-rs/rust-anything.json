@@ -1,0 +1,124 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "rust/reference/history/history.go",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "history-rs",
+  "exports": [
+    {
+      "name": "TaskIDBytes",
+      "file": "rust/reference/history/history.go",
+      "line": 20,
+      "params": [
+        {
+          "name": "dir",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "command",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func TaskIDBytes(dir, command string) (string, error)"
+    },
+    {
+      "name": "StoreDirBytes",
+      "file": "rust/reference/history/history.go",
+      "line": 33,
+      "params": [
+        {
+          "name": "path",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func StoreDirBytes(path string) (string, error)"
+    },
+    {
+      "name": "DecodeRun",
+      "file": "rust/reference/history/history.go",
+      "line": 42,
+      "params": [
+        {
+          "name": "data",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func DecodeRun(data string) (string, error)"
+    },
+    {
+      "name": "Scenario",
+      "file": "rust/reference/history/history.go",
+      "line": 60,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func Scenario(name string) (string, error)"
+    },
+    {
+      "name": "DurationRun",
+      "file": "rust/reference/history/history.go",
+      "line": 205,
+      "params": [
+        {
+          "name": "data",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func DurationRun(data string) (string, error)"
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}
