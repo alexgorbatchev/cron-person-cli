@@ -1,0 +1,158 @@
+use config_rs::port::*;
+
+#[test]
+#[cfg(unix)]
+#[cfg(feature = "bridge")]
+fn recorded_original_config_behavior() {
+    let mut failures = Vec::new();
+    for (index, line) in include_str!("../cases.jsonl").lines().enumerate() {
+        let case: serde_json::Value = serde_json::from_str(line).expect("recorded original JSON");
+        let actual: serde_json::Value = serde_json::from_str(&config_rs::call_json(
+            case["fn"].as_str().expect("function"),
+            &case["args"].to_string(),
+        ))
+        .expect("bridge JSON");
+        let expected = if let Some(error) = case.get("error") {
+            serde_json::json!({"error": error})
+        } else {
+            serde_json::json!({"ok": case["ok"]})
+        };
+        if actual != expected {
+            failures.push(format!("case {index}: {case}\nactual {actual}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn file_load_defaults_and_limits() {
+    let root = tempfile::tempdir().expect("fixture directory");
+    let file = root.path().join("config.json");
+    assert_eq!(load(&file).expect("missing config"), Config::default());
+    std::fs::write(
+        &file,
+        br#"{"history":{"retention_days":0,"max_run_mb":0,"max_size_mb":3}}"#,
+    )
+    .expect("write config");
+    let cfg = load(&file).expect("load partial config");
+    assert_eq!(cfg.history.max_output_bytes(), 0);
+    assert_eq!(cfg.history.retention(), (0, 3 << 20));
+    let max = History {
+        retention_days: i64::MAX,
+        max_size_mb: i64::MAX,
+        max_run_mb: i64::MAX,
+    };
+    assert_eq!(max.retention(), (-86_400_000_000_000, -(1 << 20)));
+    assert_eq!(max.max_output_bytes(), -(1 << 20));
+    assert!(load(root.path()).is_err());
+    root.close().expect("remove fixture");
+}
+
+#[test]
+fn invalid_environment_inputs_do_not_become_paths() {
+    assert_eq!(
+        default_path("bad\0xdg", Some("home")),
+        Err("invalid environment XDG_CONFIG_HOME".into())
+    );
+    assert!(default_path("", Some("bad\0home")).is_err());
+}
+
+#[test]
+fn unicode_replacement_and_duplicate_merge() {
+    let cfg = parse(
+        r#"{"HISTORY":{"retention_days":1},"history":{"max_ſize_mb":3,"max_run_mb":null}}"#
+            .as_bytes(),
+        "CONFIG",
+    )
+    .expect("Unicode simple fold");
+    assert_eq!(
+        cfg.history,
+        History {
+            retention_days: 1,
+            max_size_mb: 3,
+            max_run_mb: 10
+        }
+    );
+    assert!(
+        parse(br#"{"unknown":"\ud800"}"#, "CONFIG")
+            .expect_err("unknown key")
+            .to_string()
+            .contains("unknown field")
+    );
+    let cfg = parse(
+        br#"{"history":{"max_run_mb":2,"max_run_mb":null}}"#,
+        "CONFIG",
+    )
+    .expect("null keeps prior value");
+    assert_eq!(cfg.history.max_run_mb, 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn native_unix_paths_preserve_bytes() {
+    use std::{
+        error::Error as _,
+        ffi::OsString,
+        os::unix::ffi::{OsStrExt, OsStringExt},
+    };
+    let root = tempfile::tempdir().expect("fixture directory");
+    let path = root
+        .path()
+        .join(OsString::from_vec(b"config-\xff".to_vec()));
+    std::fs::create_dir(&path).expect("directory fixture");
+    let error = load(&path).expect_err("directory is not a file");
+    let mut expected = b"reading config ".to_vec();
+    expected.extend_from_slice(path.as_os_str().as_bytes());
+    expected.extend_from_slice(b": read ");
+    expected.extend_from_slice(path.as_os_str().as_bytes());
+    expected.extend_from_slice(b": is a directory");
+    assert_eq!(error.error_bytes(), expected);
+    assert!(error.source().is_some());
+    assert!(error.to_string().contains('\u{fffd}'));
+    std::fs::remove_dir(&path).expect("remove directory fixture");
+    std::fs::write(&path, br#"{"unknown":1}"#).expect("invalid configuration fixture");
+    let error = load(&path).expect_err("unknown field");
+    let mut expected = b"parsing config ".to_vec();
+    expected.extend_from_slice(path.as_os_str().as_bytes());
+    expected.extend_from_slice(br#": json: unknown field "unknown""#);
+    assert_eq!(error.error_bytes(), expected);
+    assert!(error.source().is_none());
+    let xdg = root.path().join(OsString::from_vec(b"xdg-\xff".to_vec()));
+    assert_eq!(
+        default_path_os(xdg.as_os_str(), None).expect("native default path"),
+        xdg.join("cron-person/config.json")
+    );
+    root.close().expect("remove fixture");
+}
+
+#[cfg(feature = "bridge")]
+#[test]
+fn temporary_directory_failure_is_reported() {
+    const CHILD: &str = "CRON_CONFIG_FIXTURE_FAILURE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let error = load_case("".into(), "missing".into()).expect_err("missing temporary parent");
+        assert!(!error.is_empty());
+        return;
+    }
+    let root = tempfile::tempdir().expect("parent fixture directory");
+    let missing = root.path().join("missing");
+    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args([
+            "--exact",
+            "temporary_directory_failure_is_reported",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .env("TMPDIR", &missing)
+        .env("TMP", &missing)
+        .env("TEMP", &missing)
+        .output()
+        .expect("run isolated fixture failure");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    root.close().expect("remove parent fixture");
+}

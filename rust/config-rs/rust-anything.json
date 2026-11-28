@@ -1,0 +1,88 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "rust/reference/config/config.go",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "config-rs",
+  "exports": [
+    {
+      "name": "Defaults",
+      "file": "rust/reference/config/config.go",
+      "line": 35,
+      "params": [],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func Defaults() string"
+    },
+    {
+      "name": "LoadCase",
+      "file": "rust/reference/config/config.go",
+      "line": 38,
+      "params": [
+        {
+          "name": "data",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "kind",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func LoadCase(data string, kind string) (value string, err error)"
+    },
+    {
+      "name": "DefaultPathCase",
+      "file": "rust/reference/config/config.go",
+      "line": 76,
+      "params": [
+        {
+          "name": "xdg",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "present",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "bool"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func DefaultPathCase(xdg string, home string, present bool) (value string, err error)"
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

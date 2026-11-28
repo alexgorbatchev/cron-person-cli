@@ -1,0 +1,18 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/config/config.go",
+  "targets": [
+    { "goos": "linux", "goarch": "amd64" },
+    { "goos": "linux", "goarch": "arm64" },
+    { "goos": "darwin", "goarch": "amd64" },
+    { "goos": "darwin", "goarch": "arm64" },
+    { "goos": "windows", "goarch": "amd64" },
+    { "goos": "windows", "goarch": "arm64" }
+  ],
+  "files": [{
+    "path": "internal/config/config.go",
+    "fingerprint": "f421ec816fd46a84",
+    "adapter_exports": ["Defaults", "LoadCase", "DefaultPathCase"],
+    "rationale": "Defaults calls Config.Default and both History limit methods; LoadCase calls Config.Load on real files and encodes the loaded configuration and derived limits; DefaultPathCase calls Config.DefaultPath under actual environment values."
+  }]
+}
