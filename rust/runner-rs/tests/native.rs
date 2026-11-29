@@ -329,3 +329,132 @@ fn recorded_originals_match_native_runner() {
     assert_eq!(count, 318);
     assert_eq!(accepted, 3);
 }
+
+#[cfg(feature = "bridge")]
+#[test]
+fn relative_shell_lookup_requires_the_last_explicit_godebug_opt_in()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::{
+        os::unix::process::CommandExt,
+        path::PathBuf,
+        process::{Child, Command, Stdio},
+        time::Instant,
+    };
+
+    struct Probe {
+        child: Child,
+        task_pid: PathBuf,
+        reaped: bool,
+    }
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            if self.reaped {
+                return;
+            }
+            let mut groups = vec![self.child.id() as i32];
+            if let Ok(pid) = std::fs::read_to_string(&self.task_pid)
+                && let Ok(pid) = pid.trim().parse::<i32>()
+                && pid > 0
+            {
+                groups.push(pid);
+            }
+            for signal in [libc::SIGTERM, libc::SIGKILL] {
+                for group in &groups {
+                    // SAFETY: these are the owned probe group and the task's
+                    // separately created group, published by its shell.
+                    unsafe { libc::kill(-*group, signal) };
+                }
+                if signal == libc::SIGTERM {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    let (root, _, log) = fixture(b"SHELL=fixture-shell\n@daily true\n");
+    std::os::unix::fs::symlink("/bin/sh", root.path().join("fixture-shell"))?;
+    for (index, setting) in [
+        None,
+        Some("execerrdot=0,execerrdot=1"),
+        Some("execerrdot=1,execerrdot=0"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let stdout = root.path().join(format!("probe-{index}.stdout"));
+        let stderr = root.path().join(format!("probe-{index}.stderr"));
+        let task_pid = root.path().join(format!("owned-task-{index}.pid"));
+        let command = format!("printf '%s' \"$$\" > owned-task-{index}.pid; printf lookup");
+        let mut probe = Command::new(env!("CARGO_BIN_EXE_runner-probe"));
+        probe
+            .arg("native")
+            .arg(root.path())
+            .arg(&command)
+            .arg("100")
+            .current_dir(root.path())
+            .process_group(0)
+            .env("PATH", ".")
+            .env_remove("GODEBUG")
+            .stdin(Stdio::null())
+            .stdout(std::fs::File::create(&stdout)?)
+            .stderr(std::fs::File::create(&stderr)?);
+        if let Some(setting) = setting {
+            probe.env("GODEBUG", setting);
+        }
+        let mut probe = Probe {
+            child: probe.spawn()?,
+            task_pid,
+            reaped: false,
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = probe.child.try_wait()? {
+                probe.reaped = true;
+                break status;
+            }
+            if Instant::now() >= deadline {
+                return Err(format!("relative-shell probe timed out: {setting:?}").into());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        assert!(
+            status.success(),
+            "{setting:?}: {:?}",
+            std::fs::read(&stderr)?
+        );
+        assert_eq!(std::fs::read(&stderr)?, b"", "{setting:?}");
+        let answer: serde_json::Value = serde_json::from_slice(&std::fs::read(stdout)?)?;
+        assert_eq!(answer["err"], "", "{setting:?}: {answer}");
+        let runs = log.list(&Filter::default())?;
+        let run = runs
+            .iter()
+            .find(|run| Some(run.id.text().as_str()) == answer["id"].as_str())
+            .ok_or("probe did not publish its actual recording")?;
+        let allowed = index == 2;
+        assert_eq!(probe.task_pid.exists(), allowed, "{setting:?}: {answer}");
+        if allowed {
+            assert_eq!(answer["error"], "");
+            assert_eq!(
+                hex::decode(answer["out"].as_str().ok_or("missing output")?)?,
+                b"lookup"
+            );
+            assert_eq!(run.status.text(), "succeeded");
+            assert_eq!(run.exit_code, Some(0));
+        } else {
+            assert_eq!(answer["out"], "");
+            assert!(
+                answer["error"]
+                    .as_str()
+                    .ok_or("missing lookup diagnostic")?
+                    .contains("exec: \"fixture-shell\": cannot run executable found relative to current directory"),
+                "{setting:?}: {answer}"
+            );
+            assert_eq!(run.status.text(), "failed");
+            assert_eq!(run.exit_code, None);
+        }
+    }
+    root.close()?;
+    Ok(())
+}

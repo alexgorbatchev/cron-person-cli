@@ -18,6 +18,7 @@ fn invoke(
     target: std::ffi::OsString,
     input: String,
 ) -> Result<String, String> {
+    let io_error = |error: std::io::Error| error.to_string();
     let mut child = Command::new(driver)
         .env("BOOTSTRAP_FIXTURE_RUN", "1")
         .env("BOOTSTRAP_TARGET", target)
@@ -25,7 +26,7 @@ fn invoke(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| e.to_string())?;
+        .map_err(io_error)?;
     if let Some(mut stdin) = child.stdin.take()
         && let Err(error) = stdin.write_all(input.as_bytes())
     {
@@ -33,7 +34,7 @@ fn invoke(
         let waited = child.wait();
         return Err(format!("{error}; child cleanup: {killed:?}, {waited:?}"));
     }
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    let output = child.wait_with_output().map_err(io_error)?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into_owned());
     }
