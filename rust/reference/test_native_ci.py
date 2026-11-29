@@ -59,6 +59,22 @@ class ControllerTests(unittest.TestCase):
                          str(self.runner.state / "store-plain-native-process.json"))
         self.assertEqual(call.kwargs["env"]["PATH"], self.runner.env["PATH"])
 
+    def test_windows_store_fixture_regressions_require_three_actual_default_passes(self):
+        for mode in ("default", "plain"):
+            with self.subTest(mode=mode), patch.object(native_ci.os, "name", "nt"), \
+                    patch.object(self.runner, "command", return_value=(
+                        b"test result: ok. 3 passed; 0 failed; 0 ignored;\n")) as command:
+                self.runner.tests("store", mode)
+            selected = [call for call in command.call_args_list
+                        if call.args[0].endswith("windows_fixture_modes")]
+            self.assertEqual(len(selected), int(mode == "default"))
+        for output in (b"", b"test result: ok. 0 passed; 0 failed; 3 ignored;\n",
+                       b"test result: ok. 2 passed; 0 failed; 0 ignored;\n"):
+            with self.subTest(output=output), patch.object(native_ci.os, "name", "nt"), \
+                    patch.object(self.runner, "command", return_value=output):
+                with self.assertRaisesRegex(RuntimeError, "three executed passes"):
+                    self.runner.tests("store", "default")
+
     def test_windows_crontab_contracts_keep_argv_and_stdin_observations(self):
         self.runner.binary("reference").write_bytes(b"unexecuted fixture executable")
         for changed in (False, True):

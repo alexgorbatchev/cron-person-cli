@@ -114,6 +114,7 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
                 }
                 "mkdir" => {
                     fs::create_dir_all(&p).map_err(|e| io_error("mkdir", &p, e))?;
+                    #[cfg(unix)]
                     set_mode(&p, mode)?;
                     Ok(Value::Null)
                 }
@@ -135,6 +136,20 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
                     {
                         use std::os::unix::fs::OpenOptionsExt;
                         options.mode(mode);
+                    }
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::fs::OpenOptionsExt;
+                        use windows_sys::Win32::Storage::FileSystem::{
+                            FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY,
+                        };
+                        // Rust and Go both use OPEN_ALWAYS with truncation of
+                        // existing files, preserving their creation attributes.
+                        options.attributes(if mode & 0o200 == 0 {
+                            FILE_ATTRIBUTE_READONLY
+                        } else {
+                            FILE_ATTRIBUTE_NORMAL
+                        });
                     }
                     use std::io::Write;
                     let mut f = options
@@ -325,8 +340,12 @@ fn set_mode(path: &str, mode: u32) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        let _ = (path, mode);
-        Ok(())
+        let mut permissions = fs::metadata(path)
+            .map_err(|e| io_error("chmod", path, e))?
+            .permissions();
+        // Windows Go chmod maps only the owner-write bit to READONLY.
+        permissions.set_readonly(mode & 0o200 == 0);
+        fs::set_permissions(path, permissions).map_err(|e| io_error("chmod", path, e))
     }
 }
 fn io_error(op: &str, path: &str, e: std::io::Error) -> String {

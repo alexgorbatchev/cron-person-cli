@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -256,13 +257,22 @@ class Run:
                    "runner": ["native"] + (["coverage_contracts"] if mode == "default" and os.name != "nt" else []),
                    "hook-export": ["contracts"],
                    "crontab-sync": ["native", "preview_bytes"] + (["windows"] if os.name == "nt" else [])}
+        if unit == "store" and mode == "default" and os.name == "nt":
+            targets[unit].append("windows_fixture_modes")
         for target in targets.get(unit, []):
             environment = None
             if unit == "store" and target == "native":
                 environment = dict(self.env, CRON_PERSON_STORE_NATIVE_REPORT=str(
                     self.state / (prefix + "-native-process.json")))
-            self.command(prefix + "-" + target, self.cargo(unit, mode, "test", "--test", target),
-                         env=environment)
+            output = self.command(prefix + "-" + target,
+                                  self.cargo(unit, mode, "test", "--test", target),
+                                  env=environment)
+            if target == "windows_fixture_modes":
+                summaries = re.findall(
+                    rb"^test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored;",
+                    output, re.MULTILINE)
+                if summaries != [(b"3", b"0", b"0")]:
+                    raise RuntimeError("Windows Store fixture regressions require three executed passes")
         if unit == "crontab":
             # Stored process goldens are Linux-specific. Fresh native Go below is the oracle.
             self.command(prefix + "-text", self.cargo(unit, mode, "test", "--test", "contracts", "recorded_text_bytes_match_native"))
