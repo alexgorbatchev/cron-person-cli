@@ -3,6 +3,11 @@ name: Rust migration native foundations
 # Deliberately manual during migration. Normal Go CI and tagged releases stay separate.
 on:
   workflow_dispatch:
+    inputs:
+      linux_qualification_only:
+        description: Run genuine Linux migration gates and coverage instead of the six-host matrix
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,7 +17,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux-qualification:
+    if: ${{ inputs.linux_qualification_only }}
+    uses: ./.github/workflows/rust-linux-qualification.yml
   native:
+    if: ${{ !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
