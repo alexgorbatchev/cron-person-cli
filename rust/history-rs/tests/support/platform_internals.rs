@@ -1,4 +1,149 @@
 use super::*;
+use std::io::{Seek, SeekFrom};
+
+#[test]
+fn file_copy_preserves_offsets_raw_bytes_and_eof() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("output.log");
+    let destination = root.path().join("copied.log");
+    let payload = b"line\0\xff\r\n".repeat(6000);
+    fs::write(&source, [b"ignored".as_slice(), &payload].concat()).unwrap();
+    fs::write(&destination, b"keepold contents").unwrap();
+    let mut reader = read_output(&source).unwrap();
+    reader.file.seek(SeekFrom::Start(7)).unwrap();
+    let output = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&destination)
+        .unwrap();
+    let mut writer = FileStream::new(output, &destination);
+    writer.file.seek(SeekFrom::Start(4)).unwrap();
+
+    writer.copy_from(&mut reader).unwrap();
+    assert_eq!(
+        reader.file.stream_position().unwrap(),
+        7 + payload.len() as u64
+    );
+    assert_eq!(
+        writer.file.stream_position().unwrap(),
+        4 + payload.len() as u64
+    );
+    let expected = [b"keep".as_slice(), &payload].concat();
+    assert_eq!(fs::read(&destination).unwrap(), expected);
+
+    writer.copy_from(&mut reader).unwrap();
+    assert_eq!(
+        writer.file.stream_position().unwrap(),
+        expected.len() as u64
+    );
+    assert_eq!(fs::read(&destination).unwrap(), expected);
+    writer.write_all(b"final\n").unwrap();
+    writer.flush().unwrap();
+    assert_eq!(
+        fs::read(&destination).unwrap(),
+        [expected.as_slice(), b"final\n"].concat()
+    );
+}
+
+#[test]
+fn append_copy_falls_back_and_resumes_after_source_grows() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("output.log");
+    let destination = root.path().join("appended.log");
+    fs::write(&source, b"skipfirst\0\xff\n").unwrap();
+    fs::write(&destination, b"existing\n").unwrap();
+    let mut reader = read_output(&source).unwrap();
+    reader.file.seek(SeekFrom::Start(4)).unwrap();
+    let output = OpenOptions::new().append(true).open(&destination).unwrap();
+    let mut writer = FileStream::new(output, &destination);
+    writer.file.seek(SeekFrom::Start(0)).unwrap();
+
+    writer.copy_from(&mut reader).unwrap();
+    writer.copy_from(&mut reader).unwrap();
+    assert_eq!(fs::read(&destination).unwrap(), b"existing\nfirst\0\xff\n");
+    let mut producer = OpenOptions::new().append(true).open(&source).unwrap();
+    producer.write_all(b"later\n").unwrap();
+    producer.flush().unwrap();
+    writer.copy_from(&mut reader).unwrap();
+    writer.flush().unwrap();
+    assert_eq!(
+        fs::read(&destination).unwrap(),
+        b"existing\nfirst\0\xff\nlater\n"
+    );
+    assert_eq!(
+        reader.file.stream_position().unwrap(),
+        fs::metadata(&source).unwrap().len()
+    );
+}
+
+#[test]
+fn fallback_copy_preserves_source_read_error_and_destination() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("write-only.log");
+    let destination = root.path().join("appended.log");
+    fs::write(&source, b"unreadable through this descriptor").unwrap();
+    fs::write(&destination, b"untouched").unwrap();
+    let input = OpenOptions::new().write(true).open(&source).unwrap();
+    let mut reader = FileStream::new(input, &source);
+    let raw_error = reader.file.read(&mut [0; 1]).unwrap_err();
+    let expected = [
+        b"reading run output: read ".as_slice(),
+        &bytes(&source),
+        b": ",
+        Error::from_io(raw_error).error_bytes(),
+    ]
+    .concat();
+    let output = OpenOptions::new().append(true).open(&destination).unwrap();
+    let mut writer = FileStream::new(output, &destination);
+
+    assert_eq!(
+        writer.copy_from(&mut reader).unwrap_err().error_bytes(),
+        expected
+    );
+    assert_eq!(fs::read(&destination).unwrap(), b"untouched");
+    assert_eq!(reader.file.stream_position().unwrap(), 0);
+}
+
+#[test]
+fn file_write_and_copy_preserve_destination_error() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("output.log");
+    let destination = root.path().join("read-only.log");
+    fs::write(&source, b"captured bytes").unwrap();
+    fs::write(&destination, b"untouched").unwrap();
+    let mut reader = read_output(&source).unwrap();
+    let mut writer = read_output(&destination).unwrap();
+    let raw_error = writer.file.write(b"refused").unwrap_err();
+    let native_error = Error::from_io(raw_error);
+    let expected = [
+        b"write ".as_slice(),
+        &bytes(&destination),
+        b": ",
+        native_error.error_bytes(),
+    ]
+    .concat();
+    assert_eq!(
+        Error::from_io(writer.write(b"refused").unwrap_err()).error_bytes(),
+        expected
+    );
+    let copied = writer.copy_from(&mut reader).unwrap_err();
+    let generic = [b"reading run output: ".as_slice(), &expected].concat();
+    #[cfg(target_os = "linux")]
+    {
+        let kernel = [
+            b"reading run output: write ".as_slice(),
+            &bytes(&destination),
+            b": copy_file_range: ",
+            native_error.error_bytes(),
+        ]
+        .concat();
+        assert!(copied.error_bytes() == kernel || copied.error_bytes() == generic);
+    }
+    #[cfg(not(target_os = "linux"))]
+    assert_eq!(copied.error_bytes(), generic);
+    assert_eq!(fs::read(&destination).unwrap(), b"untouched");
+}
+
 #[test]
 #[cfg(unix)]
 fn rename_directory_destination_preserves_go_error_precedence() {

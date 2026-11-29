@@ -89,6 +89,31 @@ fn caller_output_failure_does_not_discard_binary_history_capture() -> Result<()>
 }
 
 #[test]
+fn caller_environment_and_binary_stdin_reach_the_task_and_its_history() -> Result<()> {
+    let answer = scenario(
+        b"printf '%s:' \"$VALUE\"; cat",
+        json!({
+            "history": "ok",
+            "extra": {"VALUE": "caller value"},
+            "stdin": hex::encode(b"input\0\xff\n"),
+        }),
+    )?;
+    assert_eq!(bytes(&answer["out"])?, b"caller value:input\0\xff\n");
+    assert_eq!(answer["err"], "");
+    assert_eq!(answer["error"], "");
+    assert_eq!(answer["cancelled"], false);
+    let runs = answer["runs"].as_array().ok_or("missing run list")?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["status"], "succeeded");
+    assert_eq!(runs[0]["exit_code"], 0);
+    assert_eq!(
+        bytes(&runs[0]["output"])?,
+        b"[out] caller value:input\0\xff\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn fixture_history_faults_are_reported_after_the_task_preserves_its_exit_status() -> Result<()> {
     for (history, diagnostic) in [
         ("broken", "recording run: creating run directory"),

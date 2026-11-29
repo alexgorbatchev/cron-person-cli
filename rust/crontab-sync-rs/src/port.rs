@@ -283,7 +283,7 @@ fn operate(
             sync::preview_bytes(
                 &store,
                 bin.as_deref()
-                    .unwrap_or_else(|| invocation.bin.as_os_str().as_encoded_bytes()),
+                    .unwrap_or(invocation.bin.as_os_str().as_encoded_bytes()),
                 invocation.config,
             )
             .map(|result| {
@@ -357,7 +357,7 @@ fn run(spec: &Specification, root: &Path) -> Result<String, String> {
             invocation,
             bin_bytes
                 .as_deref()
-                .unwrap_or_else(|| bin.as_os_str().as_encoded_bytes()),
+                .unwrap_or(bin.as_os_str().as_encoded_bytes()),
         )?
         .map(|block| observation.block = normalizer.hex(&block))
     } else {

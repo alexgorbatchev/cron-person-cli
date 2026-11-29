@@ -216,6 +216,37 @@ fn command_lookup_quoting_and_failure_precedence() -> Result<()> {
 }
 
 #[test]
+fn command_rejects_nul_argument_before_starting_the_program() -> Result<()> {
+    let f = Fixture::new()?;
+    let result = (|| {
+        f.write("repo/tool", b"#!/bin/sh\nprintf '%s' started > launched\n")?;
+        let mut req = request("./tool", "");
+        req["Args"] = json!(["valid", "bad\0argument"]);
+        f.compare(req, "", "")?;
+
+        let actual = bootstrap_rs::bootstrap::command_output(
+            &f.0.join("repo"),
+            OsStr::new("./tool"),
+            &["valid".into(), "bad\0argument".into()],
+        );
+        let expected = Err(bootstrap_rs::bootstrap::Error(
+            b"running ./tool: fork/exec ./tool: invalid argument".to_vec(),
+        ));
+        if actual != expected {
+            return Err(
+                format!("NUL argument diagnostic: expected {expected:?}, got {actual:?}").into(),
+            );
+        }
+        match fs::metadata(f.0.join("repo/launched")) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+            Ok(_) => Err("program ran despite its NUL argument".into()),
+        }
+    })();
+    f.finish(result)
+}
+
+#[test]
 fn bounded_stderr_signal_and_raw_path_errors() -> Result<()> {
     let f = Fixture::new()?;
     let result = (|| {

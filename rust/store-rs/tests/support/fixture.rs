@@ -294,7 +294,6 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
         text = text.replace(&form, "$ROOT");
     }
     // Invocation-owned random staging names are demonstrated noise in errors.
-    let mut text = text;
     for (character, escape) in [
         ('<', "\\u003c"),
         ('>', "\\u003e"),
