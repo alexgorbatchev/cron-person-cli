@@ -632,3 +632,51 @@
 {"fn": "Describe", "args": ["TZ=../bad 0 * * * *"]}
 {"fn": "Describe", "args": ["TZ=UTC 0 * *"]}
 {"fn": "Describe", "args": ["tz=UTC 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=America/New_York 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=America/New_York bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=America/New_York 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9QW1lcmljYS9OZXdfWW9yayAwICogKiAqIGVjaG8gaGkK"]}
+{"fn": "Describe", "args": ["TZ=Europe/London 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=Europe/London bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=Europe/London 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9RXVyb3BlL0xvbmRvbiAwICogKiAqIGVjaG8gaGkK"]}
+{"fn": "Describe", "args": ["TZ=Asia/Tokyo 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=Asia/Tokyo bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=Asia/Tokyo 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9QXNpYS9Ub2t5byAwICogKiAqIGVjaG8gaGkK"]}
+{"fn": "Describe", "args": ["TZ=Etc/GMT+3 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=Etc/GMT+3 bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=Etc/GMT+3 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9RXRjL0dNVCszIDAgKiAqICogZWNobyBoaQo="]}
+{"fn": "Describe", "args": ["TZ=Invalid/CronPersonMissing 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=Invalid/CronPersonMissing bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=Invalid/CronPersonMissing 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9SW52YWxpZC9Dcm9uUGVyc29uTWlzc2luZyAwICogKiAqIGVjaG8gaGkK"]}
+{"fn": "Describe", "args": ["TZ=UTC-ish 0 * * *"]}
+{"fn": "Describe", "args": ["TZ=UTC-ish bad * * 7"]}
+{"fn": "Describe", "args": ["TZ=UTC-ish 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["VFo9VVRDLWlzaCAwICogKiAqIGVjaG8gaGkK"]}
+{"fn": "Describe", "args": ["CRON_TZ=America/New_York 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=America/New_York bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=America/New_York 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1BbWVyaWNhL05ld19Zb3JrIDAgKiAqICogZWNobyBoaQo="]}
+{"fn": "Describe", "args": ["CRON_TZ=Europe/London 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=Europe/London bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=Europe/London 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1FdXJvcGUvTG9uZG9uIDAgKiAqICogZWNobyBoaQo="]}
+{"fn": "Describe", "args": ["CRON_TZ=Asia/Tokyo 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=Asia/Tokyo bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=Asia/Tokyo 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1Bc2lhL1Rva3lvIDAgKiAqICogZWNobyBoaQo="]}
+{"fn": "Describe", "args": ["CRON_TZ=Etc/GMT+3 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=Etc/GMT+3 bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=Etc/GMT+3 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1FdGMvR01UKzMgMCAqICogKiBlY2hvIGhpCg=="]}
+{"fn": "Describe", "args": ["CRON_TZ=Invalid/CronPersonMissing 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=Invalid/CronPersonMissing bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=Invalid/CronPersonMissing 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1JbnZhbGlkL0Nyb25QZXJzb25NaXNzaW5nIDAgKiAqICogZWNobyBoaQo="]}
+{"fn": "Describe", "args": ["CRON_TZ=UTC-ish 0 * * *"]}
+{"fn": "Describe", "args": ["CRON_TZ=UTC-ish bad * * 7"]}
+{"fn": "Describe", "args": ["CRON_TZ=UTC-ish 0 * * 5-7/2"]}
+{"fn": "ParseBytes", "args": ["Q1JPTl9UWj1VVEMtaXNoIDAgKiAqICogZWNobyBoaQo="]}

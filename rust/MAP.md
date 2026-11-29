@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-28 11:29
+last_modified: 2026-11-29 08:00
 status: current
 ---
 
@@ -13,7 +13,7 @@ Goal: a standalone Rust cron-person preserving the CLI, persisted state, platfor
 | 0 | Full CLI/HTTP baseline | recorded | [Ledger](units/application-baseline.md): 556/556 original CLI and 337/337 HTTP; 34 inspected pre-change screenshots |
 | 1 | Rust front door | native hook, directory, system status, task listing and crontab | [Application ledger](units/application-baseline.md): 540 exact CLI cases plus 16 exact approved JSON diagnostics; 369 Go fallbacks; 32 process tests, strict Clippy, 95.98% line / 91.46% function coverage and blind-reviewed captures pass; dashboard application wiring remains open |
 | 2 | display | library published as 8bb6179; six-host native checks pass | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; full application acceptance pending |
-| 3 | cronrc | library integrated as 3141923; loader decision pending | [Ledger](units/cronrc.md): all 12 gates and 830 cases; original 777-case prefix and sole approved panic-to-error difference retained; named-IANA/custom-ZONEINFO behavior incomplete |
+| 3 | cronrc | library integrated; approved timezone-library behavior validated on Linux | [Ledger](units/cronrc.md): 12/12 gates, 878 cases with thirteen exact approved differences; original 777/830 prefixes retained; 138 native loader observations, 16 tests and 96.02% line / 94.74% function coverage |
 | 3 | filelock | library published as db231f9; six-host repairs in c3b1ee8 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons; native contention checks pass on all six hosts; full application acceptance pending |
 | 3 | config | library integrated as c9aac39; shared diagnostics as 4c5f4b6 | [Ledger](units/config.md): all 12 gates, 892 exact comparisons, 98.80% lines / 98.11% functions; 536/536 source lines; native-platform acceptance pending |
 | 4 | history | library integrated as dc74ed3, repaired in 82ed2d4 | [Ledger](units/history.md): all 12 gates, 3,971 exact comparisons, 305 Linux process assertions, 94.79% lines; application/native-platform acceptance pending |
@@ -29,6 +29,6 @@ Goal: a standalone Rust cron-person preserving the CLI, persisted state, platfor
 
 No complete application unit is accepted on all six platforms. Unit ledgers inventory source APIs, side effects, adapters, observations, native tests and unresolved gaps. A passing generated gate alone never closes a source unit. Generate `PORT_MAP.md` with `rust-anything map --write` at checkpoints and reconcile its measured state with this plan.
 
-Reviewed original-source accounting is active with the unchanged three-times-plus-fifty limit. Configuration/history retain exact data behavior; only authorization serialization has the accepted library-semantics exception. Linux library gates do not establish application wiring or native-platform acceptance.
+Reviewed original-source accounting is active with the unchanged three-times-plus-fifty limit. Configuration/history retain exact data behavior. Authorization serialization and direct-description timezone lookup have explicit library-semantics exceptions. The approved managed executable/provenance extension is in progress; dashboard activation awaits its qualification. Linux library gates do not establish application wiring or native-platform acceptance.
 
-Approval through validated completion and accepted cron/source-accounting/CI/authorization decisions are in ADR-005 and ADR-007 through ADR-011. The separate named-timezone loader decision remains open. Tagged releases, installed development override changes, a frontend rewrite and an in-process scheduler remain outside scope.
+Approval through validated completion and accepted cron/source-accounting/CI/authorization/timezone/provenance decisions are in ADR-005 and ADR-007 through ADR-013. Tagged releases, installed development override changes, a frontend rewrite and an in-process scheduler remain outside scope.

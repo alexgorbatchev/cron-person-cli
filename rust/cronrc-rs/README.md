@@ -1,4 +1,4 @@
-`cronrc-rs` implements the native cronrc parsing, file and English-description boundary for the Rust migration. All 830 recordings pass comparison, including the unchanged 777 original observations and one explicitly approved replacement of an inherited description panic with an error.
+`cronrc-rs` implements the native cronrc parsing, file and English-description boundary for the Rust migration. All 878 recordings pass comparison, including the unchanged 777 original observations, the approved description panic-to-error change and twelve exact approved timezone diagnostics.
 
 ## What It Does
 
@@ -18,7 +18,9 @@ File reads follow symlinks, reject nonregular files and use nonblocking opens on
 
 ## Compatibility
 
-Direct descriptions preserve Go's timezone-prefix diagnostics for empty names, `UTC`, `Local` and lexically invalid names. They check the original five-token count first and normalize Sunday before reporting the remaining four fields. Ordinary cronrc parsing continues to treat these lines as environment assignments. Named IANA zones and custom `ZONEINFO` data remain an exact-compatibility gap; the crate does not load a timezone database.
+Direct descriptions preserve Go's timezone-prefix diagnostics for empty names, `UTC`, `Local` and lexically invalid names. They check the original five-token count first and normalize Sunday before reporting the remaining four fields. Ordinary cronrc parsing continues to treat these lines as environment assignments.
+
+Other timezone lookups use Jiff 1.0.3 with its bundled database. A nonempty `ZONEINFO` selects an explicit TZif directory instead; ZIP archives and Go's fallback search are unsupported. Lookup, custom-file validation and loader diagnostics follow the approved Rust-library behavior. The twelve additional corpus exceptions contain actual observed results. `rust/reference/cronrc-timezone-check.py` compares both native loaders in six isolated environments, including a valid custom TZif, corrupt data, missing/empty directories and a stored ZIP archive; its checked Linux recording contains 138 observations.
 
 Linux execution with Rust 1.100.0 is verified. Native macOS, Windows, other release architectures and an older compiler are unverified. Recordings establish the tested contract, not exhaustive equivalence: the [unit ledger](../units/cronrc.md) records platform limits, measurements and parent integration work.
 

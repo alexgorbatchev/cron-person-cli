@@ -158,24 +158,36 @@ pub fn fields(schedule: &str) -> Result<([String; 5], [Vec<u16>; 5]), String> {
     Ok((fields, values))
 }
 
-// These LoadLocation cases never consult platform data or ZONEINFO. Named-zone
-// loading remains a separate compatibility boundary; do not guess from a name table.
+// Portable Go fast cases stay exact. Other names use the approved Jiff database
+// semantics rather than reproducing Go's custom TZif/ZIP loader and diagnostics.
 fn timezone_prefix_error(schedule: &str) -> Option<String> {
     let first = schedule.split_whitespace().next()?;
     let name = first
         .strip_prefix("TZ=")
         .or_else(|| first.strip_prefix("CRON_TZ="))?;
-    let error = if matches!(name, "" | "UTC" | "Local") {
+    let location = if matches!(name, "" | "UTC" | "Local") {
+        Ok(())
+    } else if name.contains("..") || name.starts_with(['/', '\\']) {
+        Err("time: invalid location name".to_owned())
+    } else {
+        let database = match std::env::var_os("ZONEINFO").filter(|path| !path.is_empty()) {
+            Some(path) => jiff::tz::TimeZoneDatabase::from_dir(path),
+            None => Ok(jiff::tz::TimeZoneDatabase::bundled()),
+        };
+        database
+            .and_then(|db| db.get(name))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+    let error = if let Err(error) = location {
+        format!("provided bad location {name}: {error}")
+    } else {
         let mut tokens: Vec<_> = schedule.split_whitespace().map(str::to_owned).collect();
         tokens[4] = normalize_dow(&tokens[4]);
         format!(
             "expected exactly 5 fields, found 4: [{}]",
             tokens[1..].join(" ")
         )
-    } else if name.contains("..") || name.starts_with(['/', '\\']) {
-        format!("provided bad location {name}: time: invalid location name")
-    } else {
-        return None;
     };
     Some(format!("parsing schedule for description: {error}"))
 }

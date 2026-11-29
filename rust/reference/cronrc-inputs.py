@@ -34,4 +34,10 @@ for prefix in ["TZ=", "CRON_TZ="]:
         rows.append({"fn": "ParseBytes", "args": [base64.b64encode(content).decode()]})
 for schedule in [" TZ=UTC\t0\n*\u00a0*\u2003* ", "TZ=UTC 0 * * * *", "TZ=../bad 0 * * * *", "TZ=UTC 0 * *", "tz=UTC 0 * * *"]:
     rows.append({"fn": "Describe", "args": [schedule]})
+for prefix in ["TZ=", "CRON_TZ="]:
+    for name in ["America/New_York", "Europe/London", "Asia/Tokyo", "Etc/GMT+3", "Invalid/CronPersonMissing", "UTC-ish"]:
+        for tail in ["0 * * *", "bad * * 7", "0 * * 5-7/2"]:
+            rows.append({"fn": "Describe", "args": [prefix + name + " " + tail]})
+        content = (prefix + name + " 0 * * * echo hi\n").encode()
+        rows.append({"fn": "ParseBytes", "args": [base64.b64encode(content).decode()]})
 Path(__file__).with_suffix(".jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))

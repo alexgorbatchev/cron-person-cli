@@ -828,3 +828,51 @@
 {"args":["TZ=../bad 0 * * * *"],"error":"expected a five-field schedule or supported alias, got \"TZ=../bad 0 * * * *\"","fn":"Describe"}
 {"args":["TZ=UTC 0 * *"],"error":"expected a five-field schedule or supported alias, got \"TZ=UTC 0 * *\"","fn":"Describe"}
 {"args":["tz=UTC 0 * * *"],"error":"parsing schedule for description: failed to parse int from tz=UTC: strconv.Atoi: parsing \"tz=UTC\": invalid syntax","fn":"Describe"}
+{"args":["TZ=America/New_York 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["TZ=America/New_York bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["TZ=America/New_York 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["VFo9QW1lcmljYS9OZXdfWW9yayAwICogKiAqIGVjaG8gaGkK"],"fn":"ParseBytes","ok":"{\"hash\":\"77b2d53fe11f7aad11008ef1692666433513129ee86f456bfec59a675ba3af94\",\"env\":{\"TZ\":\"QW1lcmljYS9OZXdfWW9yayAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["TZ=Europe/London 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["TZ=Europe/London bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["TZ=Europe/London 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["VFo9RXVyb3BlL0xvbmRvbiAwICogKiAqIGVjaG8gaGkK"],"fn":"ParseBytes","ok":"{\"hash\":\"1409e5e5d38f09c03d8baac74cd171ca17d80580dcccb957b45152e22ba9f548\",\"env\":{\"TZ\":\"RXVyb3BlL0xvbmRvbiAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["TZ=Asia/Tokyo 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["TZ=Asia/Tokyo bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["TZ=Asia/Tokyo 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["VFo9QXNpYS9Ub2t5byAwICogKiAqIGVjaG8gaGkK"],"fn":"ParseBytes","ok":"{\"hash\":\"cd853defc57d811af436a2ae61940faa161f7e72c848c76b3a6d88ae17771da8\",\"env\":{\"TZ\":\"QXNpYS9Ub2t5byAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["TZ=Etc/GMT+3 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["TZ=Etc/GMT+3 bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["TZ=Etc/GMT+3 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["VFo9RXRjL0dNVCszIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"fb148b6603b81a3bd70e66af5038cb526de2e9a4f36c441eb7bcc906a5e55622\",\"env\":{\"TZ\":\"RXRjL0dNVCszIDAgKiAqICogZWNobyBoaQ==\"},\"tasks\":[]}"}
+{"args":["TZ=Invalid/CronPersonMissing 0 * * *"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["TZ=Invalid/CronPersonMissing bad * * 7"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["TZ=Invalid/CronPersonMissing 0 * * 5-7/2"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["VFo9SW52YWxpZC9Dcm9uUGVyc29uTWlzc2luZyAwICogKiAqIGVjaG8gaGkK"],"fn":"ParseBytes","ok":"{\"hash\":\"7faaaf895308b8e97cea5e21332a3bc1416732e9eb1dafe29445e43b3b83961a\",\"env\":{\"TZ\":\"SW52YWxpZC9Dcm9uUGVyc29uTWlzc2luZyAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["TZ=UTC-ish 0 * * *"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["TZ=UTC-ish bad * * 7"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["TZ=UTC-ish 0 * * 5-7/2"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["VFo9VVRDLWlzaCAwICogKiAqIGVjaG8gaGkK"],"fn":"ParseBytes","ok":"{\"hash\":\"df291fb0b2b7c2dce677b1d4a54ad631caa3a77f5e5c30fbe72b8a738874b1da\",\"env\":{\"TZ\":\"VVRDLWlzaCAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=America/New_York 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["CRON_TZ=America/New_York bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["CRON_TZ=America/New_York 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["Q1JPTl9UWj1BbWVyaWNhL05ld19Zb3JrIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"bf018d55f4bd0bb8119b0bff3ed59c6ba938c7964c8aed7520d4aeb6b2e3955d\",\"env\":{\"CRON_TZ\":\"QW1lcmljYS9OZXdfWW9yayAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=Europe/London 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["CRON_TZ=Europe/London bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["CRON_TZ=Europe/London 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["Q1JPTl9UWj1FdXJvcGUvTG9uZG9uIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"32cfcaa1f355a5af60c28c7a314902a74f74191060cf3b3c871ef3425b7f6e84\",\"env\":{\"CRON_TZ\":\"RXVyb3BlL0xvbmRvbiAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=Asia/Tokyo 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["CRON_TZ=Asia/Tokyo bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["CRON_TZ=Asia/Tokyo 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["Q1JPTl9UWj1Bc2lhL1Rva3lvIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"2ff0ca8c2318baf0926a8e6b7a368b0575f2cf074abf1532b6bed84408fda085\",\"env\":{\"CRON_TZ\":\"QXNpYS9Ub2t5byAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=Etc/GMT+3 0 * * *"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]","fn":"Describe"}
+{"args":["CRON_TZ=Etc/GMT+3 bad * * 7"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]","fn":"Describe"}
+{"args":["CRON_TZ=Etc/GMT+3 0 * * 5-7/2"],"error":"parsing schedule for description: expected exactly 5 fields, found 4: [0 * * 5-6/2]","fn":"Describe"}
+{"args":["Q1JPTl9UWj1FdGMvR01UKzMgMCAqICogKiBlY2hvIGhpCg=="],"fn":"ParseBytes","ok":"{\"hash\":\"592bca8752e77db182df693277f5d5e229ea301a15bacee944f422bbe91cb63e\",\"env\":{\"CRON_TZ\":\"RXRjL0dNVCszIDAgKiAqICogZWNobyBoaQ==\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=Invalid/CronPersonMissing 0 * * *"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["CRON_TZ=Invalid/CronPersonMissing bad * * 7"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["CRON_TZ=Invalid/CronPersonMissing 0 * * 5-7/2"],"error":"parsing schedule for description: provided bad location Invalid/CronPersonMissing: unknown time zone Invalid/CronPersonMissing","fn":"Describe"}
+{"args":["Q1JPTl9UWj1JbnZhbGlkL0Nyb25QZXJzb25NaXNzaW5nIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"4e86a0c052ebc25b8ba967935027466290f9fe8284bc87eca9ce2942d8f889f7\",\"env\":{\"CRON_TZ\":\"SW52YWxpZC9Dcm9uUGVyc29uTWlzc2luZyAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}
+{"args":["CRON_TZ=UTC-ish 0 * * *"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["CRON_TZ=UTC-ish bad * * 7"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["CRON_TZ=UTC-ish 0 * * 5-7/2"],"error":"parsing schedule for description: provided bad location UTC-ish: unknown time zone UTC-ish","fn":"Describe"}
+{"args":["Q1JPTl9UWj1VVEMtaXNoIDAgKiAqICogZWNobyBoaQo="],"fn":"ParseBytes","ok":"{\"hash\":\"aed0d5c5daf2fd759656c056625a562313871cfa502314e2943a8edf693459f1\",\"env\":{\"CRON_TZ\":\"VVRDLWlzaCAwICogKiAqIGVjaG8gaGk=\"},\"tasks\":[]}"}

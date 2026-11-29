@@ -213,15 +213,31 @@ fn partial_reader_errors_preserve_scanner_token_error_order() {
 }
 
 #[test]
-fn complete_original_corpus_and_only_authorized_panic_change() {
+fn complete_original_corpus_and_authorized_differences() {
+    const CHILD: &str = "CRONRC_CORPUS_TEST_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "complete_original_corpus_and_authorized_differences",
+            ])
+            .env(CHILD, "1")
+            .env("ZONEINFO", "")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        return;
+    }
     let corpus = include_str!("../cases.jsonl");
     let original: String = corpus.split_inclusive('\n').take(777).collect();
     assert_eq!(
         format!("{:x}", Sha256::digest(original.as_bytes())),
         "bfddbdd0d1dc52125494d73864ee2a645cb60a25fedefc268677eaeeb757bc55"
     );
-    let known: serde_json::Value =
-        serde_json::from_str(include_str!("../known-diffs.jsonl")).unwrap();
+    let known: Vec<serde_json::Value> = include_str!("../known-diffs.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
     let mut counts = std::collections::BTreeMap::<String, usize>::new();
     let mut changed = 0;
     for line in corpus.lines() {
@@ -239,10 +255,11 @@ fn complete_original_corpus_and_only_authorized_panic_change() {
             Ok(value) => serde_json::json!({"ok": value}),
             Err(error) => serde_json::json!({"error": error}),
         };
-        if case.get("panic").is_some() {
-            assert_eq!(case["fn"], known["fn"]);
-            assert_eq!(case["args"], known["args"]);
-            assert_eq!(actual, known["actual"]);
+        if let Some(accepted) = known
+            .iter()
+            .find(|item| item["fn"] == case["fn"] && item["args"] == case["args"])
+        {
+            assert_eq!(actual, accepted["actual"]);
             changed += 1;
         } else if let Some(ok) = case.get("ok") {
             assert_eq!(
@@ -261,19 +278,19 @@ fn complete_original_corpus_and_only_authorized_panic_change() {
         }
         *counts.entry(name.to_owned()).or_default() += 1;
     }
-    assert_eq!(counts.values().sum::<usize>(), 830);
-    assert_eq!(counts["Describe"], 349);
-    assert_eq!(counts["ParseBytes"], 326);
+    assert_eq!(counts.values().sum::<usize>(), 878);
+    assert_eq!(counts["Describe"], 385);
+    assert_eq!(counts["ParseBytes"], 338);
     assert_eq!(counts["Hash"], 62);
     assert_eq!(counts["FileCase"], 93);
-    assert_eq!(changed, 1);
+    assert_eq!(changed, known.len());
 }
 
 #[test]
 fn portable_timezone_prefixes_ignore_broken_zoneinfo_and_local_tz() {
     const CHILD: &str = "CRONRC_TIMEZONE_TEST_CHILD";
     if std::env::var_os(CHILD).is_some() {
-        for line in include_str!("../cases.jsonl").lines().skip(777) {
+        for line in include_str!("../cases.jsonl").lines().skip(777).take(53) {
             let case: serde_json::Value = serde_json::from_str(line).unwrap();
             if case["fn"] == "Describe" {
                 assert_eq!(
@@ -303,6 +320,102 @@ fn portable_timezone_prefixes_ignore_broken_zoneinfo_and_local_tz() {
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
+    root.close().unwrap();
+}
+
+#[test]
+fn timezone_library_uses_bundled_names_and_explicit_directory() {
+    const MODE: &str = "CRONRC_LIBRARY_TIMEZONE_CHILD";
+    let describe = |name: &str| port::describe(format!("TZ={name} 0 * * *")).unwrap_err();
+    if let Ok(mode) = std::env::var(MODE) {
+        let field_error =
+            "parsing schedule for description: expected exactly 5 fields, found 4: [0 * * *]";
+        for name in ["", "UTC", "Local"] {
+            assert_eq!(describe(name), field_error);
+        }
+        match mode.as_str() {
+            "bundled" => {
+                for name in [
+                    "America/New_York",
+                    "Europe/London",
+                    "Asia/Tokyo",
+                    "Etc/GMT+3",
+                ] {
+                    assert_eq!(describe(name), field_error);
+                }
+            }
+            "directory" => {
+                assert_eq!(describe("Fixture/Valid"), field_error);
+                assert!(describe("Fixture/Broken").starts_with(
+                    "parsing schedule for description: provided bad location Fixture/Broken:"
+                ));
+                assert!(describe("America/New_York").starts_with(
+                    "parsing schedule for description: provided bad location America/New_York:"
+                ));
+            }
+            "empty" | "missing" | "archive" => {
+                assert!(describe("Fixture/Valid").starts_with(
+                    "parsing schedule for description: provided bad location Fixture/Valid:"
+                ));
+            }
+            _ => panic!("unexpected fixture mode: {mode}"),
+        }
+        assert!(describe("Invalid/CronPersonMissing").starts_with(
+            "parsing schedule for description: provided bad location Invalid/CronPersonMissing:"
+        ));
+        assert_eq!(
+            describe("../UTC"),
+            "parsing schedule for description: provided bad location ../UTC: time: invalid location name"
+        );
+        assert_eq!(
+            port::describe("TZ=UTC bad * * 7".into()).unwrap_err(),
+            "parsing schedule for description: expected exactly 5 fields, found 4: [bad * * 0]"
+        );
+        let parsed =
+            parse(b"TZ=Invalid/CronPersonMissing\nCRON_TZ=Fixture/Valid\n@daily true\n").unwrap();
+        assert_eq!(parsed.env["TZ"], b"Invalid/CronPersonMissing");
+        assert_eq!(parsed.env["CRON_TZ"], b"Fixture/Valid");
+        return;
+    }
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp");
+    fs::create_dir_all(&parent).unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("cronrc-library-timezone-")
+        .tempdir_in(&parent)
+        .unwrap();
+    let directory = root.path().join("zones");
+    fs::create_dir_all(directory.join("Fixture")).unwrap();
+    let mut tzif = b"TZif\0".to_vec();
+    tzif.extend_from_slice(&[0; 15]);
+    for count in [0_u32, 0, 0, 0, 1, 4] {
+        tzif.extend_from_slice(&count.to_be_bytes());
+    }
+    tzif.extend_from_slice(&[0; 6]);
+    tzif.extend_from_slice(b"UTC\0");
+    fs::write(directory.join("Fixture/Valid"), tzif).unwrap();
+    fs::write(directory.join("Fixture/Broken"), b"TZif\0truncated").unwrap();
+    let empty = root.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    let archive = root.path().join("zones.zip");
+    fs::write(&archive, b"PK\x03\x04unsupported archive").unwrap();
+    for (mode, path) in [
+        ("bundled", Path::new("")),
+        ("directory", directory.as_path()),
+        ("empty", empty.as_path()),
+        ("missing", root.path().join("missing").as_path()),
+        ("archive", archive.as_path()),
+    ] {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "timezone_library_uses_bundled_names_and_explicit_directory",
+            ])
+            .env(MODE, mode)
+            .env("ZONEINFO", path)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{mode}: {result:?}");
+    }
     root.close().unwrap();
 }
 

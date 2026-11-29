@@ -1,0 +1,33 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/alexgorbatchev/cron-person-cli/internal/cronrc"
+)
+
+func main() {
+	scan := bufio.NewScanner(os.Stdin)
+	encoder := json.NewEncoder(os.Stdout)
+	for scan.Scan() {
+		var schedule string
+		if err := json.Unmarshal(scan.Bytes(), &schedule); err != nil {
+			panic(err)
+		}
+		value, err := cronrc.DescribeSchedule(schedule)
+		result := map[string]string{"ok": value}
+		if err != nil {
+			result = map[string]string{"error": err.Error()}
+		}
+		if err := encoder.Encode(result); err != nil {
+			panic(err)
+		}
+	}
+	if err := scan.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

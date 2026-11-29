@@ -90,6 +90,7 @@ func tempEnvironmentKey() string {
 }
 
 func TestRecordedCorpus(t *testing.T) {
+	t.Setenv("ZONEINFO", "")
 	// Every FileCase still creates its real filesystem fixture. Give those
 	// fixtures an isolated system-temp parent so cleanup is directly observable.
 	fixtures := t.TempDir()
@@ -184,15 +185,15 @@ func TestRecordedCorpus(t *testing.T) {
 	if got := fmt.Sprintf("%x", original.Sum(nil)); got != "bfddbdd0d1dc52125494d73864ee2a645cb60a25fedefc268677eaeeb757bc55" {
 		t.Fatalf("original 777 observations changed: SHA-256 %s", got)
 	}
-	if rows != 830 {
-		t.Fatalf("replayed %d recorded calls, want 830", rows)
+	if rows != 878 {
+		t.Fatalf("replayed %d recorded calls, want 878", rows)
 	}
-	for fn, want := range map[string]int{"Describe": 349, "FileCase": 93, "Hash": 62, "ParseBytes": 326} {
+	for fn, want := range map[string]int{"Describe": 385, "FileCase": 93, "Hash": 62, "ParseBytes": 338} {
 		if counts[fn] != want {
 			t.Errorf("%s calls = %d, want %d", fn, counts[fn], want)
 		}
 	}
-	for outcome, want := range map[string]int{"ok": 374, "error": 455, "panic": 1} {
+	for outcome, want := range map[string]int{"ok": 386, "error": 491, "panic": 1} {
 		if outcomes[outcome] != want {
 			t.Errorf("%s outcomes = %d, want %d", outcome, outcomes[outcome], want)
 		}

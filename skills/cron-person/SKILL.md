@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-28 11:29
+  last_modified: 2026-11-29 08:00
   status: current
 ---
 
@@ -205,6 +205,8 @@ Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. M
 The default build remains Go. For migration checks, build the reference with `go build -o bin/cron-person-go-reference ./cmd/cron-person`, then run `cargo build --manifest-path rust/app/Cargo.toml --locked`. The temporary entry point is `rust/app/target/debug/cron-person`. It performs hook generation/export, directory allow/deny/check/status (including root aliases), overall status, task listing and crontab preview through native libraries; crontab sync/uninstall are native on Unix. Unported command forms delegate to the Go reference. `RUST_ANYTHING_UNIT_HOOK=original` forces both hook operations back to Go; `RUST_ANYTHING_UNIT_STORE=original` does the same for directory operations; `RUST_ANYTHING_UNIT_INSPECTION=original` restores Go for overall status and task listing; `RUST_ANYTHING_UNIT_CRONTAB=original` restores Go for crontab operations. `RUST_ANYTHING_FALLBACK_LOG=<path>` appends one line per fallback invocation. Run fixture-isolated replay with `bun rust/reference/cli-acceptance.mjs --build 'bun rust/reference/cli-rust-run.mjs rust/app/target/debug/cron-person'`; it preserves the genuine comparator report and accepts only exact approved authorization diagnostics. Read `rust/MAP.md` before further migration work.
 
 The Rust authorization store uses Serde/Chrono JSON and timestamp semantics. Malformed authorization JSON therefore has Rust diagnostics. Authorizing a Unix directory whose name contains invalid UTF-8 fails serialization without persisting approval; byte-oriented syntax checking, status output, revocation and filesystem diagnostics retain raw bytes. This authorization-data exception does not apply to configuration or run history.
+
+Direct Rust-library schedule descriptions use Jiff's bundled IANA timezone database, or its directory reader when `ZONEINFO` names a custom database. Named-zone errors and custom data validation follow Jiff; ZIP overrides are unsupported. The original field-count and Sunday-normalization checks and portable timezone fast cases remain. `.cronrc` lines starting with `TZ=` or `CRON_TZ=` are still task environment assignments and do not change scheduling.
 
 In native task listing, a question mark in the month field returns a description error and exit status 1 instead of the original panic. Ordinary schedule descriptions retain the original formatter behavior.
 

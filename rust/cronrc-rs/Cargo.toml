@@ -20,6 +20,7 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 unicode-general-category = "1.1.0"
+jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always", "tzdb-zoneinfo"] }
 
 tempfile = "3"
 

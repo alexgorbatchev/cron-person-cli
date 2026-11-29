@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | ---: | ---: | --- |
 | `rust/reference/bootstrap/bootstrap.go` | `rust/bootstrap-rs` | `Scenario` | - | 169 | 169/169 | unchanged |
 | `rust/reference/config/config.go` | `rust/config-rs` | `Defaults`, `LoadCase`, `DefaultPathCase` | - | 892 | 892/892 | unchanged |
-| `rust/reference/cronrc/cronrc.go` | `rust/cronrc-rs` | `Describe`, `FileCase`, `Hash`, `ParseBytes` | - | 830 | 830/830 | unchanged |
+| `rust/reference/cronrc/cronrc.go` | `rust/cronrc-rs` | `Describe`, `FileCase`, `Hash`, `ParseBytes` | - | 878 | 878/878 | unchanged |
 | `rust/reference/crontab-sync/crontab_sync.go` | `rust/crontab-sync-rs` | `Scenario` | - | 234 | 234/234 | unchanged |
 | `rust/reference/crontab/crontab.go` | `rust/crontab-rs` | `Text`, `Process` | - | 1793 | 1793/1793 | unchanged |
 | `rust/reference/display/` | `rust/display-rs` | `FormatPath`, `FormatErrorText`, `PathBytes`, `ErrorBytes` | - | 1975 | 1975/1975 | unchanged |

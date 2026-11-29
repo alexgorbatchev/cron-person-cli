@@ -1,20 +1,48 @@
 ---
 created_on: 2026-11-25 08:22
-last_modified: 2026-11-28 09:43
+last_modified: 2026-11-29 08:00
 status: current
 ---
 
 # Cronrc unit evidence
 
-The native unit passes all 12 migration gates and 830 observations, with one approved panic-to-error exception. The original 777-observation prefix is unchanged. This establishes the recorded unit boundary on Linux. Named-IANA/custom-ZONEINFO compatibility remains incomplete; application wiring, complete output acceptance and release-platform execution also remain open.
+The native unit passes all 12 migration gates and 878 observations, including thirteen exact approved differences. Both the original 777-observation prefix and the later 830-observation prefix are unchanged. The timezone-library decision is implemented and tested on Linux; complete application and release-platform acceptance remain open.
 
 ## Current timezone-prefix checkpoint
 
-UTC, Local, empty names and lexically invalid timezone prefixes now preserve Go's validation order and diagnostics. Two fresh genuine recordings append 53 observations, yielding SHA-256 `d3a91b1cad11285856a577694530fa89bf0472356aded3c86345f0836a2116aa`; the original 777-case prefix retains its checksum below. The corpus contains 349 Describe, 326 ParseBytes, 62 Hash and 93 FileCase calls, with 374 successes, 455 errors and the original panic. The sole known difference remains unchanged.
+Empty names, UTC, Local and lexically invalid timezone prefixes preserve Go's validation order and diagnostics. Other names use Jiff 1.0.3's bundled database; nonempty `ZONEINFO` explicitly selects a TZif directory. ZIP archives and Go's fallback search are unsupported, as permitted by ADR-012. Ordinary cronrc assignments still perform no timezone lookup. Original cron grammar, English prose, five-token validation and Sunday normalization are preserved.
 
-The current gate passes 12/12 in 6.364 seconds and accepts 830/830 observations. Fifteen default/plain native tests pass, including fresh-process checks with corrupt ZONEINFO and broken local TZ and raw-path read errors. A bridge-disabled consumer links and calls the public APIs. First-party coverage is 714/745 lines (95.84%) and 87/92 functions (94.57%). Source accounting uses 1,013 Rust lines against the unchanged 1,409-line allowance. The earlier 777-case results below describe the preserved original corpus, not coverage of the unresolved named-zone loader.
+Two genuine recordings of 878 calls are byte-identical, SHA-256 `c9288b4846a50bc2c662867b797c68a2f381a99b56c739b39d044d87703d8065`. The preserved 830-call prefix remains `d3a91b1cad11285856a577694530fa89bf0472356aded3c86345f0836a2116aa`. Current counts are 385 Describe, 338 ParseBytes, 62 Hash and 93 FileCase; outcomes are 386 successes, 491 errors and the original panic. Twelve newly observed unknown-zone diagnostics are added to `known-diffs.jsonl`; its original panic-to-error exception remains. Genuine unwaived differential JSON verifies every added `fn`, `args` and `actual` exactly.
 
-Actual Go probes establish that named zones require file/ZIP validity and fallback-error precedence beyond the portable fast cases. Maintained timezone libraries differ in those semantics. The existing user decision must resolve the validity-only loader architecture and fallback-data policy before implementation; no extra accepted difference conceals this gap.
+Current validation uses the activated rust-anything 4.1.0 tool:
+
+| Check | Result | Seconds |
+| --- | --- | ---: |
+| Two final `record --inputs rust/reference/cronrc-inputs.jsonl --count 30` runs | 878 calls, byte-identical | 1.981 / 2.109 |
+| `build` / `diff --json` | Real bridge; 878/878 accepted, exactly 13 exceptions | 3.166 / 2.069 |
+| `gate --json` | 12/12; 1,025 Rust lines / 453 Go, allowance 1,409 | 4.829 |
+| Default / bridge-disabled `cargo test --locked --offline` | 16 native tests each | 0.992 / 1.347 |
+| Bridge-disabled all-target strict Clippy | Pass; default checked by gate | 1.751 |
+| Go race tests / vet for original and adapter | 94.7% / 93.3% statements; pass | 1.932 / 0.108 |
+| First-party Rust coverage with warm dependencies | 724/754 lines, 90/95 functions | 2.035 |
+
+Coverage is 96.02% of lines and 94.74% of functions. Every native/adapter implementation module is included; generated FFI/wire code, tests/examples and dependencies are excluded. Invocation-owned instrumentation peaks at 13,733,888 allocated bytes and is removed after retaining JSON and source hashes. Normal incrementals remain.
+
+Actual generated shadow replay runs all 878 calls in old, shadow and new modes. Shadow compares 877 calls, observes exactly the twelve authorized timezone differences and returns originals. The inherited original panic is separately asserted; new mode asserts all thirteen exact accepted results. Generated wrapper bytes are checked against a fresh `shadow --out` result.
+
+The native timezone harness executes 138 actual Go/Rust comparisons across bundled data, valid custom TZif plus corrupt entry, empty/missing directories, valid stored ZIP and corrupt ZIP. There are 84 exact results and 54 authorized loader differences. The checked Linux recording is `rust/reference/cronrc-timezone-observations.jsonl`; only invocation-owned fixture paths are normalized. Reproduce with:
+
+```sh
+cargo build --manifest-path rust/cronrc-rs/Cargo.toml --locked --offline --example timezone_probe
+uv run --no-project python rust/reference/cronrc-timezone-check.py \
+  --rust-probe rust/cronrc-rs/target/debug/examples/timezone_probe \
+  --output .state/cronrc-timezone-check \
+  --check-recording rust/reference/cronrc-timezone-observations.jsonl
+```
+
+Both loaders execute; expected results are never supplied by the inputs. The original helper imports the production Go API. Fixture subprocesses have bounded execution, and their source, binaries and fixtures are removed on success/failure. Rust tests independently assert bundled lookup, strict custom-directory selection, valid/truncated TZif, archive rejection, portable precedence and assignment behavior.
+
+The current bridge benchmark reports original/Rust ratios of 13.57 for Describe, 0.552 for FileCase, 0.391 for Hash and 0.998 for ParseBytes. These include bridge/fixture work and intentional description differences; they establish no application speed claim. The app's locked dependency graph is updated and its 32 native process tests pass. Earlier measurements below are historical checkpoints of the original boundary.
 
 ## Integration boundary and source inventory
 
@@ -36,18 +64,18 @@ Native `parse_file` returns `ParseFileError`, preserving read causes, OS error c
 
 ## Source and licensing
 
-The raw-path error repair passes all twelve gates in 6.364 seconds: 830/830
+The preceding raw-path error repair passed all twelve gates in 6.364 seconds: 830/830
 observations, with the same single approved exception. Fifteen native tests pass;
 plain tests take 1.169 seconds and plain all-target strict Clippy takes 1.810
 seconds. Fresh first-party coverage is 714/745 lines (95.84%) and 87/92 functions
 (94.57%), measured in 1.888 seconds. Its sampled instrumentation peak is
 12,423,168 allocated bytes; owned scratch is removed and normal incrementals
 remain. Actual source accounting is 1,013 Rust lines against the unchanged
-1,409-line allowance. This repair does not resolve named-zone loader acceptance.
+1,409-line allowance. The current timezone checkpoint above supersedes these measurements.
 
 The evaluated croner/cron-descriptor adaptation only matched 547/777 observations and could not preserve ordered diagnostics or prose. Those two dependencies and the probe example are removed. The replacement grammar derives from the exact pinned robfig/cron/v3 v3.0.1 `parser.go`/`spec.go`; the reachable English formatter derives from lnquy/cron v1.1.1 `cron.go`, `parser.go` and `i18n/en.go`. Both upstream MIT notices are retained verbatim in `rust/cronrc-rs/THIRD-PARTY-NOTICES.md`. Seconds, years, locales, Quartz modifiers and a runtime scheduler are not added.
 
-`source-attribution.json` identifies the five actual first-party production Go files behind the adapters, their fingerprints, calling exports and six intended release OS/architecture pairs. These targets describe source selection, not native execution evidence. The activated source-attribution CLI verifies this inventory. Its unchanged size rule is **Rust <= 3 × original Go + 50**: **1,013 Rust nonblank lines / 453 original Go lines**, limit **1,409**. The original denominator includes the adapter and five verified production files; tests and external dependencies are excluded. No source padding or threshold weakening is used.
+`source-attribution.json` identifies the five actual first-party production Go files behind the adapters, their fingerprints, calling exports and six intended release OS/architecture pairs. These targets describe source selection, not native execution evidence. The activated source-attribution CLI verifies this inventory. Its unchanged size rule is **Rust <= 3 × original Go + 50**: **1,025 Rust nonblank lines / 453 original Go lines**, limit **1,409**. The original denominator includes the adapter and five verified production files; tests and external dependencies are excluded. No source padding or threshold weakening is used.
 
 ## Original recordings and accepted difference
 
@@ -61,7 +89,7 @@ The reference adapter imports actual `internal/cronrc`; inputs supply test data 
 | FileCase | 93 | 0 |
 | Total | **777** | **1** |
 
-`Describe("0 9 * ? *")` originally panics with `runtime error: index out of range [-1]`. Rust returns `describing schedule: cannot describe month "?"`. The exact `fn`, `args` and `actual` object from real differential JSON, plus the approval reason, are in the single line of `known-diffs.jsonl`. The original recording is unchanged. No other exceptions are configured.
+`Describe("0 9 * ? *")` originally panics with `runtime error: index out of range [-1]`. Rust returns `describing schedule: cannot describe month "?"`. The exact `fn`, `args` and `actual` object from real differential JSON, plus the approval reason, remain the first line of `known-diffs.jsonl`. The twelve later timezone exceptions are described in the current checkpoint above. The original recording is unchanged.
 
 Commands run from the repository root using the activated reviewed `rust-anything` 4.1.0 CLI. MCP is not used for these receipts. Timings include command setup/build:
 
@@ -119,7 +147,7 @@ The fixture setup creates an owned directory, a `.cronrc` containing `0 9 * ? * 
 ## Limits and remaining review
 
 - Linux amd64 with Rust 1.100.0 is executed. No native macOS/Windows, other release architectures, older compiler, daemon, whole-app replay, capacity or native CLI after acceptance is claimed.
-- Direct `Describe("TZ=America/New_York 0 * * *")` still differs: Go loads the named zone before reporting four remaining fields; Rust reaches an integer diagnostic. UTC/Local/empty/invalid-name cases are repaired. Ordinary task parsing classifies prefixed lines as environment assignments. Full named-zone/custom-ZONEINFO validity and fallback diagnostics await the loader decision; no additional known difference is configured.
+- Named zones now load through the approved Rust library. Its custom-file validation, ZIP rejection, strict directory selection and diagnostics intentionally differ from Go. The current harness records the exercised differences; every possible TZif encoding, filesystem race and timezone database release is not covered.
 - Arbitrary non-UTF-8 path rendering, invalid UTF-8 in schedule diagnostics, failed cwd lookup, Windows drive/UNC/case/share behavior and locale/OS error wording are not exhaustively compared. Command/environment byte preservation is tested.
 - Opened-file replacement/growth races, injected metadata/read failures after opening, unprivileged permission failures and symlink loops are not exhaustively exercised. Windows symlink fixtures require the platform's normal privileges.
 - Source versions and notices are verified; distributing notices with final release payloads remains the packaging owner's responsibility.
