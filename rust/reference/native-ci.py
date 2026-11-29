@@ -249,12 +249,13 @@ class Run:
             self.command(prefix + "-probes", self.cargo(unit, mode, "build", "--bins"))
         self.command(prefix + "-unit", self.cargo(unit, mode, "test", "--lib", "--bins"))
         targets = {"filelock": ["contracts", "native"], "hook": ["contracts", "native_shells"],
-                   "crontab": ["process"] if os.name != "nt" else [],
-                   "bootstrap": ["native"] if mode == "default" and os.name != "nt" else [],
+                   "crontab": ["process"] if os.name != "nt" else ["windows"],
+                   "bootstrap": ["native", "coverage_contracts"] if mode == "default" and os.name != "nt" else [],
                    "cronrc": ["native"], "config": ["config"], "history": ["core"],
                    "store": ["contracts", "decoding_and_io", "native"],
-                   "runner": ["native"], "hook-export": ["contracts"],
-                   "crontab-sync": ["native"]}
+                   "runner": ["native"] + (["coverage_contracts"] if mode == "default" and os.name != "nt" else []),
+                   "hook-export": ["contracts"],
+                   "crontab-sync": ["native", "preview_bytes"] + (["windows"] if os.name == "nt" else [])}
         for target in targets.get(unit, []):
             self.command(prefix + "-" + target, self.cargo(unit, mode, "test", "--test", target))
         if unit == "crontab":

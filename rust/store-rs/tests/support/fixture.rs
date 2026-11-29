@@ -60,6 +60,11 @@ pub fn run(input: &str) -> Result<String, String> {
         .map_err(error)?;
     // Resolve the fixture root once so Darwin's /tmp symlink is not observation noise.
     let root_path = root.path().canonicalize().map_err(error)?;
+    #[cfg(windows)]
+    let root_path = {
+        let text = root_path.to_string_lossy();
+        std::path::PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+    };
     let cwd = env::current_dir().map_err(error)?;
     env::set_current_dir(&root_path).map_err(error)?;
     let result = run_in_root(spec, &root_path);
@@ -80,6 +85,8 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
         unsafe { env::set_var(key, root_path) };
     }
     let expand = |s: &str| s.replace("$ROOT", &root_path.to_string_lossy());
+    let encoded_root = serde_json::to_string(&root_path.to_string_lossy()).map_err(error)?;
+    let expand_json = |s: &str| s.replace("$ROOT", &encoded_root[1..encoded_root.len() - 1]);
     let path = if spec.path.is_empty() {
         "state/allowed.json".into()
     } else {
@@ -112,12 +119,12 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
                 }
                 "text" | "write" | "replace" => {
                     let mut bytes = if step.op == "text" {
-                        data.into_bytes()
+                        expand_json(&step.data).into_bytes()
                     } else {
                         unhex(&data)?
                     };
                     let dest = if step.op == "replace" {
-                        bytes = expand(&String::from_utf8_lossy(&bytes)).into_bytes();
+                        bytes = expand_json(&String::from_utf8_lossy(&bytes)).into_bytes();
                         format!("{p}.replacement")
                     } else {
                         p.clone()
@@ -141,8 +148,16 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
                     Ok(Value::Null)
                 }
                 "remove" => {
-                    if fs::remove_file(&p).is_err() {
-                        fs::remove_dir(&p).map_err(error)?
+                    let removed = fs::remove_file(&p);
+                    if let Err(file_error) = removed {
+                        fs::remove_dir(&p).map_err(|dir_error| {
+                            let error = if fs::metadata(&p).is_ok_and(|info| info.is_dir()) {
+                                dir_error
+                            } else {
+                                file_error
+                            };
+                            io_error("remove", &p, error)
+                        })?;
                     }
                     Ok(Value::Null)
                 }
@@ -181,7 +196,14 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
                 }
                 "entries" => {
                     let mut names = fs::read_dir(&p)
-                        .map_err(|e| io_error("open", &p, e))?
+                        .map_err(|e| {
+                            let e = if cfg!(windows) && e.raw_os_error() == Some(3) {
+                                std::io::Error::from_raw_os_error(2)
+                            } else {
+                                e
+                            };
+                            io_error("open", &p, e)
+                        })?
                         .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
                         .collect::<Result<Vec<_>, _>>()
                         .map_err(error)?;
@@ -262,10 +284,15 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
             Err(e) => json!({"op":step.op,"value":failure_value,"error":e}),
         });
     }
-    let encoded_root = serde_json::to_string(&root_path.to_string_lossy()).map_err(error)?;
-    let text = serde_json::to_string(&ordered(json!(results)))
-        .map_err(error)?
-        .replace(&encoded_root[1..encoded_root.len() - 1], "$ROOT");
+    let mut text = serde_json::to_string(&ordered(json!(results))).map_err(error)?;
+    let mut forms = vec![root_path.to_string_lossy().into_owned()];
+    for _ in 0..3 {
+        let quoted = serde_json::to_string(forms.last().unwrap()).map_err(error)?;
+        forms.push(quoted[1..quoted.len() - 1].to_owned());
+    }
+    for form in forms.into_iter().rev() {
+        text = text.replace(&form, "$ROOT");
+    }
     // Invocation-owned random staging names are demonstrated noise in errors.
     let mut text = text;
     for (character, escape) in [

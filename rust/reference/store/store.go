@@ -69,6 +69,13 @@ func Scenario(input string) (string, error) {
 		}
 	}
 	expand := func(value string) string { return strings.ReplaceAll(value, "$ROOT", root) }
+	quotedRoot, err := json.Marshal(root)
+	if err != nil {
+		return "", err
+	}
+	expandJSON := func(value string) string {
+		return strings.ReplaceAll(value, "$ROOT", string(quotedRoot[1:len(quotedRoot)-1]))
+	}
 	path := expand(spec.Path)
 	if path == "" {
 		path = "state/allowed.json"
@@ -98,7 +105,7 @@ func Scenario(input string) (string, error) {
 			bytes, callErr = hex.DecodeString(data)
 			if callErr == nil {
 				if step.Op == "replace" {
-					bytes = []byte(expand(string(bytes)))
+					bytes = []byte(expandJSON(string(bytes)))
 					callErr = os.WriteFile(p+".replacement", bytes, mode)
 					if callErr == nil {
 						callErr = os.Rename(p+".replacement", p)
@@ -108,7 +115,7 @@ func Scenario(input string) (string, error) {
 				}
 			}
 		case "text":
-			callErr = os.WriteFile(p, []byte(data), mode)
+			callErr = os.WriteFile(p, []byte(expandJSON(step.Data)), mode)
 		case "chmod":
 			callErr = os.Chmod(p, os.FileMode(step.Mode))
 		case "remove":
@@ -208,14 +215,26 @@ func Scenario(input string) (string, error) {
 		return "", err
 	}
 	// JSON escaping must be applied before replacing paths in encoded output.
-	quoted, _ := json.Marshal(root)
-	result := strings.ReplaceAll(string(encoded), string(quoted[1:len(quoted)-1]), "$ROOT")
+	result := normalizeFixtureRoot(string(encoded), root)
 	// Only timestamps returned by successful real Allow calls are variable.
 	// Fixture timestamps retain their exact bytes, including in persisted JSON.
 	for _, timestamp := range generatedTimes {
 		result = strings.ReplaceAll(result, timestamp, "<allowed-at>")
 	}
 	return regexp.MustCompile(`allowed\.json\.[0-9]+\.tmp`).ReplaceAllString(result, "allowed.json.<random>.tmp"), nil
+}
+
+// Roots can appear inside persisted JSON or quoted diagnostics nested in JSON replies.
+func normalizeFixtureRoot(value, root string) string {
+	forms := []string{root}
+	for range 3 {
+		quoted, _ := json.Marshal(forms[len(forms)-1])
+		forms = append(forms, string(quoted[1:len(quoted)-1]))
+	}
+	for i := len(forms) - 1; i >= 0; i-- {
+		value = strings.ReplaceAll(value, forms[i], "$ROOT")
+	}
+	return value
 }
 
 func snapshotValue(data []byte) any {

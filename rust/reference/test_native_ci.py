@@ -190,7 +190,7 @@ class ControllerTests(unittest.TestCase):
             for changed in (None, "goos", "unit", "fn", "args", "actual"):
                 with self.subTest(approval=case, changed=changed):
                     self.runner.args.goos = approval["goos"] if changed != "goos" else "linux"
-                    unit = approval["unit"] if changed != "unit" else "store"
+                    unit = approval["unit"] if changed != "unit" else "unrelated-unit"
                     candidate = dict(case)
                     if changed == "fn":
                         candidate["fn"] = "Other"

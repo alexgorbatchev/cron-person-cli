@@ -253,6 +253,21 @@ def artifacts(output, manifest):
     return found
 
 
+def recorded_gate_environment(unit, environment, go_environment):
+    """Replay display's recorded HOME without relocating toolchains or caches."""
+    result = dict(environment)
+    if unit == "display":
+        home = Path(environment["HOME"])
+        result.setdefault("CARGO_HOME", str(home / ".cargo"))
+        result.setdefault("RUSTUP_HOME", str(home / ".rustup"))
+        for name in ("GOCACHE", "GOMODCACHE", "GOPATH"):
+            if not go_environment.get(name):
+                raise ValueError(f"missing actual Go cache location: {name}")
+            result[name] = go_environment[name]
+        result["HOME"] = "/home/alex"
+    return result
+
+
 class Qualification:
     def __init__(self, args):
         self.args = args
@@ -280,7 +295,26 @@ class Qualification:
         paths = artifacts(built, manifest)
         if self.args.unit == "bootstrap":
             self.run.env["BOOTSTRAP_RUST_PROBE"] = str(paths["bootstrap-probe"])
-        self.run.command("gate", [self.args.tool, "gate", manifest.parent, "--json"], timeout=1500)
+        environment = self.run.env
+        if self.args.unit == "display":
+            actual = json.loads(self.run.command("gate-go-cache-locations",
+                ["go", "env", "-json", "GOCACHE", "GOMODCACHE", "GOPATH"]))
+            environment = recorded_gate_environment(self.args.unit, self.run.env, actual)
+            receipt = {key: environment[key] for key in
+                       ("HOME", "CARGO_HOME", "RUSTUP_HOME", "GOCACHE", "GOMODCACHE", "GOPATH")}
+            (self.run.state / "recorded-gate-environment.json").write_text(
+                json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        try:
+            self.run.command("gate", [self.args.tool, "gate", manifest.parent, "--json"],
+                             env=environment, timeout=1500)
+        except RuntimeError:
+            # Preserve actual differing replies without replacing the gate's failure.
+            try:
+                self.run.command("gate-diff", [self.args.tool, "diff", manifest.parent, "--json"],
+                                 env=environment, timeout=1500)
+            except RuntimeError:
+                pass
+            raise
 
     def coverage(self):
         unit = self.args.unit
@@ -291,8 +325,10 @@ class Qualification:
             scratch = Path(directory)
             wrapper = ROOT / "rust/reference/linux-coverage-rustc.py"
             # Dependencies retain the ordinary warm cache. Workspace crates alone are instrumented.
+            # One file per process needs no online merge pool. Intentional SIGKILL
+            # probes must not interrupt the pool's file initialization or update.
             env = dict(self.run.env, RUSTC_WORKSPACE_WRAPPER=str(wrapper), CARGO_INCREMENTAL="0",
-                       LLVM_PROFILE_FILE=str(scratch / "%p-%m.profraw"))
+                       LLVM_PROFILE_FILE=str(scratch / "%p.profraw"))
             self.run.env = env
             built = self.run.command("coverage-binaries", ["cargo", "build", "--manifest-path", manifest,
                 "--locked", "--offline", "--lib", "--bins", "--examples", "--message-format=json"], timeout=900)
@@ -320,6 +356,11 @@ class Qualification:
             profiles = sorted(scratch.glob("*.profraw"))
             if not profiles:
                 raise ValueError("no native coverage profiles")
+            (self.run.state / "coverage-profiles.json").write_text(json.dumps([
+                {"name": path.name, "bytes": path.stat().st_size,
+                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                 "header_hex": path.read_bytes()[:16].hex()} for path in profiles
+            ], indent=2) + "\n", encoding="utf-8")
             profile = scratch / "merged.profdata"
             self.run.command("coverage-merge", [llvm / "llvm-profdata", "merge", "-sparse",
                                               *profiles, "-o", profile])

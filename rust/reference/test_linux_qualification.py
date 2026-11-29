@@ -113,6 +113,28 @@ class CoverageTests(unittest.TestCase):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_recorded_home_preserves_actual_toolchains_and_go_caches(self):
+        environment = {"HOME": "/home/runner", "PATH": "/bin", "GOCACHE": "/old"}
+        actual = {"GOCACHE": "/cache/go-build", "GOMODCACHE": "/cache/modules",
+                  "GOPATH": "/home/runner/go"}
+        controlled = Q.recorded_gate_environment("display", environment, actual)
+        self.assertEqual(controlled["HOME"], "/home/alex")
+        self.assertEqual(controlled["CARGO_HOME"], "/home/runner/.cargo")
+        self.assertEqual(controlled["RUSTUP_HOME"], "/home/runner/.rustup")
+        self.assertEqual({key: controlled[key] for key in actual}, actual)
+        self.assertEqual(environment, {"HOME": "/home/runner", "PATH": "/bin", "GOCACHE": "/old"})
+
+    def test_recorded_home_keeps_explicit_rust_locations_and_other_units(self):
+        environment = {"HOME": "/home/runner", "CARGO_HOME": "/tools/cargo",
+                       "RUSTUP_HOME": "/tools/rustup"}
+        actual = dict.fromkeys(("GOCACHE", "GOMODCACHE", "GOPATH"), "/cache/go")
+        controlled = Q.recorded_gate_environment("display", environment, actual)
+        self.assertEqual(controlled["CARGO_HOME"], "/tools/cargo")
+        self.assertEqual(controlled["RUSTUP_HOME"], "/tools/rustup")
+        self.assertEqual(Q.recorded_gate_environment("history", environment, {}), environment)
+        with self.assertRaisesRegex(ValueError, "missing actual Go cache location"):
+            Q.recorded_gate_environment("display", environment, {})
+
     def test_function_report_preserves_raw_symbols_and_missed_counts(self):
         path = Path("/tmp/source.rs")
         report = (f"File '{path}':\nName Regions Miss Cover Lines Miss Cover\n-------\n"

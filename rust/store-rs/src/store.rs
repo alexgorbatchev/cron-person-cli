@@ -616,7 +616,14 @@ impl Store {
     }
 }
 fn load(path: &Path) -> Result<Records> {
-    let mut file = File::open(path).map_err(|e| io_at("open", path, e))?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x02000000).share_mode(3); // FILE_FLAG_BACKUP_SEMANTICS
+    }
+    let mut file = options.open(path).map_err(|e| io_at("open", path, e))?;
     let mut data = Vec::new();
     file.read_to_end(&mut data)
         .map_err(|e| io_at("read", path, e))?;

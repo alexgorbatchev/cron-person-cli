@@ -67,6 +67,49 @@ func TestScenarioSetupAndFixtureFailures(t *testing.T) {
 	}
 }
 
+func TestWindowsFixtureRootsStayValidJSONAndNormalizeNestedQuotes(t *testing.T) {
+	root := `C:\Users\runner\state`
+	quoted, err := json.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := strings.ReplaceAll(`[{"dir":"$ROOT/p"}]`, "$ROOT", string(quoted[1:len(quoted)-1]))
+	var records []map[string]string
+	if err := json.Unmarshal([]byte(seed), &records); err != nil {
+		t.Fatal(err)
+	}
+	if records[0]["dir"] != root+"/p" {
+		t.Fatalf("expanded JSON path: %s", seed)
+	}
+	for range 3 {
+		normalized := normalizeFixtureRoot(seed, root)
+		if strings.Contains(normalized, "runner") || !strings.Contains(normalized, "$ROOT") {
+			t.Fatalf("nested root was not normalized: %s", normalized)
+		}
+		encoded, err := json.Marshal(seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed = string(encoded)
+	}
+	actual, err := Scenario(`{"path":"state/allowed.json","steps":[{"op":"mkdir","path":"state","data":"","mode":448},{"op":"text","path":"state/allowed.json","data":"[{\"dir\":\"$ROOT/p\",\"path\":\"$ROOT/p/.cronrc\"}]","mode":384},{"op":"new","path":"","data":"","mode":0},{"op":"get","path":"p","data":"","mode":0}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var replies []struct {
+		Error *string `json:"error"`
+		Value struct {
+			Found bool `json:"found"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal([]byte(actual), &replies); err != nil {
+		t.Fatal(err)
+	}
+	if replies[2].Error != nil || replies[3].Error != nil || !replies[3].Value.Found {
+		t.Fatalf("expanded fixture did not load its actual record: %s", actual)
+	}
+}
+
 func TestRelativeHomeAndFailedReopen(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("relative Unix HOME and directory-read diagnostics")

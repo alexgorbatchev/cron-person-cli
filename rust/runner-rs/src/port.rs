@@ -47,13 +47,20 @@ fn invalid(_: impl std::fmt::Display) -> String {
 fn transport_error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
-fn fixture_error(operation: &'static str, path: &std::path::Path, error: io::Error) -> String {
-    filelock_rs::filelock::Error::Path {
-        operation,
-        path: path.into(),
-        error: Box::new(error.into()),
+fn fixture_result<T>(
+    operation: &'static str,
+    path: &std::path::Path,
+    result: io::Result<T>,
+) -> Result<T, String> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(error) => Err(filelock_rs::filelock::Error::Path {
+            operation,
+            path: path.into(),
+            error: Box::new(error.into()),
+        }
+        .to_string()),
     }
-    .to_string()
 }
 /// Data boundary for the real native runner, never a reference-result oracle.
 pub fn scenario(data: String) -> Result<String, String> {
@@ -112,28 +119,21 @@ pub fn scenario(data: String) -> Result<String, String> {
                 .join(history::task_id(runner::bytes(dir.as_os_str()), &command))
                 .join(id.text())
                 .join("meta.json");
-            callback_error = std::fs::remove_file(&meta)
-                .map_err(|e| fixture_error("remove", &meta, e))
-                .and_then(|()| {
-                    std::fs::create_dir(&meta).map_err(|e| fixture_error("mkdir", &meta, e))
-                })
+            callback_error = fixture_result("remove", &meta, std::fs::remove_file(&meta))
+                .and_then(|()| fixture_result("mkdir", &meta, std::fs::create_dir(&meta)))
                 .err();
         } else if input.history == "prune-fail" {
             let destination = root.join("runs-moved");
-            callback_error = std::fs::rename(log.root(), &destination)
-                .map_err(|e| {
-                    format!(
-                        "rename {} {}: {}",
-                        log.root().display(),
-                        destination.display(),
-                        filelock_rs::filelock::Error::Os(e)
-                    )
-                })
-                .and_then(|()| {
-                    std::fs::write(log.root(), b"")
-                        .map_err(|e| fixture_error("open", log.root(), e))
-                })
-                .err();
+            callback_error = match std::fs::rename(log.root(), &destination) {
+                Ok(()) => fixture_result("open", log.root(), std::fs::write(log.root(), b"")),
+                Err(e) => Err(format!(
+                    "rename {} {}: {}",
+                    log.root().display(),
+                    destination.display(),
+                    filelock_rs::filelock::Error::Os(e)
+                )),
+            }
+            .err();
         }
     };
     let ctx = Context::default();

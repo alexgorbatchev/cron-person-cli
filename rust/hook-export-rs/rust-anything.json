@@ -1,6 +1,6 @@
 {
   "schema": "rust-anything/bridge@1",
-  "root": "/home/alex/development/workspace/repos/cron-person-cli-go",
+  "root": "../..",
   "unit": "rust/reference/hook-export/hook_export.go",
   "language": "go",
   "kind": "ffi",

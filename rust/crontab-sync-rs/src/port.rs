@@ -276,11 +276,22 @@ fn operate(
     }
     let mut skipped = Vec::new();
     let result = match spec.operation.as_str() {
-        "preview" => sync::preview(&store, invocation.bin, invocation.config).map(|result| {
-            observation.block = normalizer.hex(&result.block);
-            observation.count = result.scheduled;
-            skipped = result.skipped;
-        }),
+        "preview" => {
+            let bin = spec.bin.as_deref().map(decode).transpose()?;
+            let bin =
+                bin.map(|bytes| replace(&bytes, b"{ROOT}", root.as_os_str().as_encoded_bytes()));
+            sync::preview_bytes(
+                &store,
+                bin.as_deref()
+                    .unwrap_or_else(|| invocation.bin.as_os_str().as_encoded_bytes()),
+                invocation.config,
+            )
+            .map(|result| {
+                observation.block = normalizer.hex(&result.block);
+                observation.count = result.scheduled;
+                skipped = result.skipped;
+            })
+        }
         "sync" => sync::sync(&store, invocation.bin, invocation.config, &system).map(|result| {
             observation.count = result.scheduled;
             skipped = result.skipped;

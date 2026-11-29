@@ -124,6 +124,19 @@ pub fn quote_cron_arg(value: &[u8]) -> Vec<u8> {
 
 /// Render approved parsed snapshots without reading the files again.
 pub fn generate_block(directories: &[Directory], invocation: Invocation<'_>) -> Result<Vec<u8>> {
+    generate_with_bin(
+        directories,
+        path_bytes(invocation.bin),
+        invocation.store,
+        invocation.config,
+    )
+}
+fn generate_with_bin(
+    directories: &[Directory],
+    bin: &[u8],
+    store: &Path,
+    config: &Path,
+) -> Result<Vec<u8>> {
     let directories: Vec<_> = directories
         .iter()
         .map(|directory| BlockDirectory {
@@ -132,12 +145,7 @@ pub fn generate_block(directories: &[Directory], invocation: Invocation<'_>) -> 
             tasks: &directory.file.tasks,
         })
         .collect();
-    generate_block_bytes(
-        &directories,
-        path_bytes(invocation.bin),
-        invocation.store,
-        invocation.config,
-    )
+    generate_block_bytes(&directories, bin, store, config)
 }
 
 /// Parsed scheduling data before it crosses a filesystem encoding boundary.
@@ -225,16 +233,13 @@ pub struct Preview {
     pub skipped: Vec<Skipped>,
 }
 pub fn preview(store: &Store, bin: &Path, config: &Path) -> Result<Preview> {
+    preview_bytes(store, path_bytes(bin), config)
+}
+/// Preview a command byte string before any Windows filesystem encoding boundary.
+pub fn preview_bytes(store: &Store, bin: &[u8], config: &Path) -> Result<Preview> {
     let (ready, skipped) = store.schedulable().map_err(Error::Store)?;
-    let block = generate_block(
-        &ready,
-        Invocation {
-            bin,
-            store: store.path(),
-            config,
-        },
-    )
-    .map_err(|error| error.context("generating managed crontab block"))?;
+    let block = generate_with_bin(&ready, bin, store.path(), config)
+        .map_err(|error| error.context("generating managed crontab block"))?;
     Ok(Preview {
         block,
         scheduled: ready.len(),
@@ -398,7 +403,7 @@ mod tests {
             &state,
             &config,
         )
-        .expect_err("unsafe task");
+        .expect_err("reject task containing line breaks");
         assert_eq!(
             error.error_bytes(),
             b"task in raw-\xff.cronrc must not contain line breaks or NUL"
