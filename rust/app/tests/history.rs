@@ -741,7 +741,7 @@ fn follow_cancellation_terminates_only_follower_and_preserves_live_recorder() ->
 }
 
 #[test]
-fn metadata_errors_parser_fallbacks_and_kill_switch_are_explicit() -> io::Result<()> {
+fn metadata_errors_operational_flags_and_kill_switch_are_explicit() -> io::Result<()> {
     let f = Fixture::new()?;
     for (values, native) in [
         (vec!["task", "history", "--help"], true),
@@ -749,11 +749,11 @@ fn metadata_errors_parser_fallbacks_and_kill_switch_are_explicit() -> io::Result
         (vec!["task", "history", "extra", "extra"], true),
         (vec!["task", "log"], true),
         (vec!["task", "history", "--limit=invalid"], true),
-        (vec!["task", "history", "--limit=010"], false),
-        (vec!["task", "log", ID, "--tail=010"], false),
-        (vec!["task", "log", ID, "--follow=1"], false),
-        (vec!["task", "--limit=1", "history"], false),
-        (vec!["task", "--tail=1", "log", ID], false),
+        (vec!["task", "history", "--limit=010"], true),
+        (vec!["task", "log", ID, "--tail=010"], true),
+        (vec!["task", "log", ID, "--follow=1"], true),
+        (vec!["task", "--limit=1", "history"], true),
+        (vec!["task", "--tail=1", "log", ID], true),
         (vec!["task", "--help", "history"], true),
         (vec!["task", "log", ID, "--follow=invalid"], true),
         (vec!["task", "history", "--unknown"], true),

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 11:50
-last_modified: 2026-11-29 12:20
+last_modified: 2026-11-29 12:49
 status: current
 ---
 
@@ -40,13 +40,13 @@ The private integration checkpoint retains the seven-path SHA-256 inventory, pri
 
 ## Application integration and remaining ownership
 
-`main` calls `cli::help_request(&argv[1..])` before the existing clap parser and unit dispatch. `Ok(Some(request))` writes native help/skill; `Err(bytes)` uses the existing native error handler; `Ok(None)` continues through the unchanged operational dispatch and remaining original fallback. `RUST_ANYTHING_UNIT_HELP=original` bypasses this front door. Root version and dynamic completion protocols still use their existing fallback. Generated completion command help is native; completion scripts are outside this unit.
+`main` calls `cli::help_request(&argv[1..])` before completion and operational dispatch. `Ok(Some(request))` writes native help/skill; `Err(bytes)` uses the existing native error handler; `Ok(None)` continues through native completion/version selection and the operational parser. `RUST_ANYTHING_UNIT_HELP=original` bypasses the metadata front door. The subsequent parser and completion implementations are inventoried in [parser-cli.md](parser-cli.md) and [completion-cli.md](completion-cli.md). Completion scripts were outside this initial help unit and now have their own candidate implementation.
 
-The metadata parser validates declared inherited/local flags, exact boolean spellings, signed 64-bit base-zero integers, repeated effective help values and argument counts. It retains pflag's overflow/error precedence and byte-preserving diagnostics. Operational matches remain produced by the existing typed clap parser: this unit does not change Count/get_count consumers or lift all remaining operational flag semantics. Valid base-prefixed history arguments may still use the existing fallback. Preserving the same source front door on all platforms requires the prepared executable comparisons, including raw-byte behavior on Unix.
+The metadata parser validates declared inherited/local flags, exact boolean spellings, signed 64-bit base-zero integers, repeated effective help values and argument counts. It retains pflag's overflow/error precedence and byte-preserving diagnostics. The subsequent operational parser canonicalizes these validated values into the existing typed clap tree, retaining Count/get_count consumers. Base-prefixed counts, alternate boolean spellings and parent-level operational flags now select native application units. These integrations require fresh executable comparisons, including raw-byte behavior on Unix.
 
 At the execution owner's request, the typed `exec` node now supplies hidden OsString `trigger` (default `cron`) and `run-id-file` (default empty), both accepting repeated overrides and hyphen-leading values. Its OsString `args` positional vector remains interspersed with flags until `--`. Trigger-value policy and execution effects belong to the execution adapter. A typed `task run` node supplies OsString `args` containing directory and command tail with the same interspersed-before-`--` rule and inherited store/config arguments. The parent retains execution/attachment dispatch.
 
-The parent has added the requested pinned `unicode-width = "=0.2.3"` with its default `cjk` feature, `terminal_size = "=0.4.4"`, and Windows `windows-sys = "=0.61.2"` with `Win32_System_Console`; this unit does not edit manifests or lockfiles. APIs were inspected in installed source. `terminal_size_of(std::io::stdout())` is required because generic `terminal_size()` also considers stderr and stdin. Bridge-disabled `cronrc-rs` supplies quoted raw bytes through `cronrc_rs::native::quote`. Parent owns dispatch modules, execution/attachment integration, full-app tests, maps, packaging and final acceptance. No public output/command change is intended, so this unit requires no agent skill contract change.
+The parent has added the requested pinned `unicode-width = "=0.2.3"` with its default `cjk` feature, `terminal_size = "=0.4.4"`, and Windows `windows-sys = "=0.61.2"` with `Win32_System_Console`; this unit does not edit manifests or lockfiles. APIs were inspected in installed source. `terminal_size_of(std::io::stdout())` is required because generic `terminal_size()` also considers stderr and stdin. Bridge-disabled `cronrc-rs` supplies quoted raw bytes through `cronrc_rs::port::native::quote`. The initial hosted assembled-application build exposed the incorrect shorter path; the source is corrected and requires a fresh hosted run. Parent owns dispatch modules, execution/attachment integration, full-app tests, maps, packaging and final acceptance. No public output/command change is intended, so this unit requires no agent skill contract change.
 
 ## Licensing and source attribution
 

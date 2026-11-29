@@ -5,12 +5,8 @@ use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 use clap::ArgMatches;
 use store_rs::store::{self, Directory, Record, Skipped};
 
-use crate::{cli, output};
+use crate::{VERSION, cli, output};
 use output::{display_error, display_path, path_bytes, single_line};
-
-// The reference's unversioned development build uses this version. Release
-// metadata is wired with the final standalone build recipes.
-const VERSION: &str = "0.0.1";
 
 struct Row {
     record: Record,

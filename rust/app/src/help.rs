@@ -198,6 +198,8 @@ pub struct ResolvedCommand {
     pub args: Vec<OsString>,
     /// Cobra's root legacy-argument check runs before flag parsing.
     pub unknown_root: Option<OsString>,
+    /// Index in the original arguments; root discovery has removed no tokens.
+    pub unknown_root_index: Option<usize>,
 }
 
 /// Cobra Find strips each command's declared flags before descending, but help
@@ -212,6 +214,7 @@ pub fn resolve_command(args: &[OsString]) -> ResolvedCommand {
                 path,
                 args,
                 unknown_root: None,
+                unknown_root_index: None,
             };
         };
         let child = COMMANDS.iter().find(|child| {
@@ -222,6 +225,7 @@ pub fn resolve_command(args: &[OsString]) -> ResolvedCommand {
             return ResolvedCommand {
                 path,
                 unknown_root: path.is_empty().then(|| args[index].clone()),
+                unknown_root_index: path.is_empty().then_some(index),
                 args,
             };
         };
@@ -349,7 +353,7 @@ fn topic_quote(name: &OsString) -> String {
             return format!("`{text}`");
         }
     }
-    cronrc_rs::native::quote(bytes)
+    cronrc_rs::port::native::quote(bytes)
 }
 
 struct CommandSpec {
@@ -403,6 +407,74 @@ fn children(path: &str, human: bool) -> Vec<&'static CommandSpec> {
         .iter()
         .filter(|entry| entry.parent() == Some(path) && entry.visible(human))
         .collect()
+}
+
+/// Cobra's completion list includes generated help and completion commands.
+pub fn completion_commands(path: &str) -> Vec<(&'static str, &'static str)> {
+    let mut commands: Vec<_> = COMMANDS
+        .iter()
+        .filter(|entry| entry.parent() == Some(path) && entry.path != "hook export")
+        .map(|entry| (entry.name(), entry.short))
+        .collect();
+    commands.sort_unstable_by_key(|entry| entry.0);
+    commands
+}
+
+pub struct CompletionFlag {
+    pub name: &'static str,
+    pub short: Option<u8>,
+    pub kind: &'static str,
+    pub description: String,
+    pub inherited: bool,
+    pub hidden: bool,
+}
+
+/// Reuse the declared flags rather than maintaining a completion-only catalog.
+pub fn completion_flags(path: &str) -> Vec<CompletionFlag> {
+    let Some(command) = command(path) else {
+        return Vec::new();
+    };
+    let mut flags: Vec<_> = local_flags(command, true)
+        .into_iter()
+        .map(|flag| CompletionFlag {
+            name: flag.name,
+            short: flag.short.map(|short| short as u8),
+            kind: flag.kind,
+            description: flag.description,
+            inherited: false,
+            hidden: false,
+        })
+        .collect();
+    if !path.is_empty() {
+        flags.extend(global_flags().into_iter().map(|flag| CompletionFlag {
+            name: flag.name,
+            short: flag.short.map(|short| short as u8),
+            kind: flag.kind,
+            description: flag.description,
+            inherited: true,
+            hidden: false,
+        }));
+    }
+    if path == "exec" {
+        for (name, description) in [
+            ("trigger", "Trigger recorded with the run"),
+            (
+                "run-id-file",
+                "File that receives the run ID once recording starts",
+            ),
+        ] {
+            flags.push(CompletionFlag {
+                name,
+                short: None,
+                kind: "string",
+                description: description.into(),
+                inherited: false,
+                hidden: true,
+            });
+        }
+    }
+    flags.sort_unstable_by_key(|flag| flag.name);
+    flags
 }
 
 struct Flag {

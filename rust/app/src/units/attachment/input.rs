@@ -62,8 +62,11 @@ mod native {
             {
                 return Err(io::Error::last_os_error());
             }
+            // SAFETY: Terminal owns its File and always returns that descriptor;
+            // it remains open until AsyncFd releases the owned Terminal.
+            let terminal = unsafe { AsyncFd::register(terminal) }.map_err(io::Error::from)?;
             Ok(Self {
-                terminal: AsyncFd::new(terminal)?,
+                terminal,
                 ended: false,
             })
         }

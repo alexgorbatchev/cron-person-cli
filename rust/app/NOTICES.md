@@ -63,7 +63,7 @@ SOFTWARE.
 
 ## Cobra v1.10.2
 
-Changes: Generated help/completion prose, command discovery, diagnostics, argument validation and suggestion behavior translated to Rust; operational dispatch remains separate.
+Changes: Generated help/completion prose, command discovery, diagnostics, argument validation and suggestion behavior translated to Rust; operational dispatch remains separate. Shell completion templates and the dynamic completion protocol are translated from bash_completionsV2.go, zsh_completions.go, fish_completions.go, powershell_completions.go, completions.go, active_help.go and command.go.
 
 ```text
                                 Apache License

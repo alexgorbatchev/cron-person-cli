@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 08:30
-last_modified: 2026-11-29 12:26
+last_modified: 2026-11-29 12:49
 status: current
 ---
 
@@ -38,7 +38,7 @@ The library's file-copy, typed-error and source-size repairs are inventoried sep
 
 Unix native forms are `task history [dir] [--task ID] [--limit N]` and `task log ID [--tail N] [--follow[=true|false]]`, including `-f`, repeated flags with the last value winning, raw bytes and global store/config flags. Configuration flags do not cause a configuration read. Tail defaults to zero.
 
-The native metadata front door handles help and argument/flag diagnostics. The operational parser still delegates nondecimal count forms, alternate boolean spellings, incompatible separately passed hyphen-leading values and parent-level count flags to the original. `RUST_ANYTHING_UNIT_HISTORY=original` independently disables the native unit. Non-Unix history commands still explicitly use the original; this is not a standalone cross-platform application yet.
+The native metadata front door handles help and argument/flag diagnostics. The subsequent operational parser canonicalizes nondecimal count forms, alternate boolean spellings, separately passed hyphen-leading values and parent-level count flags for native dispatch. The history CLI regression now requires these forms to avoid fallback; fresh hosted application qualification remains pending. `RUST_ANYTHING_UNIT_HISTORY=original` independently disables the native unit. Non-Unix history commands still explicitly use the original; this is not a standalone cross-platform application yet.
 
 Only Linux x86_64 runtime behavior is qualified here. macOS filesystem/signal behavior and Windows local-time/output behavior require native execution. The candidate Unix loader lacks Go's GOROOT archive fallback. Neither the schedule-description timezone exception nor the authorization-data exception applies to history.
 

@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 use clap::{Arg, ArgAction, Command, value_parser};
 
@@ -7,8 +7,8 @@ use clap::{Arg, ArgAction, Command, value_parser};
 // Cobra Authors, Apache-2.0), pflag v1.0.9 flag.go/errors.go (Copyright 2009/2012
 // The Go Authors and Copyright 2012 Alex Ogier, BSD-3-Clause), and Go 1.26.11
 // internal/strconv/atoi.go (Copyright 2009 The Go Authors, BSD-3-Clause).
-// Changes: a read-only metadata front door replaces framework mutation. Valid
-// operational commands continue through the existing native unit parser.
+// Changes: metadata resolution replaces framework mutation; validated original
+// flag spellings are normalized into the native units' typed clap matches.
 
 /// Resolve and validate the metadata operation before unit dispatch. This does
 /// not execute operations or replace the native unit's typed parser matches.
@@ -25,7 +25,7 @@ pub fn help_request(argv: &[OsString]) -> Result<Option<crate::help::Request>, V
         }
         return Err(unknown_command("", &unknown, true));
     }
-    let parsed = parse_help_flags(resolved.path, &resolved.args)?;
+    let parsed = parse_flags(resolved.path, &resolved.args)?;
     if parsed.help {
         return Ok(help::select(resolved.path, true, &parsed.positionals));
     }
@@ -40,15 +40,43 @@ pub fn help_request(argv: &[OsString]) -> Result<Option<crate::help::Request>, V
 }
 
 #[derive(Default)]
-struct HelpFlags {
+struct ParsedFlags {
     help: bool,
     version: bool,
     positionals: Vec<OsString>,
+    values: Vec<(crate::help::ParsingFlag, OsString)>,
 }
 
-fn parse_help_flags(path: &str, args: &[OsString]) -> Result<HelpFlags, Vec<u8>> {
+pub(crate) struct CompletionValidation {
+    pub help: bool,
+    pub version: bool,
+    pub positionals: Vec<OsString>,
+    pub changed: Vec<&'static str>,
+    pub no_descriptions: bool,
+}
+
+/// Completion observes changed flags independently from their effective value;
+/// explicit help=false still suppresses candidates in Cobra's protocol.
+pub(crate) fn completion_validation(
+    path: &str,
+    args: &[OsString],
+) -> Result<CompletionValidation, Vec<u8>> {
+    let parsed = parse_flags(path, args)?;
+    Ok(CompletionValidation {
+        help: parsed.help,
+        version: parsed.version,
+        changed: parsed.values.iter().map(|(flag, _)| flag.name).collect(),
+        no_descriptions: parsed
+            .values
+            .iter()
+            .any(|(flag, value)| flag.name == "no-descriptions" && value == "true"),
+        positionals: parsed.positionals,
+    })
+}
+
+fn parse_flags(path: &str, args: &[OsString]) -> Result<ParsedFlags, Vec<u8>> {
     let flags = crate::help::parsing_flags(path, true);
-    let mut parsed = HelpFlags::default();
+    let mut parsed = ParsedFlags::default();
     let mut index = 0;
     while let Some(arg) = args.get(index) {
         index += 1;
@@ -82,7 +110,7 @@ fn parse_help_flags(path: &str, args: &[OsString]) -> Result<HelpFlags, Vec<u8>>
             } else {
                 return Err([b"flag needs an argument: --".as_slice(), name].concat());
             };
-            set_help_flag(&mut parsed, *flag, value)?;
+            set_flag(&mut parsed, *flag, value)?;
         } else {
             let mut shorts = &bytes[1..];
             while let Some(short) = shorts.first().copied() {
@@ -104,19 +132,19 @@ fn parse_help_flags(path: &str, args: &[OsString]) -> Result<HelpFlags, Vec<u8>>
                     shorts = &shorts[1..];
                     b"true".as_slice()
                 };
-                set_help_flag(&mut parsed, *flag, value)?;
+                set_flag(&mut parsed, *flag, value)?;
             }
         }
     }
     Ok(parsed)
 }
 
-fn set_help_flag(
-    parsed: &mut HelpFlags,
+fn set_flag(
+    parsed: &mut ParsedFlags,
     flag: crate::help::ParsingFlag,
     value: &[u8],
 ) -> Result<(), Vec<u8>> {
-    let (function, problem) = match flag.kind {
+    let validated = match flag.kind {
         "bool" => {
             let boolean = match value {
                 b"1" | b"t" | b"T" | b"TRUE" | b"true" | b"True" => Some(true),
@@ -129,24 +157,44 @@ fn set_help_flag(
                 } else if flag.name == "version" {
                     parsed.version = value;
                 }
-                return Ok(());
+                Ok(OsString::from(if value { "true" } else { "false" }))
+            } else {
+                Err(("ParseBool", "invalid syntax"))
             }
-            ("ParseBool", "invalid syntax")
         }
-        "int" => match integer_problem(value) {
-            None => return Ok(()),
-            Some(problem) => ("ParseInt", problem),
+        "int" => match integer_value(value) {
+            Ok(value) => Ok(OsString::from(value.to_string())),
+            Err(problem) => Err(("ParseInt", problem)),
         },
-        _ => return Ok(()),
+        _ => {
+            // SAFETY: the bytes come from this process's OsStr encoding and are
+            // whole values or split immediately after the ASCII '=' delimiter.
+            Ok(unsafe { OsStr::from_encoded_bytes_unchecked(value) }.to_owned())
+        }
+    };
+    let (function, problem) = match validated {
+        Ok(value) => {
+            if let Some(previous) = parsed
+                .values
+                .iter_mut()
+                .find(|(old, _)| old.name == flag.name)
+            {
+                previous.1 = value;
+            } else {
+                parsed.values.push((flag, value));
+            }
+            return Ok(());
+        }
+        Err(error) => error,
     };
     let name = flag.short.map_or_else(
         || format!("--{}", flag.name),
         |short| format!("-{}, --{}", char::from(short), flag.name),
     );
-    let quoted = cronrc_rs::native::quote(value);
+    let quoted = cronrc_rs::port::native::quote(value);
     Err(format!(
         "invalid argument {quoted} for {} flag: strconv.{function}: parsing {quoted}: {problem}",
-        cronrc_rs::native::quote(name.as_bytes())
+        cronrc_rs::port::native::quote(name.as_bytes())
     )
     .into_bytes())
 }
@@ -154,7 +202,7 @@ fn set_help_flag(
 /// Validate pflag's signed 64-bit, base-zero integer syntax. Its unsigned scan
 /// reports overflow before later invalid digits/underscores; signed overflow is
 /// checked only after the scan, so error precedence is observable in help.
-fn integer_problem(value: &[u8]) -> Option<&'static str> {
+fn integer_value(value: &[u8]) -> Result<i64, &'static str> {
     const SYNTAX: &str = "invalid syntax";
     const RANGE: &str = "value out of range";
     let negative = value.first() == Some(&b'-');
@@ -164,7 +212,7 @@ fn integer_problem(value: &[u8]) -> Option<&'static str> {
         value
     };
     if unsigned.is_empty() {
-        return Some(SYNTAX);
+        return Err(SYNTAX);
     }
     let (base, digits, prefix) = if unsigned[0] == b'0' {
         match unsigned
@@ -195,27 +243,118 @@ fn integer_problem(value: &[u8]) -> Option<&'static str> {
             b'0'..=b'9' => byte - b'0',
             b'a'..=b'z' => byte - b'a' + 10,
             b'A'..=b'Z' => byte - b'A' + 10,
-            _ => return Some(SYNTAX),
+            _ => return Err(SYNTAX),
         };
         if u64::from(digit) >= base {
-            return Some(SYNTAX);
+            return Err(SYNTAX);
         }
         number = match number
             .checked_mul(base)
             .and_then(|number| number.checked_add(u64::from(digit)))
         {
             Some(number) => number,
-            None => return Some(RANGE),
+            None => return Err(RANGE),
         };
         previous_digit = true;
     }
     if separator && (bad_separator || !previous_digit) {
-        return Some(SYNTAX);
+        return Err(SYNTAX);
     }
     if number > i64::MAX as u64 + u64::from(negative) {
-        return Some(RANGE);
+        return Err(RANGE);
     }
-    None
+    Ok(if negative {
+        (number as i64).wrapping_neg()
+    } else {
+        number as i64
+    })
+}
+
+/// Convert an operational invocation to existing typed unit matches. Discovery,
+/// diagnostics, flag value validation and positional validation share the help
+/// front door. Only metadata/version requests and Cobra's dynamic completion
+/// protocol are outside this route; valid operations never use parser fallback.
+pub fn operational_matches(argv: &[OsString]) -> Result<Option<clap::ArgMatches>, Vec<u8>> {
+    let resolved = crate::help::resolve_command(argv);
+    if let Some(unknown) = resolved.unknown_root {
+        if matches!(unknown.to_str(), Some("__complete" | "__completeNoDesc")) {
+            return Ok(None);
+        }
+        return Err(unknown_command("", &unknown, true));
+    }
+    let parsed = parse_flags(resolved.path, &resolved.args)?;
+    if parsed.help
+        || parsed.version
+        || crate::help::select(resolved.path, false, &parsed.positionals).is_some()
+    {
+        return Ok(None);
+    }
+    validate_positionals(resolved.path, &parsed.positionals)?;
+
+    let mut command = command();
+    let mut route = Vec::new();
+    let mut leaf = &command;
+    let components: Vec<_> = resolved.path.split_whitespace().collect();
+    for name in &components {
+        if let Some(child) = leaf.find_subcommand(name) {
+            route.push(*name);
+            leaf = child;
+        } else {
+            break;
+        }
+    }
+    // Flat unit adapters still consume leaf command names as positionals. Find
+    // their boundary from the actual typed command tree, never a second catalog.
+    let adapter_args: Vec<_> = components[route.len()..]
+        .iter()
+        .map(|name| OsString::from(*name))
+        .collect();
+    let declared: Vec<_> = command
+        .get_arguments()
+        .filter(|arg| arg.is_global_set())
+        .chain(leaf.get_arguments())
+        .map(|arg| arg.get_id().as_str().to_owned())
+        .collect();
+    let mut leaf = &mut command;
+    for name in &route {
+        leaf = leaf
+            .find_subcommand_mut(name)
+            .expect("inspected command route");
+    }
+    // A still-unported unit may have metadata-declared flags absent from its
+    // flat adapter. Preserve their typed explicit values for that unit's lift.
+    for (flag, _) in &parsed.values {
+        if matches!(flag.name, "help" | "version") || declared.iter().any(|id| id == flag.name) {
+            continue;
+        }
+        let arg = Arg::new(flag.name).long(flag.name);
+        let arg = match flag.kind {
+            "bool" => arg.value_parser(value_parser!(bool)),
+            "int" => arg.value_parser(value_parser!(i64)),
+            _ => arg.value_parser(value_parser!(OsString)),
+        };
+        *leaf = leaf.clone().arg(arg);
+    }
+    let mut normalized = vec![OsString::from(ROOT)];
+    normalized.extend(route.into_iter().map(OsString::from));
+    for (flag, value) in parsed.values {
+        if !matches!(flag.name, "help" | "version") {
+            let mut argument = OsString::from(format!("--{}=", flag.name));
+            argument.push(value);
+            normalized.push(argument);
+        }
+    }
+    // All original flags have already been consumed. This delimiter preserves
+    // literal hyphen arguments, empty strings and raw command tails verbatim.
+    normalized.push("--".into());
+    normalized.extend(adapter_args);
+    normalized.extend(parsed.positionals);
+    command
+        .try_get_matches_from(normalized)
+        .map(Some)
+        .map_err(|error| {
+            format!("mapping validated arguments to native command: {error}").into_bytes()
+        })
 }
 
 fn validate_positionals(path: &str, args: &[OsString]) -> Result<(), Vec<u8>> {
@@ -256,7 +395,7 @@ fn quote_shorthand(short: u8) -> String {
         b'"' => "'\"'".into(),
         _ => {
             let rune = char::from(short).to_string();
-            let quoted = cronrc_rs::native::quote(rune.as_bytes());
+            let quoted = cronrc_rs::port::native::quote(rune.as_bytes());
             format!("'{}'", &quoted[1..quoted.len() - 1])
         }
     }
@@ -270,8 +409,8 @@ fn unknown_command(path: &str, name: &std::ffi::OsStr, suggest: bool) -> Vec<u8>
     };
     let mut message = format!(
         "unknown command {} for {}",
-        cronrc_rs::native::quote(name.as_encoded_bytes()),
-        cronrc_rs::native::quote(full_path.as_bytes())
+        cronrc_rs::port::native::quote(name.as_encoded_bytes()),
+        cronrc_rs::port::native::quote(full_path.as_bytes())
     );
     if suggest {
         // Cobra's distance operates on lowercase UTF-8 bytes, not characters.
@@ -356,19 +495,12 @@ fn rest() -> Arg {
         .value_parser(value_parser!(OsString))
 }
 
-// pflag accepts base-prefixed and legacy octal integers. Keep those parser
-// forms on the original until the final parser lift rather than treating
-// an octal value as decimal.
 fn history_count(value: &str) -> Result<i64, String> {
-    let digits = value.trim_start_matches(['+', '-']);
-    if digits.len() > 1 && digits.starts_with('0') {
-        return Err("nondecimal history count requires the original parser".into());
-    }
-    value.parse::<i64>().map_err(|error| error.to_string())
+    integer_value(value.as_bytes()).map_err(str::to_owned)
 }
 
-/// Routes argv to a command. Anything this parser rejects runs the original, so it never
-/// has to match every way the original accepts its arguments.
+/// Defines the native units' typed matches. The operational front door applies
+/// original parser semantics before passing normalized arguments to this tree.
 pub fn command() -> Command {
     Command::new(ROOT)
         .disable_help_flag(true)

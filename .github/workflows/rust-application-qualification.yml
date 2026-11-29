@@ -66,3 +66,15 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+
+      - name: Retain candidate and reference for terminal comparisons
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-cli-comparison-binaries-${{ github.run_attempt }}
+          path: |
+            .cache/rust-application-qualification/debug/cron-person
+            bin/cron-person-go-reference
+            rust/app/NOTICES.md
+          if-no-files-found: error
+          retention-days: 7

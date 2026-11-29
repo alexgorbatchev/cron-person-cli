@@ -65,9 +65,10 @@ def qualify(evidence):
         def command(verb, *args):
             return [cargo[0], verb, *cargo[1:], *args]
         check("app-format", command("fmt", "--all", "--", "--check"))
+        check("app-binary", command("build", "--locked", "--offline"), 900)
         check("app-clippy", command("clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warnings"), 900)
         check("app-tests", command("test", "--locked", "--offline", "--no-fail-fast"), 900)
-        for suite in ("help", "help_parser"):
+        for suite in ("help", "help_parser", "completion"):
             check("app-" + suite + "-fresh-go", command("test", "--locked", "--offline",
                   "--test", suite, "--", "--ignored"), 600)
         after = {name: digest(ROOT / name) for name in sources}

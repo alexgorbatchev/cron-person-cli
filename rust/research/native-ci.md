@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 12:22
+last_modified: 2026-11-29 13:02
 status: current
 ---
 
@@ -216,10 +216,16 @@ this library workflow.
 Set `application_qualification_only=true` on the registered migration workflow
 to run the separate Linux x64 application job. It builds the Go reference from
 the checked-out source, retains its source hashes, binary hash and build metadata,
-and runs application formatting, strict Clippy, the complete test suite and the
-opt-in help/argument matrices against that executable. Commands run offline after
+and runs application formatting, a candidate binary build, strict Clippy, the
+complete test suite and the opt-in help, operational argument and completion
+matrices against that executable. Commands run offline after
 dependency setup. Each result and diagnostic is retained, including failed
 regressions; a failed check fails qualification.
+
+The evidence artifact retains every check result and reference provenance. A
+separate seven-day comparison artifact retains the candidate binary, current Go
+reference and source notices for terminal captures. Its existence does not imply
+that tests passed or that the candidate is accepted.
 
 For local reproduction on provisioned native Linux x64, fetch the locked app
 dependencies and run `just rust-app-qualification .state/application-UNIQUE`.

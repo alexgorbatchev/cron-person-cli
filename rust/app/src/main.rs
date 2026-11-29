@@ -1,4 +1,5 @@
 mod cli;
+mod completion;
 mod help;
 mod original;
 mod output;
@@ -7,6 +8,9 @@ mod units;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
+
+// Matches the original unversioned build. Release metadata is wired at cutover.
+const VERSION: &str = "0.0.1";
 
 fn main() -> ExitCode {
     original::report_fallbacks();
@@ -18,11 +22,18 @@ fn main() -> ExitCode {
             Ok(None) => {}
         }
     }
-    if let Ok(matches) = cli::command().try_get_matches_from(&argv) {
-        let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
-        if let Some(code) = units::dispatch(command, sub) {
-            return code;
+    if let Some(code) = completion::dispatch(&argv[1..], VERSION) {
+        return code;
+    }
+    match cli::operational_matches(&argv[1..]) {
+        Ok(Some(matches)) => {
+            let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
+            if let Some(code) = units::dispatch(command, sub) {
+                return code;
+            }
         }
+        Err(error) => return output::report_error(&error),
+        Ok(None) => {}
     }
     original::run(&argv[1..])
 }
