@@ -1,13 +1,11 @@
 //! Test-only data bridge. Each scenario runs in an isolated native Rust process.
 use std::{
     io::Write,
-    path::Path,
     process::{Command, Stdio},
 };
 
 pub fn scenario(input: String) -> Result<String, String> {
-    let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/store-probe");
-    let mut child = Command::new(exe)
+    let mut child = Command::new(env!("CRON_PERSON_STORE_PROBE"))
         .arg("scenario")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

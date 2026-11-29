@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 09:54
-last_modified: 2026-11-28 09:43
+last_modified: 2026-11-29
 status: current
 ---
 
@@ -27,6 +27,25 @@ in 0.541 seconds. Fresh first-party coverage is 600/640 lines (93.75%) and
 durability checks: 160 assertions and 62 reaped children. Coverage takes
 4.739 seconds; its sampled instrumentation peak is 42,364,928 allocated bytes.
 Owned instrumentation is removed and the ordinary native probe is restored.
+
+## Shared-target bridge repair
+
+The scenario bridge previously hardcoded the probe under the crate's own
+`target/debug` directory and omitted the Windows executable suffix. A real FFI
+call failed when Cargo used the application's shared target directory, despite
+the native probe being present there. The build script now derives the target
+root from Cargo's `OUT_DIR` and embeds its debug probe path with the target OS's
+executable suffix. The release bridge intentionally consumes the debug helper
+built by the gate's preceding default tests.
+
+All 93 actual FFI requests now complete when launched from `/tmp` with runtime
+`CARGO_TARGET_DIR` removed; only the existing 16 authorization-data exceptions
+remain. Shared-target default/plain tests and strict Clippy pass. The integrated
+native CI default contract route also passes in 2.926 seconds, exercising both
+the FFI and independent native fixture routes. The final migration gate after
+this build-path repair passes all twelve checks in 12.967 seconds: 93/93 cases,
+849 effective Rust lines against 662 original Go lines. Windows runtime behavior
+and the new full six-host matrix remain unqualified.
 
 ## Source and native API
 
