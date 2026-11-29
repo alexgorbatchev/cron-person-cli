@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-28 07:45
+last_modified: 2026-11-29 08:00
 status: current
 ---
 
@@ -73,3 +73,15 @@ Status: accepted (2026-11-28), supersedes ADR-002 only for authorization JSON an
 Context: Go and Rust serialization libraries differ on malformed Unicode, JSON acceptance, timestamps and diagnostics in authorization data.
 Decision: Accept Rust library JSON and timestamp behavior for the authorization store.
 Consequences: Record exact authorized differences against unchanged Go observations and document the resulting behavior. Preserve authorization hashes, approval rules, locking and transaction behavior. Configuration and run-history compatibility remain exact under ADR-002.
+
+## ADR-012: Library timezone lookup for direct descriptions
+Status: accepted (2026-11-29), supersedes ADR-002 only for named-zone lookup, custom timezone files and their diagnostics in direct schedule descriptions.
+Context: Go's timezone loader has distinct TZif, ZIP and fallback behavior that requires a separate parser port to reproduce exactly.
+Decision: Accept maintained Rust-library timezone behavior. Use Jiff's bundled IANA database by default and its directory database reader for nonempty `ZONEINFO` overrides.
+Consequences: Record exact observed differences against genuine Go results. Custom ZIP archives are not supported by this reader. Preserve original five-token and Sunday-normalization precedence, portable empty/UTC/Local and lexical-name diagnostics, cron grammar/prose, and ordinary `.cronrc` timezone environment assignments. This lookup validates direct description prefixes; it adds no scheduler or timezone arithmetic.
+
+## ADR-013: Managed original executable provenance
+Status: accepted architecture (2026-11-29), implementation and activation pending validation.
+Context: Dashboard characterization invokes the original Go main package as a process; direct-import source attribution cannot qualify it.
+Decision: Extend the migration tool with an opt-in managed executable/provenance mode rather than extracting the Go HTTP implementation.
+Consequences: The tool must own the original build and execution lease, validate complete build-input/toolchain provenance and recording freshness, and retain the existing size formula and direct-import behavior. Native SDK inputs and external shadow execution require explicit validated coverage. Architecture approval does not establish implementation acceptance or authorize activation before review.
