@@ -1,0 +1,117 @@
+name: Rust assembled application coverage qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-application-coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay-tool:
+    uses: ./.github/workflows/rust-replay-tool.yml
+  coverage:
+    name: Linux application source coverage and genuine consumers
+    needs: replay-tool
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-application-coverage
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      APPLICATION_COVERAGE_EVIDENCE: .state/application-coverage-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+            .cache/rust-application-coverage
+          key: app-coverage-v1-1.100.0-${{ hashFiles('rust/app/Cargo.lock', 'rust/reference/linux-coverage-rustc.py') }}
+
+      - name: Install pinned native host toolchain and matching LLVM tools
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,llvm-tools-preview --no-self-update
+
+      - name: Fetch locked dependencies before offline qualification
+        id: dependencies
+        run: |
+          go mod download
+          cargo fetch --locked --manifest-path rust/app/Cargo.toml
+
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.replay-tool.result == 'success' }}
+        with:
+          name: rust-replay-tool-${{ github.run_attempt }}
+          path: .tmp/application-coverage-replay-tool
+
+      - name: Restore reviewed replay tool executable permission
+        if: ${{ needs.replay-tool.result == 'success' }}
+        run: chmod +x .tmp/application-coverage-replay-tool/rust-anything
+
+      - name: Check accounting, failure retention and real signal cleanup
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_coverage.py
+
+      - name: Measure every compiled application production source
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-coverage.py --evidence "$APPLICATION_COVERAGE_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/application-coverage-replay-tool/rust-anything"
+
+      - name: Retain denominator, provenance and every actual failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-app-coverage-linux-${{ github.run_attempt }}
+          path: |
+            ${{ env.APPLICATION_COVERAGE_EVIDENCE }}/
+            !${{ env.APPLICATION_COVERAGE_EVIDENCE }}/coverage-raw-profiles.zip
+            !${{ env.APPLICATION_COVERAGE_EVIDENCE }}/coverage-failed-profiles.zip
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain all child profiles for independent LLVM diagnosis
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-app-coverage-profiles-${{ github.run_attempt }}
+          path: |
+            ${{ env.APPLICATION_COVERAGE_EVIDENCE }}/coverage-raw-profiles.zip
+            ${{ env.APPLICATION_COVERAGE_EVIDENCE }}/coverage-failed-profiles.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Retain the instrumented executable and genuine reference
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-app-coverage-binaries-${{ github.run_attempt }}
+          path: |
+            .cache/rust-application-coverage/debug/cron-person
+            bin/cron-person-go-reference
+          if-no-files-found: error
+          retention-days: 7

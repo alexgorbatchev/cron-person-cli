@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 15:35
+last_modified: 2026-11-29 15:39
 status: current
 ---
 
@@ -51,6 +51,25 @@ Windows terminal and remaining process contracts still require their actual nati
 This lane retains enabled failures, including the custom timezone regression.
 It does not replace the separate Linux 556-case CLI recording, genuine library
 gates/coverage, release archive checks, real Debian cron scenario or UI review.
+
+## Assembled application coverage
+
+The separately dispatchable
+[`rust-application-coverage.yml`](../../.github/workflows/rust-application-coverage.yml)
+workflow measures the Linux application itself. Its controller inventories every
+Rust file under `rust/app/src`, including the entry point, nested dispatch and Go
+fallback implementation. Every file must have reconstructable LLVM mappings;
+dependency coverage cannot increase the application's percentage. Both line and
+function coverage must reach 90%. Build scripts remain outside this linked
+application denominator, and libraries retain their separate unchanged gates.
+
+The instrumented executable, all application test objects, the full unfiltered
+test suite, fresh Go CLI and HTTP comparisons, and a real task with stdin,
+environment and persisted history contribute execution profiles. A failed suite
+remains a failure while coverage collection continues. The job retains the full
+LLVM export, source identities, denominator and every raw child profile, including
+empty or corrupt profiles. Controller contracts validate accounting and process
+cleanup; they establish no Rust behavior or coverage acceptance themselves.
 
 ## Dashboard candidate
 
