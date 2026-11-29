@@ -106,7 +106,8 @@ def texts(package: dict) -> tuple[list[tuple[str, bytes]], dict | None]:
                      "statement": statement, "license_path": license_path}
     if not declared and not hint and not any(LICENSE.match(path.name) for path in paths):
         raise NoticeError("no shipped root LICENSE/COPYING or established license source")
-    return [source_file(root, path) for path in sorted(paths)], discovery
+    files = [source_file(root, path) for path in paths]
+    return sorted(files, key=lambda item: item[0]), discovery
 
 
 def inventory(document: dict, repository: Path, lockfile: Path) -> tuple[dict, dict[str, bytes]]:
