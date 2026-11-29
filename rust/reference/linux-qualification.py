@@ -5,6 +5,7 @@ LLVM's own file totals must agree with the reconstructed totals before test-only
 source ranges are excluded. Missing or unmapped production files fail closed.
 """
 import argparse
+from contextlib import contextmanager
 import gzip
 import hashlib
 import importlib.util
@@ -12,8 +13,10 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL_REVISION = "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b"
@@ -34,6 +37,74 @@ def native_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@contextmanager
+def coverage_exit_barrier(run, timeout=5):
+    """Let successful interactive consumers finish their exit-time profile writes."""
+    original = run.child
+    children = []
+
+    @contextmanager
+    def graceful_child(*args, **kwargs):
+        with original(*args, **kwargs) as child:
+            children.append(child)
+            yield child
+            # A final JSON reply precedes process exit and LLVM's atexit write.
+            # Closing input lets cooperative holders finish before Run.child's
+            # existing unconditional TERM/KILL cleanup is allowed to run.
+            if child.stdin is not None and not child.stdin.closed:
+                child.stdin.close()
+            try:
+                code = child.wait(timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError("coverage consumer did not exit after EOF") from error
+            if code:
+                raise RuntimeError(f"coverage consumer exited with status {code}")
+
+    run.child = graceful_child
+    try:
+        yield
+    finally:
+        run.child = original
+        (run.state / "coverage-consumer-exits.json").write_text(json.dumps([
+            {"pid": child.pid, "argv": child.args, "exit": child.returncode}
+            for child in children
+        ], indent=2) + "\n", encoding="utf-8")
+
+
+def profile_manifest(directory):
+    profiles = sorted(directory.glob("*.profraw"))
+    records = []
+    for path in profiles:
+        data = path.read_bytes()
+        records.append({"name": path.name, "bytes": len(data),
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                        "header_hex": data[:16].hex()})
+    return profiles, records
+
+
+@contextmanager
+def coverage_profile_directory(state, parent):
+    with tempfile.TemporaryDirectory(prefix="linux-coverage-", dir=parent) as directory:
+        scratch = Path(directory)
+        try:
+            yield scratch
+        except BaseException as error:
+            # Keep every raw profile on failure, including empty and corrupt
+            # files. Header hashes alone cannot explain an interrupted write.
+            try:
+                profiles, records = profile_manifest(scratch)
+                manifest = json.dumps(records, indent=2) + "\n"
+                (state / "coverage-profiles.json").write_text(manifest, encoding="utf-8")
+                with zipfile.ZipFile(state / "coverage-failed-profiles.zip", "w",
+                                     compression=zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr("coverage-profiles.json", manifest)
+                    for path in profiles:
+                        archive.write(path, path.name)
+            except Exception as archive_error:
+                error.add_note(f"could not retain failed coverage profiles: {archive_error}")
+            raise
 
 
 def source_scope(unit, root=ROOT):
@@ -321,8 +392,7 @@ class Qualification:
         manifest = ROOT / f"rust/{unit}-rs/Cargo.toml"
         sources, excluded = source_scope(unit)
         (ROOT / ".tmp").mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="linux-coverage-", dir=ROOT / ".tmp") as directory:
-            scratch = Path(directory)
+        with coverage_profile_directory(self.run.state, ROOT / ".tmp") as scratch:
             wrapper = ROOT / "rust/reference/linux-coverage-rustc.py"
             # Dependencies retain the ordinary warm cache. Workspace crates alone are instrumented.
             # One file per process needs no online merge pool. Intentional SIGKILL
@@ -350,17 +420,15 @@ class Qualification:
                 self.run.command("coverage-native-processes", [sys.executable,
                     ROOT / "rust/reference/crontab-sync-native.py", "--rust", paths["native_probe"],
                     "--go", self.run.binary("sync-native")], timeout=180)
-            self.run.contracts(unit, "default")
+            with coverage_exit_barrier(self.run):
+                self.run.contracts(unit, "default")
             sysroot = Path(self.run.command("sysroot", ["rustc", "--print", "sysroot"]).decode().strip())
             llvm = sysroot / "lib/rustlib/x86_64-unknown-linux-gnu/bin"
-            profiles = sorted(scratch.glob("*.profraw"))
+            profiles, records = profile_manifest(scratch)
             if not profiles:
                 raise ValueError("no native coverage profiles")
-            (self.run.state / "coverage-profiles.json").write_text(json.dumps([
-                {"name": path.name, "bytes": path.stat().st_size,
-                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                 "header_hex": path.read_bytes()[:16].hex()} for path in profiles
-            ], indent=2) + "\n", encoding="utf-8")
+            (self.run.state / "coverage-profiles.json").write_text(
+                json.dumps(records, indent=2) + "\n", encoding="utf-8")
             profile = scratch / "merged.profdata"
             self.run.command("coverage-merge", [llvm / "llvm-profdata", "merge", "-sparse",
                                               *profiles, "-o", profile])

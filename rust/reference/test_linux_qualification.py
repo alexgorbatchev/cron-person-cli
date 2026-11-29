@@ -1,9 +1,14 @@
 """Hermetic coverage accounting and Cargo artifact protocol checks; no builds."""
+import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
+import signal
+import sys
 import tempfile
 import unittest
+import zipfile
 
 SPEC = importlib.util.spec_from_file_location("qualification", Path(__file__).with_name("linux-qualification.py"))
 Q = importlib.util.module_from_spec(SPEC)
@@ -179,6 +184,115 @@ class ProtocolTests(unittest.TestCase):
     def test_windows_only_inline_test_has_explicit_exclusion(self):
         source = "#[cfg(all(test, windows))]\n#[test]\nfn windows_test() {\n}\nfn native() {}\n"
         self.assertEqual(Q.test_lines(source), {1, 2, 3, 4})
+
+
+@unittest.skipUnless(os.name == "posix", "Linux process-exit controller")
+class ProfileShutdownTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.run = Q.native_module().Run(argparse.Namespace(evidence=self.root))
+
+    def command(self, source, *arguments):
+        return [sys.executable, "-u", "-c", source, *map(str, arguments)]
+
+    def test_reply_before_exit_write_reproduces_old_race_and_barrier_finishes(self):
+        source = ("from pathlib import Path; import sys,time; p=Path(sys.argv[1]); "
+                  "p.write_bytes(b'header'); print('ready',flush=True); "
+                  "sys.stdin.buffer.read(); time.sleep(.05); "
+                  "p.open('ab').write(b'complete-exit-profile')")
+        old = self.root / "interrupted.profraw"
+        with self.run.child(self.command(source, old)) as child:
+            self.assertEqual(child.stdout.readline(), b"ready\n")
+        self.assertEqual(child.returncode, -signal.SIGTERM)
+        self.assertEqual(old.read_bytes(), b"header")
+
+        complete = self.root / "complete.profraw"
+        original = self.run.child
+        with Q.coverage_exit_barrier(self.run):
+            with self.run.child(self.command(source, complete)) as child:
+                self.assertEqual(child.stdout.readline(), b"ready\n")
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual(complete.read_bytes(), b"headercomplete-exit-profile")
+        self.assertEqual(self.run.child, original)
+        exits = json.loads((self.root / "coverage-consumer-exits.json").read_text())
+        self.assertEqual(exits, [{"pid": child.pid, "argv": child.args, "exit": 0}])
+
+    def test_nonzero_exit_fails_instead_of_accepting_final_reply(self):
+        source = "import sys; print('ready',flush=True); sys.stdin.read(); sys.exit(7)"
+        with self.assertRaisesRegex(RuntimeError, "coverage consumer exited with status 7"):
+            with Q.coverage_exit_barrier(self.run):
+                with self.run.child(self.command(source)) as child:
+                    self.assertEqual(child.stdout.readline(), b"ready\n")
+        self.assertEqual(child.returncode, 7)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+
+    def test_exit_timeout_fails_and_existing_cleanup_kills_and_reaps(self):
+        source = ("import signal,sys,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                  "print('ready',flush=True); sys.stdin.read(); time.sleep(30)")
+        original = self.run.child
+        with self.assertRaisesRegex(RuntimeError, "coverage consumer did not exit after EOF"):
+            with Q.coverage_exit_barrier(self.run, timeout=.05):
+                with self.run.child(self.command(source)) as child:
+                    self.assertEqual(child.stdout.readline(), b"ready\n")
+        self.assertEqual(child.returncode, -signal.SIGKILL)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+        self.assertEqual(self.run.child, original)
+        exits = json.loads((self.root / "coverage-consumer-exits.json").read_text())
+        self.assertEqual(exits[0]["exit"], -signal.SIGKILL)
+
+    def test_contract_error_keeps_original_error_and_reaps_child(self):
+        source = "import sys; print('ready',flush=True); sys.stdin.read()"
+        original = self.run.child
+        with self.assertRaisesRegex(ValueError, "contract failed"):
+            with Q.coverage_exit_barrier(self.run):
+                with self.run.child(self.command(source)) as child:
+                    self.assertEqual(child.stdout.readline(), b"ready\n")
+                    raise ValueError("contract failed")
+        self.assertIsNotNone(child.returncode)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+        self.assertEqual(self.run.child, original)
+
+    def test_already_completed_communicate_keeps_closed_stdin_valid(self):
+        with Q.coverage_exit_barrier(self.run):
+            with self.run.child(self.command("print('complete')")) as child:
+                self.assertEqual(child.communicate(timeout=5), (b"complete\n", b""))
+        self.assertEqual(child.returncode, 0)
+
+
+class ProfileRetentionTests(unittest.TestCase):
+    def test_failure_retains_every_raw_profile_without_filtering_empty_or_corrupt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "evidence"
+            state.mkdir()
+            profiles = {"empty.profraw": b"", "corrupt.profraw": b"partial-header",
+                        "normal.profraw": b"whole-profile"}
+            with self.assertRaisesRegex(RuntimeError, "merge rejected profile"):
+                with Q.coverage_profile_directory(state, root) as scratch:
+                    for name, data in profiles.items():
+                        (scratch / name).write_bytes(data)
+                    paths, records = Q.profile_manifest(scratch)
+                    self.assertEqual([path.name for path in paths], sorted(profiles))
+                    self.assertEqual({record["name"]: record["bytes"] for record in records},
+                                     {name: len(data) for name, data in profiles.items()})
+                    raise RuntimeError("merge rejected profile")
+            self.assertFalse(scratch.exists())
+            with zipfile.ZipFile(state / "coverage-failed-profiles.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {*profiles, "coverage-profiles.json"})
+                for name, data in profiles.items():
+                    self.assertEqual(archive.read(name), data)
+                self.assertEqual(json.loads(archive.read("coverage-profiles.json")), records)
+            self.assertEqual(json.loads((state / "coverage-profiles.json").read_text()), records)
+
+    def test_success_removes_owned_scratch_without_failure_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with Q.coverage_profile_directory(root, root) as scratch:
+                (scratch / "valid.profraw").write_bytes(b"profile")
+            self.assertFalse(scratch.exists())
+            self.assertEqual(list(root.iterdir()), [])
 
 
 if __name__ == "__main__":
