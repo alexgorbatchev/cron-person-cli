@@ -96,17 +96,7 @@ impl Time {
             return Err(parser.range("second"));
         }
         let mut nanos = 0;
-        if parser
-            .rest
-            .as_bytes()
-            .first()
-            .is_some_and(|b| matches!(b, b'.' | b','))
-            && parser
-                .rest
-                .as_bytes()
-                .get(1)
-                .is_some_and(u8::is_ascii_digit)
-        {
+        if matches!(parser.rest.as_bytes(), [b'.' | b',', b'0'..=b'9', ..]) {
             parser.rest = &parser.rest[1..];
             let digits = parser.rest.bytes().take_while(u8::is_ascii_digit).count();
             let significant = &parser.rest[..digits.min(9)];

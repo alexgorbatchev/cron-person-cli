@@ -18,6 +18,13 @@ default `bridge` feature enables the generated JSON dispatcher and the five
 data/scenario adapters used by rust-anything; it is unnecessary for application
 integration.
 
+Use `Log::follow` for generic writers, or `Log::follow_file` with an owned
+`std::fs::File` and its diagnostic path when following into a real file
+descriptor. The latter preserves native file-copy errors, including Linux
+`copy_file_range` context, and falls back for append-mode or unsupported
+transfers. `Error::is_broken_pipe` retains the underlying error kind so callers
+can preserve their established pipe behavior.
+
 The Go references call production history code. Recorded comparisons, native
 cross-process tests and core-inclusive coverage are documented in
 [`../units/history.md`](../units/history.md). All twelve unit gates pass with

@@ -78,6 +78,7 @@ pub struct Error {
     pub(crate) missing: bool,
     pub(crate) exists: bool,
     pub(crate) not_found: bool,
+    pub(crate) broken_pipe: bool,
 }
 impl Error {
     pub fn new(text: impl Into<GoString>) -> Self {
@@ -95,6 +96,9 @@ impl Error {
     pub fn is_missing(&self) -> bool {
         self.missing
     }
+    pub fn is_broken_pipe(&self) -> bool {
+        self.broken_pipe
+    }
     pub(crate) fn context(mut self, prefix: impl AsRef<[u8]>) -> Self {
         self.bytes = [prefix.as_ref(), b": ", &self.bytes].concat();
         self
@@ -106,20 +110,13 @@ impl Error {
         } else {
             e
         };
-        let missing = e.kind() == io::ErrorKind::NotFound;
-        let exists = e.kind() == io::ErrorKind::AlreadyExists;
-        let bytes = filelock::Error::Path {
-            operation: op,
-            path: path.into(),
-            error: Box::new(e.into()),
-        }
-        .error_bytes();
         Self {
-            bytes,
-            missing,
-            exists,
-            not_found: false,
+            missing: e.kind() == io::ErrorKind::NotFound,
+            exists: e.kind() == io::ErrorKind::AlreadyExists,
+            broken_pipe: e.kind() == io::ErrorKind::BrokenPipe,
+            ..Self::lock(filelock::Error::Os(e))
         }
+        .context(platform::label(op.as_bytes(), path))
     }
     pub(crate) fn lock(e: filelock::Error) -> Self {
         Self::new(e.error_bytes())
@@ -128,24 +125,22 @@ impl Error {
         if let Some(error) = e.get_ref().and_then(|e| e.downcast_ref::<Error>()) {
             return error.clone();
         }
-        Self::lock(filelock::Error::Os(e))
+        let broken_pipe = e.kind() == io::ErrorKind::BrokenPipe;
+        Self {
+            broken_pipe,
+            ..Self::lock(filelock::Error::Os(e))
+        }
     }
     pub(crate) fn join(errors: impl IntoIterator<Item = Self>) -> Option<Self> {
-        let errors: Vec<_> = errors.into_iter().collect();
-        if errors.is_empty() {
-            None
-        } else {
-            Some(Self {
-                bytes: errors
-                    .iter()
-                    .map(|e| e.bytes.as_slice())
-                    .collect::<Vec<_>>()
-                    .join(&b'\n'),
-                missing: errors.iter().any(|e| e.missing),
-                exists: errors.iter().any(|e| e.exists),
-                not_found: errors.iter().any(|e| e.not_found),
-            })
-        }
+        errors.into_iter().reduce(|mut joined, error| {
+            joined.bytes.push(b'\n');
+            joined.bytes.extend(error.bytes);
+            joined.missing |= error.missing;
+            joined.exists |= error.exists;
+            joined.not_found |= error.not_found;
+            joined.broken_pipe |= error.broken_pipe;
+            joined
+        })
     }
 }
 impl fmt::Display for Error {
@@ -191,10 +186,10 @@ pub fn task_id(dir: impl AsRef<[u8]>, command: impl AsRef<[u8]>) -> String {
     digest.update(dir);
     digest.update([0]);
     digest.update(command);
-    digest.finalize()[..6]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&digest.finalize()[..6])
+}
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 pub fn dir_for_store(path: impl AsRef<Path>) -> PathBuf {
     paths::dir_for_store(path.as_ref())
@@ -391,31 +386,26 @@ impl Log {
         let mut errors = Vec::new();
         let mut kept = Vec::new();
         let mut remove = |(r, size): &(RunRef, i64)| match platform::remove_all(&self.run_dir(r)) {
-            Ok(()) => total = total.wrapping_sub(*size),
+            Ok(()) => *size,
             Err(e) => {
-                errors.push(e.context([b"pruning run ".as_slice(), r.id.as_bytes()].concat()))
+                errors.push(e.context([b"pruning run ".as_slice(), r.id.as_bytes()].concat()));
+                0
             }
         };
         for c in candidates {
             if retention.max_age > 0
                 && now.sub_nanos(&run_started(&c.0.id).unwrap()) > retention.max_age
             {
-                remove(&c);
+                total = total.wrapping_sub(remove(&c));
             } else {
                 kept.push(c);
             }
         }
-        // End the closure borrow before checking the updated size.
-        for (r, size) in kept {
+        for candidate in kept {
             if retention.max_bytes <= 0 || total <= retention.max_bytes {
                 break;
             }
-            match platform::remove_all(&self.run_dir(&r)) {
-                Ok(()) => total = total.wrapping_sub(size),
-                Err(e) => {
-                    errors.push(e.context([b"pruning run ".as_slice(), r.id.as_bytes()].concat()))
-                }
-            }
+            total = total.wrapping_sub(remove(&candidate));
         }
         Error::join(errors).map_or(Ok(()), Err)
     }
@@ -432,16 +422,46 @@ impl Log {
         tail: i64,
         interval: Duration,
     ) -> Result<Run> {
+        self.follow_with(context, run, interval, |file, first| {
+            write_tail(file, writer, if first { tail } else { 0 })
+        })
+    }
+    /// Follow into an actual file descriptor, retaining native copy failures.
+    pub fn follow_file(
+        &self,
+        context: &Context,
+        writer: std::fs::File,
+        writer_path: &Path,
+        run: &Run,
+        tail: i64,
+        interval: Duration,
+    ) -> Result<Run> {
+        let mut writer = platform::FileStream::new(writer, writer_path);
+        self.follow_with(context, run, interval, |file, first| {
+            if first && tail > 0 {
+                write_tail(file, &mut writer, tail)
+            } else {
+                writer.copy_from(file)
+            }
+        })
+    }
+    fn follow_with(
+        &self,
+        context: &Context,
+        run: &Run,
+        interval: Duration,
+        mut copy: impl FnMut(&mut platform::FileStream, bool) -> Result<()>,
+    ) -> Result<Run> {
         let mut file = platform::read_output(&self.output_path(run))
             .map_err(|e| e.context(b"opening run output"))?;
-        write_tail(&mut file, writer, tail)?;
+        copy(&mut file, true)?;
         let reference = RunRef {
             task: run.task_id.clone(),
             id: run.id.clone(),
         };
         loop {
             let live = self.locked(&reference)?;
-            copy_output(&mut file, writer)?;
+            copy(&mut file, false)?;
             if !live {
                 return self.read_run(&reference);
             }
@@ -471,10 +491,7 @@ pub(crate) fn new_run_id(now: &Time) -> Result<GoString> {
     Ok(format!(
         "{}-{}",
         now.utc().format("%Y%m%dT%H%M%S%.6fZ"),
-        random
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
+        hex(&random)
     )
     .into())
 }
@@ -484,6 +501,15 @@ pub(crate) fn write_tail(reader: &mut impl Read, writer: &mut impl Write, tail: 
     }
     let mut lines = VecDeque::new();
     let mut buf = Vec::new();
+    let mut push = |buf: &mut Vec<u8>| {
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
+        }
+        lines.push_back(std::mem::take(buf));
+        if lines.len() as i64 > tail {
+            lines.pop_front();
+        }
+    };
     let mut input = [0u8; 8192];
     loop {
         let n = reader
@@ -491,22 +517,13 @@ pub(crate) fn write_tail(reader: &mut impl Read, writer: &mut impl Write, tail: 
             .map_err(|e| Error::from_io(e).context(b"reading run output"))?;
         if n == 0 {
             if !buf.is_empty() {
-                if buf.last() == Some(&b'\r') {
-                    buf.pop();
-                }
-                lines.push_back(buf);
+                push(&mut buf);
             }
             break;
         }
         for &b in &input[..n] {
             if b == b'\n' {
-                if buf.last() == Some(&b'\r') {
-                    buf.pop();
-                }
-                lines.push_back(std::mem::take(&mut buf));
-                if lines.len() as i64 > tail {
-                    lines.pop_front();
-                }
+                push(&mut buf);
             } else {
                 buf.push(b);
             }
@@ -516,9 +533,6 @@ pub(crate) fn write_tail(reader: &mut impl Read, writer: &mut impl Write, tail: 
                 ));
             }
         }
-    }
-    while lines.len() as i64 > tail {
-        lines.pop_front();
     }
     for line in lines {
         // fmt.Fprintln makes one Write and returns its error, without checking
@@ -530,7 +544,7 @@ pub(crate) fn write_tail(reader: &mut impl Read, writer: &mut impl Write, tail: 
     Ok(())
 }
 
-fn copy_output(reader: &mut impl Read, writer: &mut impl Write) -> Result<()> {
+pub(crate) fn copy_output(reader: &mut impl Read, writer: &mut impl Write) -> Result<()> {
     let result = || -> Result<()> {
         let mut buffer = [0; 32768];
         loop {

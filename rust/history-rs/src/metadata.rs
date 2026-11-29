@@ -184,15 +184,13 @@ fn fields(bytes: &[u8], owner: &str) -> Result<Vec<(String, Box<RawValue>)>> {
     crate::json::validate(bytes)?;
     let text = text(bytes);
     let raw: Box<RawValue> = serde_json::from_str(&text).expect("validated JSON");
-    if raw.get() == "null" {
-        return Ok(Vec::new());
+    match kind(raw.get()) {
+        "null" => Ok(Vec::new()),
+        "object" => Ok(serde_json::from_str::<Fields>(&text)
+            .expect("object already validated")
+            .0),
+        _ => Err(type_error(raw.get(), owner, "", "")),
     }
-    if kind(raw.get()) != "object" {
-        return Err(type_error(raw.get(), owner, "", ""));
-    }
-    Ok(serde_json::from_str::<Fields>(&text)
-        .expect("object already validated")
-        .0)
 }
 fn folded(name: &str) -> String {
     name.chars()
@@ -208,13 +206,26 @@ fn decode_string(raw: &str, owner: &str, field: &str) -> Result<Option<GoString>
         return Ok(None);
     }
     if kind(raw) != "string" {
-        return Err(type_error(raw, owner, field, "string"));
+        let target = match (owner, field) {
+            ("Run", "trigger") => "history.Trigger",
+            ("Run", "status") => "history.Status",
+            _ => "string",
+        };
+        return Err(type_error(raw, owner, field, target));
     }
     Ok(Some(
         serde_json::from_str::<String>(raw)
             .expect("validated string")
             .into(),
     ))
+}
+// Go retains the first ordinary field error and continues decoding later fields.
+fn deferred<T>(result: Result<T>, first: &mut Option<Error>) -> Option<T> {
+    result
+        .map_err(|error| {
+            first.get_or_insert(error);
+        })
+        .ok()
 }
 pub(crate) fn decode_task(bytes: &[u8]) -> Result<(GoString, GoString)> {
     let mut dir = GoString::default();
@@ -226,12 +237,9 @@ pub(crate) fn decode_task(bytes: &[u8]) -> Result<(GoString, GoString)> {
             "COMMAND" => (&mut command, "command"),
             _ => continue,
         };
-        match decode_string(raw.get(), "taskInfo", field) {
-            Ok(Some(value)) => *target = value,
-            Ok(None) => (),
-            Err(e) => {
-                first.get_or_insert(e);
-            }
+        if let Some(Some(value)) = deferred(decode_string(raw.get(), "taskInfo", field), &mut first)
+        {
+            *target = value;
         }
     }
     first.map_or(Ok((dir, command)), Err)
@@ -253,20 +261,8 @@ pub(crate) fn decode_run(bytes: &[u8]) -> Result<Run> {
             _ => None,
         };
         if let Some((target, field)) = string {
-            match decode_string(raw, "Run", field) {
-                Ok(Some(v)) => *target = v,
-                Ok(None) => (),
-                Err(mut e) => {
-                    if field == "trigger" || field == "status" {
-                        let target = if field == "trigger" {
-                            "history.Trigger"
-                        } else {
-                            "history.Status"
-                        };
-                        e = type_error(raw, "Run", field, target);
-                    }
-                    first.get_or_insert(e);
-                }
+            if let Some(Some(value)) = deferred(decode_string(raw, "Run", field), &mut first) {
+                *target = value;
             }
             continue;
         }
@@ -318,17 +314,14 @@ pub(crate) fn decode_run(bytes: &[u8]) -> Result<Run> {
                 }
                 let values: Vec<Box<RawValue>> =
                     serde_json::from_str(raw).expect("validated array");
-                let mut warnings = Vec::new();
-                for v in values {
-                    match decode_string(v.get(), "Run", "warnings") {
-                        Ok(v) => warnings.push(v.unwrap_or_default()),
-                        Err(e) => {
-                            warnings.push(GoString::default());
-                            first.get_or_insert(e);
-                        }
-                    }
-                }
-                run.warnings = warnings;
+                run.warnings = values
+                    .iter()
+                    .map(|value| {
+                        deferred(decode_string(value.get(), "Run", "warnings"), &mut first)
+                            .flatten()
+                            .unwrap_or_default()
+                    })
+                    .collect();
             }
             _ => (),
         }

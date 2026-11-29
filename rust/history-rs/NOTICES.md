@@ -1,5 +1,5 @@
 The byte-oriented JSON scanner, lexical filepath rules, RFC3339 behavior and
-Unix rename precheck and recursive removal algorithm are derived from the Go
+Unix rename precheck, recursive removal algorithm and Linux file-copy boundary are derived from the Go
 standard library source shipped with Go 1.26.11. The translated implementation preserves its
 behavior so existing run history remains readable. Go's copyright notice and
 BSD license are retained in LICENSE-GO.

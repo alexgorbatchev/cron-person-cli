@@ -4,7 +4,7 @@ use filelock_rs::filelock::{self, LockFile};
 use std::{
     io::{self, Write},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 #[derive(Default, Clone, Debug)]
@@ -56,6 +56,11 @@ pub struct Recording {
 pub struct StreamWriter {
     state: Arc<Mutex<State>>,
     stream: usize,
+}
+fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 impl Log {
     pub fn start(&self, options: StartOptions) -> Result<Recording> {
@@ -122,18 +127,10 @@ impl Recording {
         }
     }
     pub fn warn(&self, message: impl Into<GoString>) {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .run
-            .warnings
-            .push(message.into());
+        lock(&self.state).run.warnings.push(message.into());
     }
     pub fn finish(&self, error: Option<&TaskError>) -> Result<()> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.state);
         if let Some(error) = error {
             state.run.status = STATUS_FAILED.into();
             state.run.error = error.message.clone();
@@ -147,10 +144,7 @@ impl Recording {
         state.close()
     }
     pub fn reject(&self, reason: impl Into<GoString>) -> Result<()> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.state);
         state.run.status = STATUS_BLOCKED.into();
         state.run.error = reason.into();
         state.close()
@@ -171,33 +165,20 @@ impl State {
         self.write_meta()
     }
     fn close_files(&mut self) -> Vec<Error> {
-        let mut errors = Vec::new();
-        if let Some(output) = &mut self.output
-            && let Err(e) = output.close()
-        {
-            errors.push(Error::lock(e));
-        }
         // Go history closes without an explicit unlock. Preserve that lifecycle.
-        if let Some(lock) = &mut self.lock
-            && let Err(e) = lock.close()
-        {
-            errors.push(Error::lock(e));
-        }
-        errors
+        [&mut self.output, &mut self.lock]
+            .into_iter()
+            .flatten()
+            .filter_map(|file| file.close().err().map(Error::lock))
+            .collect()
     }
     fn close(&mut self) -> Result<()> {
         self.flush(0);
         self.flush(1);
         self.run.finished_at = Time::now();
         let meta = self.write_meta();
-        let mut errors = self
-            .error
-            .clone()
-            .into_iter()
-            .chain(meta.err())
-            .collect::<Vec<_>>();
-        errors.extend(self.close_files());
-        Error::join(errors).map_or(Ok(()), |e| {
+        let errors = self.error.clone().into_iter().chain(meta.err());
+        Error::join(errors.chain(self.close_files())).map_or(Ok(()), |e| {
             Err(e.context([b"recording run ".as_slice(), self.run.id.as_bytes()].concat()))
         })
     }
@@ -276,10 +257,7 @@ impl State {
 mod tests;
 impl Write for StreamWriter {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = lock(&self.state);
         let mut buffer = std::mem::take(&mut state.buffers[self.stream]);
         buffer.extend_from_slice(bytes);
         let mut start = 0;

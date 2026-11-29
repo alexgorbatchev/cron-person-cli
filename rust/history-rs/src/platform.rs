@@ -41,20 +41,10 @@ pub(crate) enum Open {
 }
 pub(crate) fn open(path: &Path, kind: Open) -> Result<File> {
     let mut options = OpenOptions::new();
-    match kind {
-        Open::Read => {
-            options.read(true);
-        }
-        Open::Probe => {
-            options.read(true).write(true);
-        }
-        Open::Output => {
-            options.write(true).create_new(true);
-        }
-        Open::Lock | Open::Temp => {
-            options.read(true).write(true).create_new(true);
-        }
-    }
+    options
+        .read(!matches!(kind, Open::Output))
+        .write(!matches!(kind, Open::Read))
+        .create_new(matches!(kind, Open::Output | Open::Lock | Open::Temp));
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -115,24 +105,20 @@ pub(crate) fn read_dir(path: &Path) -> Result<Vec<(GoString, bool)>> {
     Ok(out)
 }
 pub(crate) fn read_json(path: &Path) -> Result<Vec<u8>> {
-    use std::io::Read;
     let mut file = open(path, Open::Read).map_err(|e| e.context(label(b"reading", path)))?;
     let mut out = Vec::new();
     file.read_to_end(&mut out)
         .map_err(|e| Error::io(e, "read", path).context(label(b"reading", path)))?;
     Ok(out)
 }
-pub(crate) struct OutputReader {
+pub(crate) struct FileStream {
     file: File,
     path: PathBuf,
 }
-pub(crate) fn read_output(path: &Path) -> Result<OutputReader> {
-    Ok(OutputReader {
-        file: open(path, Open::Read)?,
-        path: path.into(),
-    })
+pub(crate) fn read_output(path: &Path) -> Result<FileStream> {
+    Ok(FileStream::new(open(path, Open::Read)?, path))
 }
-impl Read for OutputReader {
+impl Read for FileStream {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         loop {
             match self.file.read(bytes) {
@@ -143,6 +129,114 @@ impl Read for OutputReader {
             }
         }
     }
+}
+impl FileStream {
+    pub(crate) fn new(file: File, path: &Path) -> Self {
+        Self {
+            file,
+            path: path.into(),
+        }
+    }
+    pub(crate) fn copy_from(&mut self, reader: &mut Self) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        match copy_file_range(&reader.file, &self.file) {
+            Ok(true) => return Ok(()),
+            Ok(false) => (),
+            Err(error) => {
+                return Err(Error::from_io(error)
+                    .context(b"copy_file_range")
+                    .context(label(b"write", &self.path))
+                    .context(b"reading run output"));
+            }
+        }
+        crate::history::copy_output(reader, self)
+    }
+}
+impl Write for FileStream {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.file
+            .write_all(bytes)
+            .map(|()| bytes.len())
+            .map_err(|e| io::Error::other(Error::io(e, "write", &self.path)))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+// Derived from Go 1.26.11 os/zero_copy_linux.go and internal/poll's Linux
+// copy_file_range boundary. Copyright The Go Authors; see LICENSE-GO.
+#[cfg(target_os = "linux")]
+fn copy_file_range(source: &File, destination: &File) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    let source = source.as_raw_fd();
+    let destination = destination.as_raw_fd();
+    // SAFETY: F_GETFL reads flags from a borrowed live file descriptor.
+    let flags = unsafe { libc::fcntl(destination, libc::F_GETFL) };
+    if !supports_copy_file_range() || flags < 0 || flags & libc::O_APPEND != 0 {
+        return Ok(false);
+    }
+    let mut written = false;
+    loop {
+        // SAFETY: both descriptors are live and borrowed for this call; null
+        // offsets use their owned file positions. No memory buffers are passed.
+        let copied = unsafe {
+            libc::copy_file_range(
+                source,
+                std::ptr::null_mut(),
+                destination,
+                std::ptr::null_mut(),
+                0x7ffff000,
+                0,
+            )
+        };
+        if copied == 0 {
+            return Ok(written);
+        }
+        if copied > 0 {
+            written = true;
+            continue;
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::EINTR) => continue,
+            Some(
+                libc::ENOSYS
+                | libc::EXDEV
+                | libc::EINVAL
+                | libc::EIO
+                | libc::EOPNOTSUPP
+                | libc::EPERM,
+            ) => return Ok(false),
+            _ => return Err(error),
+        }
+    }
+}
+#[cfg(target_os = "linux")]
+fn supports_copy_file_range() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let mut name = std::mem::MaybeUninit::<libc::utsname>::uninit();
+        // SAFETY: uname initializes the complete utsname on success. The result
+        // is only read after that success and release is a fixed-size array.
+        if unsafe { libc::uname(name.as_mut_ptr()) } != 0 {
+            return false;
+        }
+        // SAFETY: uname succeeded and initialized every field above.
+        let name = unsafe { name.assume_init() };
+        let release = name.release.map(|byte| byte as u8);
+        let mut versions = release.split(|byte| !byte.is_ascii_digit());
+        let mut number = || {
+            versions
+                .next()
+                .unwrap_or_default()
+                .iter()
+                .fold(0u64, |n, &b| {
+                    n.wrapping_mul(10).wrapping_add(u64::from(b - b'0'))
+                })
+        };
+        (number(), number()) >= (5, 3)
+    })
 }
 pub(crate) fn write_json(path: &Path, data: &[u8]) -> Result<()> {
     let dir = path
@@ -196,17 +290,8 @@ pub(crate) fn write_json(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 fn rename_error(e: std::io::Error, src: &Path, dst: &Path) -> Error {
-    Error::new(
-        [
-            b"rename ".as_slice(),
-            &bytes(src),
-            b" ",
-            &bytes(dst),
-            b": ",
-            &filelock_rs::filelock::Error::Os(e).error_bytes(),
-        ]
-        .concat(),
-    )
+    Error::lock(filelock_rs::filelock::Error::Os(e))
+        .context([b"rename ".as_slice(), &bytes(src), b" ", &bytes(dst)].concat())
 }
 #[cfg(unix)]
 fn replace(src: &Path, dst: &Path) -> Result<()> {
@@ -306,16 +391,7 @@ pub(crate) fn dir_size(path: &Path) -> Result<i64> {
     Ok(size)
 }
 pub(crate) fn safe_id(id: &GoString) -> bool {
-    !id.0.contains(&b'/') && {
-        #[cfg(windows)]
-        {
-            !id.0.contains(&b'\\') && !id.0.contains(&b':')
-        }
-        #[cfg(unix)]
-        {
-            true
-        }
-    }
+    !id.0.contains(&b'/') && !(cfg!(windows) && id.0.iter().any(|b| matches!(b, b'\\' | b':')))
 }
 
 #[cfg(test)]
