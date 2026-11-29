@@ -257,7 +257,12 @@ class Run:
                    "hook-export": ["contracts"],
                    "crontab-sync": ["native", "preview_bytes"] + (["windows"] if os.name == "nt" else [])}
         for target in targets.get(unit, []):
-            self.command(prefix + "-" + target, self.cargo(unit, mode, "test", "--test", target))
+            environment = None
+            if unit == "store" and target == "native":
+                environment = dict(self.env, CRON_PERSON_STORE_NATIVE_REPORT=str(
+                    self.state / (prefix + "-native-process.json")))
+            self.command(prefix + "-" + target, self.cargo(unit, mode, "test", "--test", target),
+                         env=environment)
         if unit == "crontab":
             # Stored process goldens are Linux-specific. Fresh native Go below is the oracle.
             self.command(prefix + "-text", self.cargo(unit, mode, "test", "--test", "contracts", "recorded_text_bytes_match_native"))

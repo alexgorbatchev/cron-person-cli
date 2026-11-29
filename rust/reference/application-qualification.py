@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import signal
 from types import SimpleNamespace
 
 
@@ -18,11 +19,19 @@ SPEC.loader.exec_module(NATIVE)
 REPLAY_SPEC = importlib.util.spec_from_file_location("application_replay", ROOT / "rust/reference/application-replay.py")
 REPLAY = importlib.util.module_from_spec(REPLAY_SPEC)
 REPLAY_SPEC.loader.exec_module(REPLAY)
+CAPACITY_SPEC = importlib.util.spec_from_file_location("application_capacity", ROOT / "rust/reference/application-capacity.py")
+CAPACITY = importlib.util.module_from_spec(CAPACITY_SPEC)
+CAPACITY_SPEC.loader.exec_module(CAPACITY)
 
 
 def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+class Cancelled(BaseException):
+    def __init__(self, number):
+        super().__init__(f"application qualification cancelled by signal {number}")
 
 
 def qualify(evidence, tool):
@@ -98,13 +107,20 @@ def qualify(evidence, tool):
               "-W", "error::ResourceWarning", "scripts/test_rust_release.py"], env=dict(run.env,
               CRON_PERSON_REQUIRE_LINKED_RELEASE="1", CRON_PERSON_RUST_RELEASE_BINARY=str(release_binary),
               CRON_PERSON_RUST_RELEASE_VERSION=release_version, CRON_PERSON_RUST_RELEASE_TARGET="linux/amd64"))
+        capacity_reference = ROOT / "bin/cron-person-go-capacity-reference"
+        check("build-capacity-go-reference", ["go", "build", "-ldflags", "-X main.version=" + release_version,
+              "-o", capacity_reference, "./cmd/cron-person"])
+        check("capacity-go-build-info", ["go", "version", "-m", capacity_reference])
+        attempt("paired-application-capacity", lambda: CAPACITY.measure(run, capacity_reference, release_binary))
         after = {name: digest(ROOT / name) for name in sources}
         if before != after:
             raise RuntimeError("Go reference sources changed during qualification")
         check("qualification-left-source-clean", ["git", "diff", "--exit-code"])
         complete = True
-    except Exception as error:
+    except BaseException as error:
         failures.append({"name": "qualification", "error": str(error)})
+        if not isinstance(error, Exception):
+            raise
     finally:
         (run.state / "application-result.json").write_text(
             json.dumps({"complete": complete, "failures": failures, "commands": run.results,
@@ -113,12 +129,23 @@ def qualify(evidence, tool):
     return failures
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--tool", type=Path, required=True)
     arguments = parser.parse_args()
-    errors = qualify(arguments.evidence, arguments.tool)
+    def cancel(number, _frame):
+        raise Cancelled(number)
+    previous = {number: signal.signal(number, cancel) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        errors = qualify(arguments.evidence, arguments.tool)
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
     for error in errors:
         print(f"{error['name']}: {error['error']}")
-    raise SystemExit(bool(errors))
+    return bool(errors)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

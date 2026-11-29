@@ -1,0 +1,105 @@
+name: Rust real Debian cron qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-daemon-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  daemon:
+    name: Real minute fires with current Go and native Rust
+    # Bookworm has glibc 2.36; the older GNU build host avoids a newer glibc ABI.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 80
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-daemon-target
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      DAEMON_EVIDENCE: .state/daemon-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+            .cache/rust-daemon-target
+          key: daemon-cli-v1-linux-x64-1.100.0-${{ hashFiles('rust/app/Cargo.lock') }}
+
+      - uses: actions/cache@v6
+        with:
+          path: .cache/rust-daemon-image.tar
+          key: daemon-debian-bookworm-v1-${{ hashFiles('testdata/daemon/Dockerfile') }}
+
+      - name: Install the pinned native host toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --no-self-update
+
+      - name: Fetch locked build dependencies
+        run: |
+          go mod download
+          cargo fetch --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Restore the real cron image when cached
+        run: |
+          if test -f .cache/rust-daemon-image.tar; then
+            docker load --input .cache/rust-daemon-image.tar
+          fi
+
+      - name: Check hermetic controller contracts
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_daemon_qualification.py
+
+      - name: Check integration source format
+        run: rustfmt --edition 2024 --check rust/app/tests/daemon.rs
+
+      - name: Build two genuine versions and run both real cron scenarios
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/daemon-qualification.py --evidence "$DAEMON_EVIDENCE"
+
+      - name: Save the existing Debian cron layer for the next invocation
+        if: ${{ !cancelled() }}
+        run: |
+          if docker image inspect cron-person-daemon-fixture:bookworm >/dev/null 2>&1; then
+            mkdir -p .cache
+            docker save --output .cache/rust-daemon-image.tar cron-person-daemon-fixture:bookworm
+          fi
+
+      - name: Audit owned-container cleanup even after cancellation
+        if: ${{ always() }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/daemon-qualification.py --cleanup --evidence "$DAEMON_EVIDENCE"
+
+      - name: Retain versions, source identities, minute-fire receipts and cleanup results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-daemon-linux-${{ github.run_attempt }}
+          path: ${{ env.DAEMON_EVIDENCE }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove only the invocation fixture image tag
+        if: ${{ always() }}
+        run: |
+          if docker image inspect cron-person-daemon-fixture:bookworm >/dev/null 2>&1; then
+            docker image rm cron-person-daemon-fixture:bookworm
+          fi

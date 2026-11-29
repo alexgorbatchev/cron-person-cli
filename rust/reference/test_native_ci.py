@@ -51,6 +51,14 @@ class ControllerTests(unittest.TestCase):
             self.runner.compare("matching", [{"fn": "Scenario", "args": ["missing-parent"]}], ["fixture"])
         self.assertEqual(json.loads((self.runner.state / "matching.json").read_text())["mismatches"], 0)
 
+    def test_store_process_reports_and_fault_traces_belong_to_uploaded_evidence(self):
+        with patch.object(self.runner, "command", return_value=b"") as command:
+            self.runner.tests("store", "plain")
+        call = next(item for item in command.call_args_list if item.args[0] == "store-plain-native")
+        self.assertEqual(call.kwargs["env"]["CRON_PERSON_STORE_NATIVE_REPORT"],
+                         str(self.runner.state / "store-plain-native-process.json"))
+        self.assertEqual(call.kwargs["env"]["PATH"], self.runner.env["PATH"])
+
     def test_windows_crontab_contracts_keep_argv_and_stdin_observations(self):
         self.runner.binary("reference").write_bytes(b"unexecuted fixture executable")
         for changed in (False, True):

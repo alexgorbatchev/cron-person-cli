@@ -4,6 +4,10 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      daemon_qualification_only:
+        description: Qualify genuine Go and Rust upgrades through real Debian cron minute fires
+        type: boolean
+        default: false
       release_qualification_only:
         description: Qualify stripped native candidates and all twelve archive aliases on six hosts
         type: boolean
@@ -25,24 +29,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
+  daemon-qualification:
+    if: ${{ inputs.daemon_qualification_only }}
+    uses: ./.github/workflows/rust-daemon-qualification.yml
   release-qualification:
-    if: ${{ inputs.release_qualification_only }}
+    if: ${{ !inputs.daemon_qualification_only && inputs.release_qualification_only }}
     uses: ./.github/workflows/rust-release-qualification.yml
   application-qualification:
-    if: ${{ !inputs.release_qualification_only && inputs.application_qualification_only }}
+    if: ${{ !inputs.daemon_qualification_only && !inputs.release_qualification_only && inputs.application_qualification_only }}
     uses: ./.github/workflows/rust-application-qualification.yml
   dashboard-qualification:
-    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
+    if: ${{ !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
     uses: ./.github/workflows/rust-dashboard-qualification.yml
   linux-qualification:
-    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
+    if: ${{ !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
     uses: ./.github/workflows/rust-linux-qualification.yml
   native:
-    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
+    if: ${{ !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
@@ -167,7 +174,13 @@ jobs:
 
       - name: Check controller failure detection and process cleanup
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python -W error::ResourceWarning rust/reference/test_native_ci.py
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_native_ci.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($IsLinux) {
+            uv run --no-project python -B -W error::ResourceWarning rust/reference/test_store_native.py
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Check Rust formatting
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}

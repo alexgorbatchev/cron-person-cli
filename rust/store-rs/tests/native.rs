@@ -21,6 +21,8 @@ fn mixed_process_durability_and_locking() {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
+    let report = std::env::var_os("CRON_PERSON_STORE_NATIVE_REPORT")
+        .unwrap_or_else(|| ".state/rust-store-native-test.json".into());
     let output = Command::new("uv")
         .args([
             "run",
@@ -30,12 +32,8 @@ fn mixed_process_durability_and_locking() {
             "--go",
         ])
         .arg(probe)
-        .args([
-            "--rust",
-            env!("CARGO_BIN_EXE_store-probe"),
-            "--report",
-            ".state/rust-store-native-test.json",
-        ])
+        .args(["--rust", env!("CARGO_BIN_EXE_store-probe"), "--report"])
+        .arg(report)
         .current_dir(root)
         .output()
         .unwrap();

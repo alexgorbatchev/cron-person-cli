@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 13:10
+last_modified: 2026-11-29 14:40
 status: current
 ---
 
@@ -241,6 +241,18 @@ matrices against that executable. Commands run offline after
 dependency setup. Each result and diagnostic is retained, including failed
 regressions; a failed check fails qualification.
 
+The job also builds an optimized Go reference with the same compiled version as
+the stripped Rust candidate. It measures five paired process invocations after
+one warmup for each original capacity workload: status, task listing, crontab
+preview, the silent authorized prompt hook and approval, at 10, 100 and 1000
+directories with ten tasks each. Both implementations receive the same files
+and restored authorization snapshot. Fixture preparation is outside the timing;
+process startup, output capture and store I/O are included. Exit status and all
+output must agree before accepting timings; only the actual executable path in
+crontab preview is normalized. Native execution requires an empty fallback log
+and an unavailable Go fallback executable. Missing workloads, incomplete pairs
+and mismatches fail qualification and retain their actual evidence.
+
 The evidence artifact retains every check result and reference provenance. A
 separate seven-day comparison artifact retains the candidate binary, current Go
 reference and source notices for terminal captures. Its existence does not imply
@@ -251,6 +263,34 @@ dependencies and run `just rust-app-qualification .state/application-UNIQUE`.
 This builds both implementations and requires sufficient allocated disk space.
 The application job does not establish six-host, HTTP dashboard, standalone
 binary or release acceptance. Library qualification remains independent.
+
+## Real Debian cron qualification
+
+Set `daemon_qualification_only=true` on the registered migration workflow to
+invoke the separate Linux x64 real-cron job. This input takes precedence over
+the other qualification selections. The job builds actual initial and upgraded
+Go and Rust versions and executes each implementation in its own disposable
+Debian cron container. It requires actual minute fires, approval-change and
+revocation refusals, successful in-place and moved-executable upgrades, exact
+preservation of the personal crontab entry after uninstall, and zero native Go
+fallbacks. It never installs a host crontab.
+
+The job uses Ubuntu 22.04 so its GNU binary can start in the unchanged Debian
+Bookworm fixture; actual container startup remains mandatory. The Docker image
+cache is attributed to the current fixture source. All command timings, binary
+versions and hashes, ordered assertion receipts and owned-container cleanup
+results are retained. A final cancellation step removes only containers bearing
+the persisted invocation identity. The explicit ignored Cargo tests require
+Docker and the four genuinely versioned input binaries; ordinary Cargo tests
+remain offline and hermetic. Run the complete provisioned controller with:
+
+```sh
+uv run --no-project python -B -W error::ResourceWarning rust/reference/daemon-qualification.py --evidence .state/daemon-UNIQUE
+```
+
+The evidence path must not already exist. This is independent of application,
+library and release qualification; source preparation or controller unit tests
+do not establish that any scheduled task actually fired.
 
 ## Native acceptance
 

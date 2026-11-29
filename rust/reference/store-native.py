@@ -33,10 +33,14 @@ def line(child,timeout=5):
     assert result, f"process exited: {child.args}; {child.stderr.read().decode(errors='replace')}"
     return result.decode().rstrip("\n")
 
-def launch(kind,path,mode="server",fault=None,trace=False,umask=-1):
+def trace_file(kind,fault=None,fault_path=None):
+    return scratch/(kind+"-"+(fault or "order").replace(":","-")+("-directory" if fault_path else "")+".trace")
+
+def launch(kind,path,mode="server",fault=None,trace=False,umask=-1,fault_path=None):
     command=[executables[kind],mode,str(path)]
     if fault or trace:
-        prefix=["strace","-qq","-f","-yy","-o",str(scratch/(kind+"-"+(fault or "order").replace(":","-")+".trace")),"-e","trace=fsync,rename,renameat,renameat2,write,close"]
+        prefix=["strace","-qq","-f","-yy","-o",str(trace_file(kind,fault,fault_path)),"-e","trace=fsync,rename,renameat,renameat2,write,close"]
+        if fault_path is not None:prefix += ["-P",str(fault_path)]
         if fault:prefix += ["-e","inject="+fault]
         command=prefix+["--"]+command
     environment=os.environ.copy()
@@ -70,6 +74,11 @@ def seed(path,names):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps(records(names)))
     path.chmod(0o640)
+
+def directory_fault_seen(kind,fault,directory):
+    errno=fault.split("error=",1)[1].split(":",1)[0]
+    return any("fsync(" in row and f"<{directory}>" in row and "= -1 "+errno in row and "(INJECTED)" in row
+               for row in trace_file(kind,fault,directory).read_text().splitlines())
 
 class Scratch(tempfile.TemporaryDirectory):
     def cleanup(self):
@@ -149,9 +158,11 @@ try:
                 check(call(recovery,"deny "+str(root/"a"))["error"] is None,"killed writer releases lock "+kind)
                 check(not list(path.parent.glob("allowed.json.[0-9]*.tmp")),"cross-language staging cleanup "+kind)
                 stop(recovery)
-            for fault,phase,committed in [("fsync:error=EIO:when=1","writing store temp file",False),("fsync:error=EIO:when=2","flushing store directory",True),("rename,renameat,renameat2:error=EACCES:when=1","committing store file",False),("write:error=ENOSPC:when=2","writing store temp file",False)]:
+            # Injection counters belong to OS threads; a goroutine can migrate
+            # after the staging fsync. Select the directory, not a call ordinal.
+            for fault,phase,committed,fault_path in [("fsync:error=EIO:when=1","writing store temp file",False,None),("fsync:error=EIO:when=1","flushing store directory",True,path.parent),("rename,renameat,renameat2:error=EACCES:when=1","committing store file",False,None),("write:error=ENOSPC:when=2","writing store temp file",False,None)]:
                 seed(path,["a","b"])
-                child=launch(kind,path,fault=fault)
+                child=launch(kind,path,fault=fault,fault_path=fault_path)
                 result=call(child,"deny "+str(root/"a"))
                 check(result["error"] is not None and result["error"].startswith(phase),"actual syscall fault "+kind+" "+fault+" "+str(result))
                 visible=json.loads(path.read_bytes());saved=path.read_bytes()
@@ -159,12 +170,16 @@ try:
                 path.unlink();path.mkdir()
                 cached=call(child,"get "+str(root/"a"))["value"]
                 check((cached is None)==committed,"memory follows visible commit "+kind+" "+fault)
-                stop(child);path.rmdir();path.write_bytes(saved)
+                stop(child)
+                if fault_path is not None:check(directory_fault_seen(kind,fault,fault_path),"directory fsync fault injected "+kind+" "+fault)
+                path.rmdir();path.write_bytes(saved)
             # Unsupported directory-sync errors alone are suppressed.
             for errno in ["EINVAL","EOPNOTSUPP"]:
-                seed(path,["a","b"]);child=launch(kind,path,fault=f"fsync:error={errno}:when=2")
+                fault=f"fsync:error={errno}:when=1"
+                seed(path,["a","b"]);child=launch(kind,path,fault=fault,fault_path=path.parent)
                 check(call(child,"deny "+str(root/"a"))["error"] is None,"directory sync unsupported allowlist "+kind+errno)
                 stop(child)
+                check(directory_fault_seen(kind,fault,path.parent),"unsupported directory fsync fault injected "+kind+errno)
         for trace in scratch.glob("*.trace"):
             traces[trace.name]=trace.read_text()
         for child in children:stop(child,abrupt=True)

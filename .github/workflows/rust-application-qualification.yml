@@ -73,7 +73,9 @@ jobs:
         run: chmod +x .tmp/application-replay-tool/rust-anything
 
       - name: Check rejection of incomplete replay and fallback claims
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_replay.py
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_replay.py
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_capacity.py
 
       - name: Qualify the assembled CLI against current Go source
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence "$APPLICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/application-replay-tool/rust-anything"
