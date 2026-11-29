@@ -80,7 +80,13 @@ fn filesystem_failures_and_owned_cleanup() {
         );
     }
     #[cfg(windows)]
-    assert_eq!(read_output(&dir).err().unwrap().raw_os_error(), Some(5));
+    assert!(
+        read_output(&dir)
+            .err()
+            .unwrap()
+            .error_bytes()
+            .ends_with(b"Access is denied.")
+    );
     assert!(
         write_json(&dir.join("absent/meta.json"), b"{}")
             .unwrap_err()

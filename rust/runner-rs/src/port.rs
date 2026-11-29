@@ -47,6 +47,14 @@ fn invalid(_: impl std::fmt::Display) -> String {
 fn transport_error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
+fn fixture_error(operation: &'static str, path: &std::path::Path, error: io::Error) -> String {
+    filelock_rs::filelock::Error::Path {
+        operation,
+        path: path.into(),
+        error: Box::new(error.into()),
+    }
+    .to_string()
+}
 /// Data boundary for the real native runner, never a reference-result oracle.
 pub fn scenario(data: String) -> Result<String, String> {
     let input: Input = serde_json::from_str(&data).map_err(invalid)?;
@@ -105,11 +113,26 @@ pub fn scenario(data: String) -> Result<String, String> {
                 .join(id.text())
                 .join("meta.json");
             callback_error = std::fs::remove_file(&meta)
-                .and_then(|()| std::fs::create_dir(meta))
+                .map_err(|e| fixture_error("remove", &meta, e))
+                .and_then(|()| {
+                    std::fs::create_dir(&meta).map_err(|e| fixture_error("mkdir", &meta, e))
+                })
                 .err();
         } else if input.history == "prune-fail" {
-            callback_error = std::fs::rename(log.root(), root.join("runs-moved"))
-                .and_then(|()| std::fs::write(log.root(), b""))
+            let destination = root.join("runs-moved");
+            callback_error = std::fs::rename(log.root(), &destination)
+                .map_err(|e| {
+                    format!(
+                        "rename {} {}: {}",
+                        log.root().display(),
+                        destination.display(),
+                        filelock_rs::filelock::Error::Os(e)
+                    )
+                })
+                .and_then(|()| {
+                    std::fs::write(log.root(), b"")
+                        .map_err(|e| fixture_error("open", log.root(), e))
+                })
                 .err();
         }
     };
@@ -138,7 +161,7 @@ pub fn scenario(data: String) -> Result<String, String> {
         .map_err(transport_error)?;
     let result = runtime.block_on(Runner::new(&store).exec(&ctx, opts));
     if let Some(e) = callback_error {
-        return Err(e.to_string());
+        return Err(e.replace(root.to_string_lossy().as_ref(), "$ROOT"));
     }
     let normalize = |b: &[u8]| {
         let replace = |data: Vec<u8>, from: &[u8], to: &[u8]| {

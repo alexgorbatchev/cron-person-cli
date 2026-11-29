@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"time"
 
 	nativecrontab "github.com/alexgorbatchev/cron-person-cli/internal/crontab"
@@ -37,6 +40,17 @@ type request struct {
 }
 
 func main() {
+	if operation := os.Getenv("NATIVE_CI_CRONTAB_OPERATION"); operation != "" {
+		if err := os.Unsetenv("NATIVE_CI_CRONTAB_OPERATION"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if err := nativeSystemChild(operation); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
 	if os.Getenv("NATIVE_CI_TOOL") == "1" {
 		if err := tool(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -144,6 +158,8 @@ func observe(req request) (reply map[string]string) {
 			value, err = crontab.Text(arg(0), arg(1), arg(2))
 		case "Process":
 			value, err = crontab.Process(arg(0))
+		case "NativeSystem":
+			value, err = nativeSystem(arg(0), arg(1), arg(2))
 		case "Scenario":
 			value, err = filelock.Scenario(arg(0))
 		case "NativeTryLock":
@@ -171,6 +187,77 @@ func observe(req request) (reply map[string]string) {
 		reply = map[string]string{"error": err.Error()}
 	}
 	return reply
+}
+
+type systemObservation struct {
+	Data  string  `json:"data"`
+	Error string  `json:"error"`
+	Errno int     `json:"errno"`
+	Exit  *uint32 `json:"exit"`
+}
+
+// The production calls run in a fresh child so lookup options never mutate the controller.
+func nativeSystem(operation, directory, content string) (string, error) {
+	if operation != "read" && operation != "write" {
+		return "", errors.New("unknown process operation")
+	}
+	data, err := hex.DecodeString(content)
+	if err != nil {
+		return "", errors.New("invalid content hex")
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	command := exec.Command(executable)
+	command.Dir = directory
+	command.Env = append(os.Environ(), "PATH="+directory, "PATHEXT=.com;.exe;.bat;.cmd",
+		"NoDefaultCurrentDirectoryInExePath=1", "NATIVE_CI_TOOL=1", "NATIVE_CI_CRONTAB_OPERATION="+operation)
+	command.Stdin = bytes.NewReader(data)
+	output, err := command.Output()
+	if err != nil {
+		return "", err
+	}
+	var observed systemObservation
+	if err := json.Unmarshal(output, &observed); err != nil {
+		return "", err
+	}
+	message, err := hex.DecodeString(observed.Error)
+	if err != nil {
+		return "", err
+	}
+	observed.Error = hex.EncodeToString([]byte(strings.ReplaceAll(string(message), directory, "<fixture>")))
+	output, err = json.Marshal(map[string]any{
+		"data": observed.Data, "error": observed.Error, "errno": observed.Errno, "exit": observed.Exit,
+	})
+	return string(output), err
+}
+
+func nativeSystemChild(operation string) error {
+	content, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	var data string
+	if operation == "read" {
+		data, err = nativecrontab.ReadSystemCrontab()
+	} else {
+		err = nativecrontab.WriteSystemCrontab(string(content))
+	}
+	observed := systemObservation{Data: hex.EncodeToString([]byte(data))}
+	if err != nil {
+		observed.Error = hex.EncodeToString([]byte(err.Error()))
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			observed.Errno = int(errno)
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code := uint32(exit.ExitCode())
+			observed.Exit = &code
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(observed)
 }
 
 // Both consumers read the same controller-owned files; no recorded result is used.
@@ -230,6 +317,26 @@ func directory(req request) (string, error) {
 
 // A native executable replaces shell scripts on Windows and never calls real tools.
 func tool() error {
+	if path := os.Getenv("NATIVE_CI_ARGV_FILE"); path != "" {
+		data, err := json.Marshal(os.Args)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			return err
+		}
+	}
+	if path := os.Getenv("NATIVE_CI_STDIN_FILE"); path != "" {
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(file, os.Stdin)
+		closeErr := file.Close()
+		if err := errors.Join(copyErr, closeErr); err != nil {
+			return err
+		}
+	}
 	if path := os.Getenv("NATIVE_CI_LOCK"); path != "" {
 		release, err := nativelock.LockPath(path)
 		if err != nil {

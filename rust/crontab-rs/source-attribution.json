@@ -1,0 +1,20 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/crontab/crontab.go",
+  "targets": [
+    { "goos": "linux", "goarch": "amd64" },
+    { "goos": "linux", "goarch": "arm64" },
+    { "goos": "darwin", "goarch": "amd64" },
+    { "goos": "darwin", "goarch": "arm64" },
+    { "goos": "windows", "goarch": "amd64" },
+    { "goos": "windows", "goarch": "arm64" }
+  ],
+  "files": [
+    {
+      "path": "internal/crontab/crontab.go",
+      "fingerprint": "13bacaabe560181b",
+      "adapter_exports": ["Text", "Process"],
+      "rationale": "Text directly calls the production RemoveBlock and MergeCrontab implementations. Process re-executes the adapter child, which calls production ReadSystemCrontab and WriteSystemCrontab; native Windows tests separately exercise executable lookup and the process boundary."
+    }
+  ]
+}

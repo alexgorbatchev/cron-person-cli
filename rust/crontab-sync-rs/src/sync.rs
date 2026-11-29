@@ -290,7 +290,37 @@ fn mkdir_all(path: &Path) -> std::result::Result<(), filelock::Error> {
         })
         .map_err(at)
 }
-#[cfg(unix)]
+#[cfg(windows)]
+fn mkdir_all(path: &Path) -> std::result::Result<(), filelock::Error> {
+    let at = |error: io::Error| filelock::Error::Path {
+        operation: "mkdir",
+        path: path.into(),
+        error: Box::new(error.into()),
+    };
+    if let Ok(metadata) = std::fs::metadata(path) {
+        return if metadata.is_dir() {
+            Ok(())
+        } else {
+            // Go's Windows syscall.ENOTDIR aliases ERROR_PATH_NOT_FOUND.
+            Err(at(io::Error::from_raw_os_error(3)))
+        };
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && parent != path
+    {
+        mkdir_all(parent)?;
+    }
+    std::fs::create_dir(path)
+        .or_else(|error| {
+            if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })
+        .map_err(at)
+}
 fn lock_updates(state_dir: &Path) -> Result<filelock::PathLock> {
     mkdir_all(state_dir).map_err(|error| Error::Io(error).context("locking crontab updates"))?;
     filelock::lock_path(state_dir.join("crontab.lock"))
@@ -303,7 +333,6 @@ pub struct Synced {
     pub skipped: Vec<Skipped>,
 }
 /// Serialize snapshot selection, read, merge and install using the stable state lock.
-#[cfg(unix)]
 pub fn sync(
     store: &Store,
     bin: &Path,
@@ -322,7 +351,6 @@ pub fn sync(
     })
 }
 /// Removing installed entries needs no readable authorization database.
-#[cfg(unix)]
 pub fn uninstall(state_dir: &Path, system: &native::SystemCrontab) -> Result<()> {
     let _lock = lock_updates(state_dir)?;
     let existing = system.read().map_err(Error::Crontab)?;

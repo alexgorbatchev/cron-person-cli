@@ -4,12 +4,12 @@ use crate::sync::{self, Error, Invocation};
 use cronrc_rs::port::native::Task;
 use serde::{Deserialize, Serialize};
 use std::{
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
-#[cfg(unix)]
-use {std::ffi::OsString, store_rs::store::Store};
+use store_rs::store::Store;
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -111,7 +111,6 @@ fn path_value(value: Option<&str>, fallback: &Path, root: &Path) -> Result<PathB
 fn fixture<T>(result: std::io::Result<T>) -> Result<T, String> {
     result.map_err(error_text)
 }
-#[cfg(unix)]
 fn original_error(message: &str, value: &str) -> String {
     format!(
         "{message} {}",
@@ -170,7 +169,14 @@ fn generated(
         let gone = root.join("gone");
         fixture(fs::create_dir(&gone))?;
         fixture(std::env::set_current_dir(&gone))?;
-        fixture(fs::remove_dir(&gone))?;
+        fs::remove_dir(&gone).map_err(|error| {
+            filelock_rs::filelock::Error::Path {
+                operation: "remove",
+                path: gone,
+                error: Box::new(error.into()),
+            }
+            .to_string()
+        })?;
     }
     let directories: Vec<_> = directories
         .iter()
@@ -183,7 +189,6 @@ fn generated(
         invocation.config,
     ))
 }
-#[cfg(unix)]
 fn prepare_store(spec: &Specification, root: &Path, state: &Path) -> Result<Store, String> {
     let store = Store::new(state).map_err(error_text)?;
     for value in &spec.directories {
@@ -232,7 +237,6 @@ fn prepare_store(spec: &Specification, root: &Path, state: &Path) -> Result<Stor
     }
     Ok(store)
 }
-#[cfg(unix)]
 fn operate(
     spec: &Specification,
     root: &Path,
@@ -252,11 +256,14 @@ fn operate(
         &executable,
         include_bytes!("../../reference/crontab-sync/crontab.sh"),
     ))?;
-    use std::os::unix::fs::PermissionsExt;
-    fixture(fs::set_permissions(
-        &executable,
-        fs::Permissions::from_mode(0o700),
-    ))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fixture(fs::set_permissions(
+            &executable,
+            fs::Permissions::from_mode(0o700),
+        ))?;
+    }
     let mut system = fixture(crontab_rs::native::SystemCrontab::inherited())?;
     for (key, value) in [
         ("PATH", bin_dir.into_os_string()),
@@ -343,14 +350,7 @@ fn run(spec: &Specification, root: &Path) -> Result<String, String> {
         )?
         .map(|block| observation.block = normalizer.hex(&block))
     } else {
-        #[cfg(unix)]
-        {
-            operate(spec, root, invocation, &normalizer, &mut observation)?
-        }
-        #[cfg(windows)]
-        {
-            return Err("native system crontab process support is Unix-only".into());
-        }
+        operate(spec, root, invocation, &normalizer, &mut observation)?
     };
     if let Err(error) = result {
         observation.error = normalizer.hex(&error.error_bytes());
@@ -370,7 +370,8 @@ pub fn scenario(input: String) -> Result<String, String> {
     )?;
     let previous = fixture(std::env::current_dir())?;
     fixture(std::env::set_current_dir(root.path()))?;
-    let result = run(&spec, root.path());
+    let result = run(&spec, root.path())
+        .map_err(|error| error.replace(root.path().to_string_lossy().as_ref(), "{ROOT}"));
     fixture(std::env::set_current_dir(previous))?;
     fixture(root.close())?;
     result

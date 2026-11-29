@@ -116,6 +116,7 @@ fn actual_store_discovery_and_writer_contract() {
         } else {
             "[WARN] cron-person: unauthorized .cronrc detected at ~/app/.cronrc (run 'cron-person allow' to approve)\n"
         };
+        let expected = expected.replace('/', std::path::MAIN_SEPARATOR_STR);
         assert_eq!(out, expected.as_bytes());
     }
     let mut fail = RefusingWriter {
@@ -159,7 +160,12 @@ fn actual_store_discovery_and_writer_contract() {
         &mut out,
     )
     .unwrap();
-    assert_eq!(out, b"WARN: modified .cronrc at ~/app/.cronrc\n");
+    assert_eq!(
+        out,
+        "WARN: modified .cronrc at ~/app/.cronrc\n"
+            .replace('/', std::path::MAIN_SEPARATOR_STR)
+            .as_bytes()
+    );
     fs::write(st.path(), "not json").unwrap();
     let error = handle_hook_export(&st, &dir, Options::default(), &mut fail).unwrap_err();
     assert!(matches!(error, Error::Store(_)));
@@ -275,9 +281,20 @@ fn removed_cwd() {
     let result = handle_hook_export(&st, Path::new("."), Options::default(), &mut out);
     std::env::set_current_dir(cwd).unwrap();
     let error = result.unwrap_err();
-    assert!(matches!(error, Error::Discovery(_)));
-    assert!(error.source().is_some());
-    assert_eq!(error.raw_os_error(), Some(2));
-    assert_eq!(error.error_bytes(), b"getwd: no such file or directory");
+    #[cfg(target_os = "macos")]
+    {
+        // Go's Darwin getcwd retains the removed directory, so discovery reaches
+        // the authorization store. Its JSON diagnostics use the approved library policy.
+        assert!(matches!(error, Error::Store(_)));
+        assert_eq!(error.raw_os_error(), None);
+        assert!(error.error_bytes().starts_with(b"loading store from "));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert!(matches!(error, Error::Discovery(_)));
+        assert!(error.source().is_some());
+        assert_eq!(error.raw_os_error(), Some(2));
+        assert_eq!(error.error_bytes(), b"getwd: no such file or directory");
+    }
     assert!(out.is_empty());
 }

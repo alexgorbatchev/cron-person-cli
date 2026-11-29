@@ -36,12 +36,8 @@ pub fn defaults() -> Result<String, String> {
 
 /// Exercise the same real file scenarios as the Go reference adapter.
 pub fn load_case(data: String, kind: String) -> Result<String, String> {
-    let data: Vec<u8> = data
-        .bytes()
-        .filter(|byte| !matches!(byte, b'\r' | b'\n'))
-        .collect();
     let data = BASE64
-        .decode(data)
+        .decode(data.replace(['\r', '\n'], ""))
         .map_err(|_| "invalid data base64".to_string())?;
     let dir = tempfile::Builder::new()
         .prefix("cron-person-config-rust-")

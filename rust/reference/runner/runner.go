@@ -48,6 +48,14 @@ type fixtureFS struct {
 
 var localFixture = fixtureFS{os.MkdirTemp, os.Mkdir, os.WriteFile, os.Remove, os.Symlink}
 
+type fixtureError struct {
+	error
+	text string
+}
+
+func (e fixtureError) Error() string { return e.text }
+func (e fixtureError) Unwrap() error { return e.error }
+
 func (s *sink) Write(p []byte) (int, error) {
 	if s.broken {
 		return 0, errors.New("writer failed")
@@ -80,7 +88,12 @@ func scenario(data string, fs fixtureFS) (answer string, resultErr error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(root)) }()
+	defer func() {
+		resultErr = errors.Join(resultErr, os.RemoveAll(root))
+		if resultErr != nil {
+			resultErr = fixtureError{resultErr, strings.ReplaceAll(resultErr.Error(), root, "$ROOT")}
+		}
+	}()
 	dir := filepath.Join(root, "project")
 	if err := fs.mkdir(dir, 0700); err != nil {
 		return "", err

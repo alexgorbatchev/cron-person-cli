@@ -51,6 +51,36 @@ class ControllerTests(unittest.TestCase):
             self.runner.compare("matching", [{"fn": "Scenario", "args": ["missing-parent"]}], ["fixture"])
         self.assertEqual(json.loads((self.runner.state / "matching.json").read_text())["mismatches"], 0)
 
+    def test_windows_crontab_contracts_keep_argv_and_stdin_observations(self):
+        self.runner.binary("reference").write_bytes(b"unexecuted fixture executable")
+        for changed in (False, True):
+            fixture_roots = set()
+            def execute(name, argv, data, env):
+                case = native_ci.records(data)[0]
+                self.assertEqual(case["fn"], "NativeSystem")
+                self.assertEqual(bytes.fromhex(case["args"][2]), b"in\0p\xffut\r\n")
+                self.assertNotIn("NATIVE_CI_TOOL", env)
+                directory = Path(case["args"][1])
+                fixture_roots.add(directory.parent)
+                files = list(directory.iterdir())
+                self.assertEqual(len(files), 1)
+                self.assertIn(files[0].suffix, (".exe", ".bat", ".cmd"))
+                # The reply alone cannot establish parity: child-observed argv matters.
+                Path(env["NATIVE_CI_ARGV_FILE"]).write_bytes(
+                    b'["changed"]' if changed and name.endswith("-rust") else b'["crontab"]')
+                Path(env["NATIVE_CI_STDIN_FILE"]).write_bytes(bytes.fromhex(case["args"][2]))
+                return b'{"ok":"same product outcome"}\n'
+            with self.subTest(changed_argv=changed), patch.object(self.runner, "command", side_effect=execute):
+                if changed:
+                    with self.assertRaisesRegex(RuntimeError, "10/10 native process mismatches"):
+                        self.runner.crontab_windows_contracts("plain")
+                else:
+                    self.runner.crontab_windows_contracts("plain")
+            report = json.loads((self.runner.state / "crontab-plain-windows-process.json").read_text())
+            self.assertEqual(report["cases"], 10)
+            self.assertEqual(report["mismatches"], 10 if changed else 0)
+            self.assertTrue(all(not root.exists() for root in fixture_roots))
+
     def test_emulated_rust_host_is_rejected(self):
         with patch.object(self.runner, "command", side_effect=[b'host: aarch64-unknown-linux-gnu\n', b'linux\namd64\nlinux\namd64\n']), \
              patch.object(native_ci.platform, "machine", return_value="x86_64"):
@@ -92,14 +122,25 @@ class ControllerTests(unittest.TestCase):
         child = Mock(pid=123)
         with patch.object(native_ci.os, "killpg", side_effect=[PermissionError(), ProcessLookupError(), ProcessLookupError()]) as kill:
             self.runner.stop(child)
-        self.assertGreaterEqual(child.poll.call_count, 2)
+        child.poll.assert_called_once()
         self.assertEqual(kill.call_count, 3)
-        child.wait.assert_called_once_with(timeout=2)
+        self.assertEqual(child.wait.call_args_list[0].kwargs, {"timeout": 0.02})
+        self.assertEqual(child.wait.call_args_list[-1].kwargs, {"timeout": 2})
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_permission_error_during_exit_waits_before_retry(self):
+        child = Mock(pid=123)
+        child.wait.side_effect = [subprocess.TimeoutExpired("fixture", .02), 0, 0]
+        with patch.object(native_ci.os, "killpg", side_effect=[PermissionError(), PermissionError(), ProcessLookupError(), ProcessLookupError()]) as kill:
+            self.runner.stop(child)
+        self.assertEqual(kill.call_count, 4)
+        self.assertEqual(child.wait.call_count, 3)
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups")
     def test_inaccessible_live_group_is_not_reported_as_cleaned(self):
         child = Mock(pid=123)
-        with patch.object(native_ci.os, "killpg", side_effect=PermissionError("group still inaccessible")):
+        with patch.object(native_ci.os, "killpg", side_effect=PermissionError("group still inaccessible")), \
+             patch.object(native_ci.time, "monotonic", side_effect=[0, 3]):
             with self.assertRaisesRegex(PermissionError, "still inaccessible"):
                 self.runner.stop(child)
 
@@ -141,6 +182,30 @@ class ControllerTests(unittest.TestCase):
             self.runner.compare("exact", [approval], ["fixture"], "cronrc")
         report = json.loads((self.runner.state / "exact.json").read_text())
         self.assertEqual((report["exact"], report["approved_differences"]), (1, 0))
+
+    def test_native_approval_is_scoped_to_platform_unit_input_and_observation(self):
+        approvals = native_ci.records((native_ci.ROOT / "rust/reference/native-ci-known-diffs.jsonl").read_bytes())
+        for approval in approvals:
+            case = {key: approval[key] for key in ("unit", "fn", "args")}
+            for changed in (None, "goos", "unit", "fn", "args", "actual"):
+                with self.subTest(approval=case, changed=changed):
+                    self.runner.args.goos = approval["goos"] if changed != "goos" else "linux"
+                    unit = approval["unit"] if changed != "unit" else "store"
+                    candidate = dict(case)
+                    if changed == "fn":
+                        candidate["fn"] = "Other"
+                    if changed == "args":
+                        candidate["args"] = ["other input"]
+                    actual = approval["actual"] if changed != "actual" else {"error": "other diagnostic"}
+                    with patch.object(self.runner, "command", side_effect=[b'{"ok":"fresh native Go"}', json.dumps(actual).encode()]):
+                        if changed is None:
+                            self.runner.compare("native-approved", [candidate], ["fixture"], unit)
+                            report = json.loads((self.runner.state / "native-approved.json").read_text())
+                            self.assertEqual(report["accepted"][0]["go"], {"ok": "fresh native Go"})
+                            self.assertEqual(report["approved_differences"], 1)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, "1/1 mismatches"):
+                                self.runner.compare("native-unapproved", [candidate], ["fixture"], unit)
 
     def test_interactive_child_is_reaped_after_failed_assertion(self):
         with self.assertRaisesRegex(AssertionError, "contract failed"):

@@ -151,18 +151,24 @@ class Run:
                 child.wait(timeout=10)
         else:
             def signal_group(sig):
-                try:
-                    os.killpg(child.pid, sig)
-                except ProcessLookupError:
-                    pass
-                except PermissionError:
-                    # Darwin returns EPERM for a group containing only a zombie.
-                    # Reap our leader and retry; a live inaccessible group must fail.
-                    child.poll()
+                deadline = time.monotonic() + 2
+                while True:
                     try:
                         os.killpg(child.pid, sig)
+                        return
                     except ProcessLookupError:
-                        pass
+                        return
+                    except PermissionError:
+                        # Darwin can report EPERM while the last group member is
+                        # exiting. Wait for our leader, then retry within a bound.
+                        # An inaccessible group that remains alive must still fail.
+                        if time.monotonic() >= deadline:
+                            raise
+                        try:
+                            child.wait(timeout=0.02)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        time.sleep(0.01)
             child.poll()
             signal_group(signal.SIGTERM)
             try:
@@ -295,6 +301,8 @@ class Run:
         approvals = []
         if unit in ("cronrc", "store", "runner", "hook-export"):
             approvals = records((ROOT / f"rust/{unit}-rs/known-diffs.jsonl").read_bytes())
+            approvals += [entry for entry in records((ROOT / "rust/reference/native-ci-known-diffs.jsonl").read_bytes())
+                          if entry["unit"] == unit and entry["goos"] == self.args.goos]
         failures, accepted = [], []
         for case, go, rust in zip(cases, first, second):
             if go == rust:
@@ -333,6 +341,8 @@ class Run:
             if unit == "crontab":
                 cases = [c for c in cases if c["fn"] == "Text"]
             jobs.append(("native", lambda: self.compare(prefix + "-native", cases, [self.output / "examples" / ("native_ci" + SUFFIX)])))
+        if unit == "crontab" and os.name == "nt":
+            jobs.append(("windows-process", lambda: self.crontab_windows_contracts(mode)))
         if unit in ("cronrc", "config", "store"):
             jobs.append(("native", lambda: self.compare(prefix + "-native", self.cases(unit), [self.output / "examples" / ("native_ci" + SUFFIX)], unit)))
         if unit == "history":
@@ -350,6 +360,60 @@ class Run:
         (self.state / (prefix + "-routes.json")).write_text(json.dumps({"failures": failures}, indent=2) + "\n", encoding="utf-8")
         if failures:
             raise RuntimeError(f"{prefix}: failed contract routes: {failures}")
+
+    def crontab_windows_contracts(self, mode):
+        """Compare actual PE and batch processes without hiding argv or stdin bytes."""
+        prefix = f"crontab-{mode}-windows-process"
+        failures, checks = [], 0
+        with tempfile.TemporaryDirectory(prefix="native-ci-crontab-") as fixture:
+            root = Path(fixture)
+            commands = root / "commands"
+            commands.mkdir()
+            pe = root / "tool.exe"
+            shutil.copyfile(self.binary("reference"), pe)
+            observed_files = {name: root / name for name in ("calls", "argv", "stdin")}
+            env = dict(self.env, NATIVE_CI_STATUS="0", NATIVE_CI_STDOUT="6f75740d0a",
+                       NATIVE_CI_STDERR="6572720d0a", NATIVE_CI_PE=str(pe),
+                       NATIVE_CI_CALLS=str(observed_files["calls"]),
+                       NATIVE_CI_ARGV_FILE=str(observed_files["argv"]),
+                       NATIVE_CI_STDIN_FILE=str(observed_files["stdin"]))
+            env.pop("NATIVE_CI_TOOL", None)
+            script = ('@echo off\r\n> "%NATIVE_CI_CALLS%" echo %0\r\n'
+                      '>> "%NATIVE_CI_CALLS%" echo %*\r\n'
+                      '"%NATIVE_CI_PE%" %*\r\nexit /b %ERRORLEVEL%\r\n')
+            for extension, kind in (("exe", "pe"), ("bat", "batch"), ("cmd", "batch"),
+                                    ("bat", "pe"), ("cmd", "pe")):
+                executable = commands / ("crontab." + extension)
+                if kind == "batch":
+                    executable.write_bytes(script.encode())
+                else:
+                    shutil.copyfile(pe, executable)
+                try:
+                    for operation in ("read", "write"):
+                        outcomes = []
+                        case = {"fn": "NativeSystem", "args": [operation, str(commands), "696e0070ff75740d0a"]}
+                        payload = (json.dumps(case) + "\n").encode()
+                        for language, probe in (("go", self.binary("reference")),
+                                                ("rust", self.output / "examples" / ("native_ci" + SUFFIX))):
+                            for path in observed_files.values():
+                                path.unlink(missing_ok=True)
+                            answer = records(self.command(f"{prefix}-{extension}-{kind}-{operation}-{language}",
+                                                          [probe], payload, env))
+                            if len(answer) != 1:
+                                raise RuntimeError("crontab native process reply count mismatch")
+                            outcomes.append({"reply": answer[0], "files": {
+                                name: path.read_bytes().hex() if path.exists() else None
+                                for name, path in observed_files.items()}})
+                        checks += 1
+                        if outcomes[0] != outcomes[1]:
+                            failures.append({"case": case, "extension": extension, "kind": kind,
+                                             "go": outcomes[0], "rust": outcomes[1]})
+                finally:
+                    executable.unlink()
+        (self.state / (prefix + ".json")).write_text(json.dumps({
+            "cases": checks, "mismatches": len(failures), "failures": failures}, indent=2) + "\n", encoding="utf-8")
+        if failures:
+            raise RuntimeError(f"{prefix}: {len(failures)}/{checks} native process mismatches")
 
     def bootstrap_corpus(self):
         failures = []

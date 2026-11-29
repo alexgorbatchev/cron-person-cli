@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 15:04
+last_modified: 2026-11-29 11:25
 status: current
 ---
 
@@ -64,7 +64,9 @@ values remain intact. The Go transport records the real cron-description panic
 as a per-request observation and continues with the next input.
 
 Known differences match only the exact function, arguments and Rust observation
-in each published `known-diffs.jsonl`. Each result retains the native Go value,
+in each published `known-diffs.jsonl`. The additional
+[`native-ci-known-diffs.jsonl`](../reference/native-ci-known-diffs.jsonl) entries
+also require the exact native OS and unit. Each result retains the native Go value,
 the Rust value and the existing approval reason. Reports count exact matches,
 approved differences and unapproved mismatches separately. Authorization-data
 exceptions apply only to their exact published cases under ADR-011; named-zone
@@ -76,7 +78,7 @@ changes the corpus or migration gates.
 | Display | Byte-preserving path/error formatting, native home environment handling, Windows drive, slash, UNC and extended path inputs. Both bridge and direct native API are compared. |
 | Filelock | Fresh scenario errors plus real Go/Rust holder/waiter interoperability in all four language pairings. Blocking, contention, unlock, close, exit, kill, inheritance, retained files and Windows byte-range/share behavior run through the existing native harness under both feature modes. |
 | Hook | String and byte generation compared to Go under both features. Existing shell execution tests run on Unix and explicitly skip shells absent from the image. |
-| Crontab | Text transformation bytes under both features. On Unix, fresh Go/Rust process corpus comparisons cover fake crontab argv, installed bytes, lookup, failures, diagnostics and signals; direct native tests exercise pipe pressure and process behavior with both features. |
+| Crontab | Text transformation bytes under both features. On Unix, fresh Go/Rust process corpus comparisons cover fake crontab argv, installed bytes, lookup, failures, diagnostics and signals; direct native tests exercise pipe pressure and process behavior with both features. Candidate Windows tests exercise real PE children, PATHEXT lookup, implicit-current-directory refusal, same-file hard links, stdin and typed process failures. These additions require a passing native run. |
 | Bootstrap | Native compiled fake executables replace shell scripts for cross-platform lookup, malformed executables, argv/Unicode, cwd, missing executables, empty commands, failing status, bounded stderr and registration effects under both features. Windows adds PATHEXT and implicit-current-directory/ErrDot cases. On Unix, the default-feature corpus is also replayed against fresh Go and Rust executables, including the actual main. Native Unix tests cover signals, deterministically closed pipes, inherited environment bytes and filesystem support for non-UTF-8 paths. |
 | Cronrc | Full fresh bridge and direct API corpus in both feature modes, plus native parser, bytes, discovery and description tests. |
 | Config | Full fresh bridge and direct configuration adapter corpus in both feature modes, plus configuration integration tests. |
@@ -84,7 +86,7 @@ changes the corpus or migration gates.
 | Store | Full fresh bridge corpus with default features and genuine fixture adapter in both modes. Native contracts and decoding/I/O tests run everywhere; the existing mixed-process durability/fault harness is Linux-only. |
 | Runner | Full fresh bridge corpus with default features. Both modes execute the actual native runner with compiled portable task executables, capture output/history and cancel a task plus descendant. OS-held lease contention/release proves child lifetime. The existing native integration suite remains Unix-only. |
 | Hook export | Fresh default-feature scenario corpus and contract tests; both modes also compare direct warning output for unauthorized, approved and changed files with agent and human options. |
-| Crontab sync | Fresh default-feature scenario corpus; both modes compare portable preview and authorization fixtures. Existing native system-crontab, locking and process tests run on Unix. Windows sync/uninstall APIs remain unavailable. |
+| Crontab sync | Fresh default-feature scenario corpus; both modes compare portable preview and authorization fixtures. Existing native system-crontab, locking and process tests run on Unix. Candidate Windows tests exercise sync/uninstall, real PE children and lock failures; native acceptance remains pending. |
 
 The store FFI bridge is tested independently from its genuine native fixture
 adapter. Its build script derives the target root from Cargo's `OUT_DIR` and
@@ -119,14 +121,16 @@ process group. A Darwin permission error is retried after reaping; only a missin
 group counts as finished cleanup. An inaccessible live group still fails.
 Comparison artifacts retain every mismatch as well as the first ten summaries.
 
-Windows crontab process execution is **not accepted**: the published native API
-and its process fixtures are Unix-only. Its Windows job verifies the text API;
-bootstrap supplies actual native Windows process contracts. The identity artifact
-records this boundary. Windows also does not execute generated Unix shell hooks.
-Unix hook tests do not certify shells that report a skip.
+Windows crontab process execution is **not accepted** until the candidate's native
+contracts pass. Paired Go/Rust process probes use real PE executables, batch
+scripts, and PE files with batch extensions. They retain raw argv, binary stdin,
+actual errors and typed exit codes for both read and write operations. Equal
+command output cannot conceal changed argv or stdin. Windows also does not
+execute generated Unix shell hooks. Unix hook tests do not certify shells that
+report a skip.
 
 Windows crontab-sync system synchronization and uninstall are also **not
-accepted**: both the published APIs and existing native tests are Unix-only.
+accepted** until their new APIs and native tests pass on both Windows hosts.
 Portable previews do not certify installed system crontabs. Runner's existing
 Unix tests do not certify Windows behavior; only the additional native execution,
 cancellation, descendant leases and fresh corpus results can provide that

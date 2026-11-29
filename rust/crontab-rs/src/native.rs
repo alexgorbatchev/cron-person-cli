@@ -1,4 +1,4 @@
-//! Byte-preserving operations; store-dependent generation and updates are not ported.
+//! Byte-preserving crontab text and native system-process operations.
 #![forbid(unsafe_code)]
 
 use std::{error, fmt, io};
@@ -100,24 +100,26 @@ pub fn merge_crontab(existing: &[u8], managed: &[u8]) -> Result<Vec<u8>, Error> 
     Ok(cleaned)
 }
 
-#[cfg(unix)]
 pub use process::SystemCrontab;
 
-#[cfg(unix)]
 mod process {
     use super::*;
     use std::{
         collections::BTreeMap,
-        ffi::{OsStr, OsString},
-        fs,
+        ffi::OsString,
         io::Write,
+        path::PathBuf,
+        process::{Command, ExitStatus, Stdio},
+        thread,
+    };
+    #[cfg(unix)]
+    use std::{
+        ffi::OsStr,
+        fs,
         os::unix::{
             ffi::OsStrExt,
             process::{CommandExt, ExitStatusExt},
         },
-        path::PathBuf,
-        process::{Command, ExitStatus, Stdio},
-        thread,
     };
 
     /// A per-invocation environment and directory, never process-global mutations.
@@ -132,6 +134,11 @@ mod process {
                 directory: std::env::current_dir()?,
             })
         }
+        #[cfg(windows)]
+        fn executable(&self) -> Result<PathBuf, Error> {
+            crate::windows::lookup(&self.environment, &self.directory)
+        }
+        #[cfg(unix)]
         fn executable(&self) -> Result<PathBuf, Error> {
             let path = self
                 .environment
@@ -191,9 +198,13 @@ mod process {
             };
             let result = (|| {
                 let executable = self.executable()?;
+                #[cfg(unix)]
                 let mut cmd = Command::new(&executable);
-                cmd.arg0("crontab")
-                    .arg(if content.is_some() { "-" } else { "-l" })
+                #[cfg(windows)]
+                let mut cmd = Command::new(self.directory.join(&executable));
+                #[cfg(unix)]
+                cmd.arg0("crontab");
+                cmd.arg(if content.is_some() { "-" } else { "-l" })
                     .env_clear()
                     .envs(&self.environment)
                     .current_dir(&self.directory)
@@ -208,28 +219,33 @@ mod process {
                         Stdio::piped()
                     })
                     .stderr(Stdio::piped());
-                let mut child = crate::exec::exact_program(&mut cmd, &self.environment)
-                    .and_then(|()| cmd.spawn())
-                    .map_err(|e| {
-                        let mut bytes = b"fork/exec ".to_vec();
-                        bytes.extend_from_slice(executable.as_os_str().as_bytes());
-                        bytes.extend_from_slice(b": ");
-                        bytes.extend(os_message(&e));
-                        Error {
-                            bytes,
-                            source: Some(e),
-                            status: None,
-                        }
-                    })?;
+                #[cfg(unix)]
+                let prepared = crate::exec::exact_program(&mut cmd, &self.environment);
+                #[cfg(windows)]
+                let prepared: io::Result<()> = Ok(());
+                let mut child = prepared.and_then(|()| cmd.spawn()).map_err(|e| {
+                    let mut bytes = b"fork/exec ".to_vec();
+                    bytes.extend_from_slice(executable.as_os_str().as_encoded_bytes());
+                    bytes.extend_from_slice(b": ");
+                    bytes.extend(os_message(&e));
+                    Error {
+                        bytes,
+                        source: Some(e),
+                        status: None,
+                    }
+                })?;
                 // Concurrent stdin and output draining avoids deadlock when both pipes exceed capacity.
                 let (output, copied) = thread::scope(|scope| {
                     let writer = child.stdin.take().map(|mut stdin| {
                         scope.spawn(move || {
                             // cgo hosts may terminate on SIGPIPE. Block it only in this short-lived
                             // writer thread; pending pipe signals disappear when the thread exits.
-                            let mut signals = nix::sys::signal::SigSet::empty();
-                            signals.add(nix::sys::signal::Signal::SIGPIPE);
-                            signals.thread_block().map_err(io::Error::from)?;
+                            #[cfg(unix)]
+                            {
+                                let mut signals = nix::sys::signal::SigSet::empty();
+                                signals.add(nix::sys::signal::Signal::SIGPIPE);
+                                signals.thread_block().map_err(io::Error::from)?;
+                            }
                             stdin.write_all(content.unwrap_or_default())
                         })
                     });
@@ -289,6 +305,17 @@ mod process {
             error.to_string().into_bytes()
         }
     }
+    #[cfg(windows)]
+    fn status_text(status: ExitStatus) -> String {
+        // Go os.ProcessState.String renders large Windows DWORD codes in hex.
+        let code = status.code().unwrap_or_default() as u32;
+        if code >= 1 << 16 {
+            format!("exit status 0x{code:x}")
+        } else {
+            format!("exit status {code}")
+        }
+    }
+    #[cfg(unix)]
     fn status_text(status: ExitStatus) -> String {
         if let Some(code) = status.code() {
             return format!("exit status {code}");
@@ -375,5 +402,16 @@ mod process {
                 ""
             }
         )
+    }
+
+    #[cfg(all(test, windows))]
+    #[test]
+    fn windows_exit_status_retains_the_unsigned_exception_code() {
+        use std::os::windows::process::ExitStatusExt;
+        assert_eq!(status_text(ExitStatus::from_raw(7)), "exit status 7");
+        assert_eq!(
+            status_text(ExitStatus::from_raw(0xc000_013a)),
+            "exit status 0xc000013a"
+        );
     }
 }

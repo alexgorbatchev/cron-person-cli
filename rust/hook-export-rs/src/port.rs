@@ -126,7 +126,19 @@ fn mkdir_all(path: &Path) -> Result<(), String> {
     {
         mkdir_all(parent)?;
     }
-    at("mkdir", path, fs::create_dir(path))
+    match fs::create_dir(path) {
+        Err(_) if fs::metadata(path).is_ok_and(|metadata| metadata.is_dir()) => Ok(()),
+        result => at("mkdir", path, result),
+    }
+}
+fn join(root: &Path, suffix: &Path) -> Result<PathBuf, String> {
+    let bytes = [
+        root.as_os_str().as_encoded_bytes(),
+        std::path::MAIN_SEPARATOR_STR.as_bytes(),
+        suffix.as_os_str().as_encoded_bytes(),
+    ]
+    .concat();
+    path(display_rs::port::clean_path(&bytes, cfg!(windows)))
 }
 fn snapshot(path: &Path) -> Vec<u8> {
     fs::read(path).unwrap_or_else(|e| e.to_string().into_bytes())
@@ -171,8 +183,8 @@ fn run(
     start: &Path,
     content: &[u8],
 ) -> Result<String, String> {
-    let dir = root.join(rel);
-    let created = mkdir_all(&root.join(start));
+    let dir = join(root, rel)?;
+    let created = mkdir_all(&join(root, start)?);
     if !start.as_os_str().as_encoded_bytes().contains(&0) {
         created?;
     }
@@ -250,7 +262,7 @@ fn run(
         io(env::set_current_dir(root))?;
         start.to_owned()
     } else {
-        root.join(start)
+        join(root, start)?
     };
     if in_.removed_cwd {
         let gone = root.join("gone");

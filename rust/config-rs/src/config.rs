@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::{
     ffi::OsStr,
+    fs::OpenOptions,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -44,23 +46,15 @@ impl History {
 }
 
 fn clean(path: &Path) -> PathBuf {
+    let bytes = display_rs::port::clean_path(path.as_os_str().as_encoded_bytes(), cfg!(windows));
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
-        std::ffi::OsString::from_vec(display_rs::port::clean_path(
-            path.as_os_str().as_encoded_bytes(),
-            false,
-        ))
-        .into()
+        std::ffi::OsString::from_vec(bytes).into()
     }
     #[cfg(windows)]
     {
-        String::from_utf8_lossy(&display_rs::port::clean_path(
-            path.to_string_lossy().as_bytes(),
-            true,
-        ))
-        .into_owned()
-        .into()
+        String::from_utf8_lossy(&bytes).into_owned().into()
     }
 }
 
@@ -81,31 +75,40 @@ pub fn default_path_os(xdg: &OsStr, home: Option<&OsStr>) -> Result<PathBuf, Str
             return Err(format!("invalid environment {key}"));
         }
     }
-    let base =
-        if Path::new(xdg).is_absolute() {
-            PathBuf::from(xdg)
+    let base = if Path::new(xdg).is_absolute() {
+        PathBuf::from(xdg)
+    } else {
+        let home = home
+            .filter(|home| !home.is_empty())
+            .ok_or_else(|| format!("resolving user home directory: {missing} is not defined"))?;
+        if cfg!(windows) && home.as_encoded_bytes().ends_with(b":") {
+            let mut base = home.to_owned();
+            base.push(".config");
+            base.into()
         } else {
-            Path::new(home.filter(|home| !home.is_empty()).ok_or_else(|| {
-                format!("resolving user home directory: {missing} is not defined")
-            })?)
-            .join(".config")
-        };
+            Path::new(home).join(".config")
+        }
+    };
     Ok(clean(&base.join("cron-person").join("config.json")))
 }
 
 pub fn load(path: &Path) -> Result<Config, Error> {
-    match std::fs::read(path) {
-        Ok(bytes) => parse(&bytes, path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(error) => {
-            let operation = if error.kind() == std::io::ErrorKind::IsADirectory {
-                "read"
-            } else {
-                "open"
-            };
-            Err(Error::reading(path, operation, error))
-        }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x02000000).share_mode(3); // FILE_FLAG_BACKUP_SEMANTICS
     }
+    let mut file = match options.open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
+        Err(error) => return Err(Error::reading(path, "open", error)),
+    };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)
+        .map_err(|error| Error::reading(path, "read", error))?;
+    parse(&bytes, path)
 }
 
 fn unmarshal_error(value: &str, target: &str) -> String {

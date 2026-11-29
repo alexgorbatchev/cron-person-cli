@@ -251,8 +251,10 @@ fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
         // Go returns zero status/record/snapshot values alongside an inspection error.
         let failure_value = match step.op.as_str() {
             "default" => json!(""),
-            "get" => json!({"found":false,"record":null}),
-            "status" | "inspect" => json!({"status":"","record":null,"snapshot":null}),
+            "get" if st.is_some() => json!({"found":false,"record":null}),
+            "status" | "inspect" if st.is_some() => {
+                json!({"status":"","record":null,"snapshot":null})
+            }
             _ => Value::Null,
         };
         results.push(match result {

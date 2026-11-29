@@ -379,7 +379,11 @@ impl Store {
             .map_err(|e| e.at("resolving store path ", file_path.as_ref()))?;
         let records = match load(&path) {
             Ok(r) => r,
-            Err(e) if e.raw_os_error() == Some(not_found()) => Records::new(),
+            Err(e)
+                if e.raw_os_error() == Some(2) || cfg!(windows) && e.raw_os_error() == Some(3) =>
+            {
+                Records::new()
+            }
             Err(e) => return Err(e.at("loading store from ", &path)),
         };
         Ok(Self {
@@ -626,9 +630,6 @@ fn load(path: &Path) -> Result<Records> {
 }
 fn parent(path: &Path) -> &Path {
     path.parent().unwrap_or(Path::new("."))
-}
-fn not_found() -> i32 {
-    2
 }
 
 enum Snapshot {

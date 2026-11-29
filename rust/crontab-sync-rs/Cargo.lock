@@ -81,6 +81,7 @@ dependencies = [
  "libc",
  "nix",
  "rustix",
+ "windows-sys",
 ]
 
 [[package]]

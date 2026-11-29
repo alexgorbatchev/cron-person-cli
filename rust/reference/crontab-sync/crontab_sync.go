@@ -90,6 +90,12 @@ func Scenario(input string) (result string, resultErr error) {
 	if err != nil {
 		return "", err
 	}
+	// Invocation-owned fixture roots are not part of the observed API contract.
+	defer func() {
+		if resultErr != nil {
+			resultErr = errors.New(strings.ReplaceAll(resultErr.Error(), root, "{ROOT}"))
+		}
+	}()
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(root)) }()
 	previous, err := os.Getwd()
 	if err != nil {

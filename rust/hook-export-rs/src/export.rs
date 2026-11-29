@@ -33,7 +33,8 @@ impl Error {
     /// Return the underlying diagnostic bytes; Display is lossy for invalid UTF-8.
     pub fn error_bytes(&self) -> Vec<u8> {
         match self {
-            Self::Discovery(e) => [b"getwd: ".as_slice(), &io_bytes(e)].concat(),
+            Self::Discovery(e) if !cfg!(windows) => [b"getwd: ".as_slice(), &io_bytes(e)].concat(),
+            Self::Discovery(e) => io_bytes(e),
             Self::Store(e) => e.error_bytes(),
             Self::Writer(e) => io_bytes(e),
         }

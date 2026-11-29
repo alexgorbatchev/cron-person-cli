@@ -1,12 +1,10 @@
 //! Raw .cronrc reads, lexical discovery and approval hashes.
 use sha2::{Digest, Sha256};
-#[cfg(unix)]
-use std::path::Component;
 use std::{
     fmt,
     fs::{File, OpenOptions},
     io::{self, Read},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 pub const MAX_SIZE: usize = 1 << 20;
@@ -133,7 +131,7 @@ pub fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
 /// Lexical absolute spelling without resolving symlinks or requiring existence.
 pub fn absolute(path: &Path) -> io::Result<PathBuf> {
     #[cfg(windows)]
-    {
+    let path = {
         if path.as_os_str().as_encoded_bytes().contains(&0) {
             // Go syscall.EINVAL is an application error on Windows.
             return Err(io::Error::from_raw_os_error((1 << 29) + 39));
@@ -143,27 +141,25 @@ pub fn absolute(path: &Path) -> io::Result<PathBuf> {
             Path::new(".")
         } else {
             path
-        })
-    }
+        })?
+    };
     #[cfg(unix)]
-    {
-        let path = if path.is_absolute() {
-            path.to_owned()
-        } else {
-            crate::platform::working_directory()?.join(path)
-        };
-        let mut clean = PathBuf::new();
-        for part in path.components() {
-            match part {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    clean.pop();
-                }
-                _ => clean.push(part.as_os_str()),
+    let path = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        crate::platform::working_directory()?.join(path)
+    };
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                clean.pop();
             }
+            _ => clean.push(part.as_os_str()),
         }
-        Ok(clean)
     }
+    Ok(clean)
 }
 
 /// Find the nearest regular .cronrc, passing over absent and nonregular entries.

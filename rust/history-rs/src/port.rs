@@ -11,12 +11,7 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
 );
 fn unbase64(value: String) -> std::result::Result<Vec<u8>, base64::DecodeError> {
-    BASE64.decode(
-        value
-            .bytes()
-            .filter(|b| !matches!(b, b'\r' | b'\n'))
-            .collect::<Vec<_>>(),
-    )
+    BASE64.decode(value.replace(['\r', '\n'], ""))
 }
 pub fn task_id_bytes(dir: String, command: String) -> std::result::Result<String, String> {
     let dir = unbase64(dir).map_err(|_| "invalid dir base64")?;
@@ -94,6 +89,9 @@ fn scenario_inner(name: &str) -> Result<String> {
         }
     }
     rec.warn("later\u{2028}warning");
+    // Go's Windows wall clock can otherwise finish in the same 15.6 ms tick.
+    #[cfg(windows)]
+    std::thread::sleep(std::time::Duration::from_millis(20));
     match name {
         "failed" | "signal" => {
             let script = if name == "failed" {

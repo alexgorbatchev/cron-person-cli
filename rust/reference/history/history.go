@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/alexgorbatchev/cron-person-cli/internal/history"
 )
@@ -120,6 +122,10 @@ func Scenario(name string) (string, error) {
 		}
 	}
 	rec.Warn("later\u2028warning")
+	// Windows can otherwise finalize within the same 15.6 ms wall-clock tick.
+	if runtime.GOOS == "windows" {
+		time.Sleep(20 * time.Millisecond)
+	}
 	var outcome error
 	switch name {
 	case "failed":
