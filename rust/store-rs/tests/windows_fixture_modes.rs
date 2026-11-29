@@ -30,6 +30,10 @@ fn wait(child: &mut Child, timeout: Duration) -> io::Result<ExitStatus> {
     }
 }
 
+#[expect(
+    clippy::permissions_set_readonly_false,
+    reason = "This Windows-only helper clears FILE_ATTRIBUTE_READONLY for owned fixture cleanup."
+)]
 fn make_removable(path: &Path) -> io::Result<()> {
     let metadata = fs::symlink_metadata(path)?;
     if metadata.is_dir() {

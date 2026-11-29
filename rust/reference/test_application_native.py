@@ -62,7 +62,7 @@ class NativeControllerTests(unittest.TestCase):
             for key in ("CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE",
                         "EXECUTION_GO_REFERENCE", "ATTACHMENT_GO_REFERENCE"):
                 self.assertEqual(run.env[key], str(reference))
-            self.assertEqual(run.env["CARGO_TARGET_DIR"], scratch)
+            self.assertEqual(run.env["CARGO_TARGET_DIR"], str(Path(scratch).resolve()))
 
     def test_cross_go_identity_is_rejected_after_native_rust_identity(self):
         run = SimpleNamespace(command=mock.Mock(return_value=b"linux amd64 windows arm64"))
