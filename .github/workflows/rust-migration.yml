@@ -4,6 +4,10 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      application_coverage_only:
+        description: Measure all assembled application production source with genuine Go and Rust consumers
+        type: boolean
+        default: false
       application_native_only:
         description: Run assembled application contracts against fresh Go on all six native hosts
         type: boolean
@@ -33,30 +37,33 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
+  application-coverage:
+    if: ${{ inputs.application_coverage_only }}
+    uses: ./.github/workflows/rust-application-coverage.yml
   application-native:
-    if: ${{ inputs.application_native_only }}
+    if: ${{ !inputs.application_coverage_only && inputs.application_native_only }}
     uses: ./.github/workflows/rust-application-native.yml
   daemon-qualification:
-    if: ${{ !inputs.application_native_only && inputs.daemon_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && inputs.daemon_qualification_only }}
     uses: ./.github/workflows/rust-daemon-qualification.yml
   release-qualification:
-    if: ${{ !inputs.application_native_only && !inputs.daemon_qualification_only && inputs.release_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && inputs.release_qualification_only }}
     uses: ./.github/workflows/rust-release-qualification.yml
   application-qualification:
-    if: ${{ !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && inputs.application_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && inputs.application_qualification_only }}
     uses: ./.github/workflows/rust-application-qualification.yml
   dashboard-qualification:
-    if: ${{ !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
     uses: ./.github/workflows/rust-dashboard-qualification.yml
   linux-qualification:
-    if: ${{ !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
     uses: ./.github/workflows/rust-linux-qualification.yml
   native:
-    if: ${{ !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35

@@ -17,7 +17,8 @@ release workflows retain their existing triggers and checks.
 
 The dispatcher input `application_native_only=true` selects
 [`rust-application-native.yml`](../../.github/workflows/rust-application-native.yml)
-and takes precedence over its other opt-in lanes. It uses the six native hosts
+and takes precedence over its other behavior lanes. Application coverage has
+precedence when both inputs are set. It uses the six native hosts
 below and a freshly compiled, fingerprinted Go reference on each host. The
 [`application-native.py`](../reference/application-native.py) controller requires
 native Python/Rust/Go identities, formats the app, builds it, runs strict
@@ -54,9 +55,10 @@ gates/coverage, release archive checks, real Debian cron scenario or UI review.
 
 ## Assembled application coverage
 
-The separately dispatchable
+The dispatcher input `application_coverage_only=true` selects
 [`rust-application-coverage.yml`](../../.github/workflows/rust-application-coverage.yml)
-workflow measures the Linux application itself. Its controller inventories every
+workflow and measures the Linux application itself. This route also works before
+GitHub registers the new workflow on the default branch. Its controller inventories every
 Rust file under `rust/app/src`, including the entry point, nested dispatch and Go
 fallback implementation. Every file must have reconstructable LLVM mappings;
 dependency coverage cannot increase the application's percentage. Both line and
