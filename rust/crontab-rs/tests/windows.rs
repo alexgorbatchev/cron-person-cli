@@ -31,6 +31,35 @@ fn system(directory: &Path) -> SystemCrontab {
     system
 }
 
+fn direct_spawn_error(executable: &Path, system: &SystemCrontab) -> std::io::Error {
+    // These fixtures are non-batch files. Let CreateProcess classify their real
+    // contents on this host instead of guessing a processor/format error code.
+    let error = Command::new(executable)
+        .arg("-l")
+        .env_clear()
+        .envs(&system.environment)
+        .current_dir(&system.directory)
+        .stdin(Stdio::null())
+        .output()
+        .expect_err("direct Windows launch must reject the owned invalid image");
+    assert!(
+        error.raw_os_error().is_some(),
+        "must preserve a Windows error"
+    );
+    error
+}
+
+fn assert_spawn_source(error: &crontab_rs::native::Error, direct: &std::io::Error) {
+    let source = error.source.as_ref().expect("Windows spawn source");
+    assert_eq!(source.raw_os_error(), direct.raw_os_error());
+    assert_eq!(source.kind(), direct.kind());
+    assert_eq!(source.to_string(), direct.to_string());
+    assert!(
+        error.status.is_none(),
+        "spawn failure has no child exit status"
+    );
+}
+
 #[test]
 fn extensionless_shell_fixture_is_not_a_windows_executable() {
     let root = tempfile::tempdir().expect("fixture");
@@ -87,14 +116,12 @@ fn spawn_failure_keeps_the_windows_error_source() {
     let root = tempfile::tempdir().expect("fixture");
     let executable = root.path().join("crontab.exe");
     fs::write(&executable, b"not a PE executable").expect("invalid executable fixture");
-    let error = system(root.path())
+    let system = system(root.path());
+    let direct = direct_spawn_error(&executable, &system);
+    let error = system
         .read()
         .expect_err("CreateProcess rejects invalid executable");
-    assert_eq!(
-        error.source.as_ref().and_then(std::io::Error::raw_os_error),
-        Some(193)
-    );
-    assert!(error.status.is_none());
+    assert_spawn_source(&error, &direct);
     assert!(
         error
             .bytes
@@ -126,28 +153,18 @@ fn case_insensitive_lookup_and_explicit_same_file_override_implicit_dot() {
         other.path().join("crontab.custom"),
     )
     .expect("hard link identity");
+    let direct = direct_spawn_error(&other.path().join("crontab.custom"), &system);
     let explicit = system
         .read()
         .expect_err("same-file explicit PATH candidate reaches CreateProcess");
-    assert_eq!(
-        explicit
-            .source
-            .as_ref()
-            .and_then(std::io::Error::raw_os_error),
-        Some(193)
-    );
+    assert_spawn_source(&explicit, &direct);
     system
         .environment
         .insert("GODEBUG".into(), "execerrdot=1,execerrdot=0".into());
     system.environment.insert("pAtH".into(), OsString::new());
+    let direct = direct_spawn_error(&root.path().join("crontab.custom"), &system);
     let permitted = system
         .read()
         .expect_err("explicit opt-in reaches CreateProcess");
-    assert_eq!(
-        permitted
-            .source
-            .as_ref()
-            .and_then(std::io::Error::raw_os_error),
-        Some(193)
-    );
+    assert_spawn_source(&permitted, &direct);
 }

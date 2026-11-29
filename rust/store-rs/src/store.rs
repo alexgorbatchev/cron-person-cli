@@ -522,7 +522,7 @@ impl Store {
             if cfg!(unix) && fs::symlink_metadata(&self.file_path).is_ok_and(|m| m.is_dir()) {
                 Err(io::Error::from_raw_os_error(17))
             } else {
-                fs::rename(&tmp, &self.file_path)
+                replace_store_file(&tmp, &self.file_path)
             };
         if let Err(e) = renamed {
             let _ = fs::remove_file(&tmp);
@@ -637,6 +637,57 @@ fn load(path: &Path) -> Result<Records> {
 }
 fn parent(path: &Path) -> &Path {
     path.parent().unwrap_or(Path::new("."))
+}
+
+#[cfg(not(windows))]
+fn replace_store_file(source: &Path, destination: &Path) -> io::Result<()> {
+    fs::rename(source, destination)
+}
+
+#[cfg(windows)]
+fn replace_store_file(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::{os::windows::ffi::OsStrExt, path::Prefix};
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MoveFileExW};
+
+    let wide = |path: &Path| -> io::Result<Vec<u16>> {
+        let mut name: Vec<_> = path.as_os_str().encode_wide().collect();
+        if name.contains(&0) {
+            return Err(io::Error::from_raw_os_error((1 << 29) + 39));
+        }
+        // Store paths are already lexical absolute paths. Keep device/verbatim
+        // paths intact, and extend long disk/UNC paths without resolving links.
+        if name.len() >= 248
+            && let Some(Component::Prefix(prefix)) = path.components().next()
+        {
+            match prefix.kind() {
+                Prefix::Disk(_) => {
+                    drop(name.splice(..0, r"\\?\".encode_utf16()));
+                }
+                Prefix::UNC(_, _) => {
+                    drop(name.splice(..2, r"\\?\UNC\".encode_utf16()));
+                }
+                _ => (),
+            }
+        }
+        name.push(0);
+        Ok(name)
+    };
+    let source = wide(source)?;
+    let destination = wide(destination)?;
+    // Go uses MoveFileExW without the POSIX replacement fallback in fs::rename.
+    // SAFETY: both owned UTF-16 buffers are NUL-terminated and live for the call.
+    if unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING,
+        )
+    } == 0
+    {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 enum Snapshot {
