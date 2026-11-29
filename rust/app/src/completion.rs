@@ -314,7 +314,10 @@ fn choices(args: &[OsString]) -> Choices {
         .changed
         .iter()
         .any(|flag| !matches!(*flag, "config" | "store"));
-    if parsed.positionals.is_empty() && !local_changed {
+    // Cobra retains the recognized value flag even after '--' disables flag
+    // completion. That flag still suppresses command-name suggestions, while
+    // registered positional callbacks remain eligible.
+    if !completion.value && parsed.positionals.is_empty() && !local_changed {
         return (
             command_names(resolved.path, completion.last),
             if children.is_empty() && !framework_no_files {

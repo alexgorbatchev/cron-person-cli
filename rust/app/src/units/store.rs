@@ -213,9 +213,6 @@ pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
     if matches.get_count("help") == 0
         && paths.len() <= 1
         && let Some(operation) = operation
-        && !args
-            .iter()
-            .any(|arg| arg.to_str().is_some_and(|s| s.starts_with('-')))
     {
         return match execute(operation, paths.first().copied(), matches) {
             Ok(bytes) => output::write_stdout(&bytes),

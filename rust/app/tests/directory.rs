@@ -180,19 +180,109 @@ fn discovery_flags_and_metadata_forms_keep_the_native_contract() -> io::Result<(
 }
 
 #[test]
+fn dash_prefixed_paths_are_native_for_aliases_and_dir_commands() -> io::Result<()> {
+    let f = Fixture::new()?;
+    for name in ["-dir", "--store", "--config=literal", "-h", "--", "-"] {
+        let target = f.project.join(name);
+        fs::create_dir(&target)?;
+        fs::write(target.join(".cronrc"), CRON)?;
+        for agent in ["0", "1"] {
+            for mut values in [
+                vec!["dir", "check"],
+                vec!["allow"],
+                vec!["dir", "status"],
+                vec!["deny"],
+                vec!["dir", "allow"],
+                vec!["dir", "status"],
+                vec!["dir", "deny"],
+            ] {
+                values.extend(["--", name]);
+                assert!(f.compare(&args(&values), agent, true)?.status.success());
+            }
+        }
+    }
+    // A lone dash is already positional in pflag without a delimiter.
+    for values in [
+        vec!["allow", "-"],
+        vec!["dir", "check", "-"],
+        vec!["deny", "-"],
+    ] {
+        assert!(f.compare(&args(&values), "1", true)?.status.success());
+    }
+    let st = store_rs::store::Store::new(&f.store).map_err(io::Error::other)?;
+    assert!(st.list().map_err(io::Error::other)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn dash_prefixed_path_errors_and_global_flags_are_native() -> io::Result<()> {
+    let f = Fixture::new()?;
+    let target = f.project.join("-dir");
+    fs::create_dir(&target)?;
+    fs::write(target.join(".cronrc"), CRON)?;
+    let invalid = f.project.join("-invalid");
+    fs::create_dir(&invalid)?;
+    fs::write(invalid.join(".cronrc"), "invalid schedule\n")?;
+    for agent in ["0", "1"] {
+        for name in ["-missing", "-invalid"] {
+            for mut values in [vec!["allow"], vec!["dir", "allow"], vec!["dir", "check"]] {
+                values.extend(["--", name]);
+                assert!(!f.compare(&args(&values), agent, true)?.status.success());
+            }
+        }
+        for values in [
+            vec!["--store", "../dash-store.json", "allow", "--", "-dir"],
+            vec!["dir", "--store=../dash-store.json", "deny", "--", "-dir"],
+            vec!["dir", "check", "--config=unused.json", "--", "-dir"],
+        ] {
+            assert!(f.compare(&args(&values), agent, true)?.status.success());
+        }
+    }
+    let bad_store = f.home.join("store-is-directory");
+    fs::create_dir(&bad_store)?;
+    for operation in ["allow", "deny", "status", "check"] {
+        let output = f.compare(
+            &[
+                OsStr::new("dir"),
+                OsStr::new(operation),
+                OsStr::new("--store"),
+                bad_store.as_os_str(),
+                OsStr::new("--"),
+                OsStr::new("-dir"),
+            ],
+            "1",
+            true,
+        )?;
+        assert_eq!(output.status.success(), operation == "check");
+    }
+    Ok(())
+}
+
+#[test]
 fn directory_kill_switch_runs_the_original() -> io::Result<()> {
     let f = Fixture::new()?;
-    let values = args(&["dir", "check"]);
+    let target = f.project.join("-dir");
+    fs::create_dir(&target)?;
+    fs::write(target.join(".cronrc"), CRON)?;
     let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
-    let expected = f.command(&original, &values, "1").output()?;
-    let actual = f
-        .command(Path::new(env!("CARGO_BIN_EXE_cron-person")), &values, "1")
-        .env("RUST_ANYTHING_UNIT_STORE", "original")
-        .output()?;
-    assert_eq!(actual.stdout, expected.stdout);
-    assert_eq!(actual.stderr, expected.stderr);
-    assert_eq!(actual.status, expected.status);
-    assert!(!fs::read(&f.log)?.is_empty());
+    for values in [
+        vec!["dir", "check"],
+        vec!["dir", "check", "--", "-dir"],
+        vec!["allow", "--", "-dir"],
+        vec!["deny", "--", "-dir"],
+    ] {
+        fs::write(&f.log, "")?;
+        let values = args(&values);
+        let expected = f.command(&original, &values, "1").output()?;
+        let actual = f
+            .command(Path::new(env!("CARGO_BIN_EXE_cron-person")), &values, "1")
+            .env("RUST_ANYTHING_UNIT_STORE", "original")
+            .output()?;
+        assert_eq!(actual.stdout, expected.stdout);
+        assert_eq!(actual.stderr, expected.stderr);
+        assert_eq!(actual.status, expected.status);
+        assert!(!fs::read(&f.log)?.is_empty());
+    }
     assert!(f.root.path().exists());
     Ok(())
 }

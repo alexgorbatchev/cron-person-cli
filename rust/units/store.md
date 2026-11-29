@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 09:54
-last_modified: 2026-11-29
+last_modified: 2026-11-29 13:23
 status: current
 ---
 
@@ -11,6 +11,21 @@ The native store unit passes all twelve migration gates on Linux, including all
 differences. It includes authorization creation and scheduling eligibility.
 Application integration and native macOS/Windows acceptance remain outstanding;
 the Go application remains the default.
+
+## Application directory routing
+
+The candidate application's operational parser already preserves literal targets
+after `--`. Its store dispatcher redundantly rejected any target beginning with
+`-`, delegating valid `allow -- -dir` and `dir check -- -dir` requests to Go. The
+dispatcher now consumes those parsed positionals through the native store path.
+Explicit migration switches and invalid-arity/help guards remain available.
+
+Prepared paired process regressions cover root aliases, all four directory
+operations, six dash-prefixed names, a lone dash without a delimiter, missing and
+invalid targets, global flags and store-load precedence. All 113 corresponding
+retained-Go characterizations pass in 0.473 seconds. Formatting and whitespace
+checks pass; repaired Rust execution and strict Clippy require the next hosted
+application run. Existing library gate results do not qualify this CLI repair.
 
 Native diagnostic contexts preserve arbitrary Unix filename bytes, including
 initial loads, reloads, failed commits and nested cron-file validation errors.

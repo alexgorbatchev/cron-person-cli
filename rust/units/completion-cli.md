@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 12:28
-last_modified: 2026-11-29 12:55
+last_modified: 2026-11-29 13:16
 status: current
 ---
 
@@ -121,6 +121,14 @@ Prepared native regression coverage now checks 50 callback/value combinations ac
 
 Source-only verification executed the retained Go binary for all 551 matrix inputs plus the 50 callback contracts twice. All 1,202 replies were byte-identical between passes; the 50 callback stdout, stderr and exit contracts passed on each pass. Aggregate observation SHA256 was `f1d9e85535437dcba29e8ecf668b6b67bb5e83dd9a7266b41d33fc4a0cd67cad`; elapsed time was 3.457 s. Raw replies stayed in memory. These checks establish the actual original's contract, not execution or acceptance of the repaired Rust source. Rust compilation, all nine process tests, strict Clippy and coverage require the next hosted qualification.
 
+### Delimiter and unfinished flag values
+
+The next assembled Linux qualification passed the skill callback case and stopped later at `__complete -- --store ''`: Rust suggested root commands with directive 4; the actual original returned no candidates with directive 0. Pinned Cobra's `checkIfFlagCompletion` recognizes and removes the unfinished value flag before detecting that `--` disables flag completion. The recognized flag remains non-nil: Cobra suppresses command-name suggestions independently of whether flag completion is enabled. Positional callbacks, including help and framework no-file callbacks, can still run.
+
+The repair requires the absence of a recognized value flag before generating command-name suggestions. It preserves existing flag parsing, error precedence, command discovery and positional callbacks. Twenty-four prepared native regressions cover root and command groups with separate/inline values and a boolean value after `--`. The genuine matrix adds eight delimiter/value forms across all 29 paths and both aliases, including unknown flags and completed values: 1,015 total invocations.
+
+The retained current Go oracle executed that entire matrix plus 94 exact callback/delimiter contracts twice, producing 2,218 byte-identical replies in 6.326 s. Every exact exit/stdout/stderr contract passed in each pass; aggregate observation SHA256 was `84d1084e9eda5fbc4e5649489c1612c867f70698ed8c9d6de6b52952b6e980b3`. The repair was formatted and reviewed from source; no Rust executable was built or run locally. Repaired Rust parity, strict Clippy and coverage remain pending hosted qualification.
+
 ## Cleanup and handoff
 
 No local Cargo command, Go compilation, dependency installation, cache operation, commit, push or workflow dispatch ran. Original execution created no task fixtures or background processes; raw replies stayed in memory. New retained material is only the three owned source/ledger files, below the 3 MB reservation. Normal incrementals, shared caches, other workers' files and all existing corpora remain untouched.
@@ -129,7 +137,7 @@ Final source hashes:
 
 | Path | Bytes | Physical lines | SHA256 |
 | --- | ---: | ---: | --- |
-| `rust/app/src/completion.rs` | 58577 | 1591 | `7d3a91fa45ffdeaf5582e2c1032d9a31fc4475384bc58a59df867fbab2c1e44d` |
-| `rust/app/tests/completion.rs` | 19479 | 523 | `d1a100ef6d588a02a014cedb88302ab696e01d16bbb103708cb2581f84491a4c` |
+| `rust/app/src/completion.rs` | 58809 | 1594 | `f4920de8e1f41e37710288e827af58664ed8e30f7d96e82f2c448bacca03936a` |
+| `rust/app/tests/completion.rs` | 20938 | 556 | `88aab7d943d1e482d0dc5e1c1058c9d831cb6c0a22c163dbc4a2fc74f204ac4d` |
 
-The repair's format and whitespace checks pass. Its source and evidence remain below the additional 1 MB allocation, with no dependency or cache operation. Physical lines are reported without claiming the migration tool's effective-count result. Required hosted acceptance remains outstanding; delivery of source preparation does not complete the migration unit.
+The repair's format and whitespace checks pass. Its source and evidence remain below the additional 150 KB allocation, with no dependency or cache operation. Physical lines are reported without claiming the migration tool's effective-count result. Required hosted acceptance remains outstanding; delivery of source preparation does not complete the migration unit.

@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-29 13:40
+  last_modified: 2026-11-29 13:23
   status: current
 ---
 
@@ -207,6 +207,8 @@ The default build remains Go. For migration checks, build the reference with `go
 The Rust authorization store uses Serde/Chrono JSON and timestamp semantics. Malformed authorization JSON therefore has Rust diagnostics. Authorizing a Unix directory whose name contains invalid UTF-8 fails serialization without persisting approval; byte-oriented syntax checking, status output, revocation and filesystem diagnostics retain raw bytes. This authorization-data exception does not apply to configuration or run history.
 
 The candidate task runner flushes live default stdout and stderr, including partial lines before a task exits. The dashboard handles Ctrl-C and Windows Ctrl-Break and keeps process shutdown bounded even while a mutation is waiting for another process's authorization-store lock. These candidate paths require hosted application validation before standalone cutover.
+
+Candidate native directory operations accept dash-prefixed paths after `--`, including `allow -- -dir` and `dir check -- -dir`. Dynamic completion preserves the original directive when an unfinished value flag follows `--`; it does not suggest command names in place of that flag's value. These CLI repairs require fresh hosted application qualification.
 
 Direct Rust-library schedule descriptions use Jiff's bundled IANA timezone database, or its directory reader when `ZONEINFO` names a custom database. Named-zone errors and custom data validation follow Jiff; ZIP overrides are unsupported. The original field-count and Sunday-normalization checks and portable timezone fast cases remain. `.cronrc` lines starting with `TZ=` or `CRON_TZ=` are still task environment assignments and do not change scheduling.
 

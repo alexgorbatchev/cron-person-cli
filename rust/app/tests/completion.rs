@@ -180,6 +180,24 @@ fn dynamic_protocol_and_error_channel_are_native() {
         assert_eq!(result.stdout, directive);
     }
     for request in ["__complete", "__completeNoDesc"] {
+        for path in ["", "task", "crontab", "dir"] {
+            for suffix in [
+                vec!["--", "--store", ""],
+                vec!["--", "--config="],
+                vec!["--", "--help=false"],
+            ] {
+                let mut values = args(&[request]);
+                values.extend(path.split_whitespace().map(str::to_owned));
+                values.extend(args(&suffix));
+                let result = execute(command(native(), &values, "1", &log), &log);
+                assert!(result.status.success(), "{values:?}");
+                assert_eq!(result.stdout, b":0\n", "{values:?}");
+                assert_eq!(
+                    result.stderr, b"Completion ended with directive: ShellCompDirectiveDefault\n",
+                    "{values:?}"
+                );
+            }
+        }
         for path in [
             "skill",
             "completion bash",
@@ -331,6 +349,21 @@ fn current_go_dynamic_protocol_matrix() {
                 let mut values = args(&[request]);
                 values.extend(path.split_whitespace().map(str::to_owned));
                 values.push(partial.to_owned());
+                compare(&go, &values, "1", &log, &[]);
+            }
+            for suffix in [
+                vec!["--", "--store", ""],
+                vec!["--", "--config", ""],
+                vec!["--", "--store="],
+                vec!["--", "--config=state"],
+                vec!["--", "--help=false"],
+                vec!["--", "--missing", ""],
+                vec!["--", "--missing=value"],
+                vec!["--", "--store", "word", ""],
+            ] {
+                let mut values = args(&[request]);
+                values.extend(path.split_whitespace().map(str::to_owned));
+                values.extend(args(&suffix));
                 compare(&go, &values, "1", &log, &[]);
             }
         }
