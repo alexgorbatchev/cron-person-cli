@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 14:40
+last_modified: 2026-11-29 15:05
 status: current
 ---
 
@@ -12,6 +12,41 @@ foundations against the real Go implementation. The manual
 display, filelock, hook, crontab, development bootstrap, cronrc, config, history,
 store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
+
+## Assembled application on native hosts
+
+The dispatcher input `application_native_only=true` selects
+[`rust-application-native.yml`](../../.github/workflows/rust-application-native.yml)
+and takes precedence over its other opt-in lanes. It uses the six native hosts
+below and a freshly compiled, fingerprinted Go reference on each host. The
+[`application-native.py`](../reference/application-native.py) controller requires
+native Python/Rust/Go identities, formats the app, builds it, runs strict
+all-target Clippy, and executes every integration target independently. Explicit
+fresh-Go help, parser and completion matrices run in addition to ordinary tests.
+All command statuses, output, executed test counts and source hashes are retained.
+An empty or ignored-only harness cannot count as an executed application suite.
+Both Windows hosts also select the attachment tree cleanup regression by its exact
+name and require one executed case, covering actual Go/Rust timeout and foreground
+termination with live recorder, task and descendant processes.
+
+Linux ARM64 runs these application tests using the actual native compiler and its
+self-contained musl target, bundled linker and CRT; it does not install a foreign
+C toolchain or emulate the target. Windows records the hash and actual version of
+the same absolute Windows PowerShell executable used by the original process
+fixtures. References use the original unversioned build default. The version probe
+requires identical output while the candidate's Go path is absent and its fallback
+receipt stays empty; ordinary tests separately assert native dispatch. Explicit
+migration kill-switch tests remain intentional fallback controls.
+
+The binary has no inline unit cases. Existing history and system-crontab
+application targets are Unix-only and produce explicit empty-suite records on
+Windows; they establish no Windows acceptance. The additional portable history
+target executes positive cases on all six hosts and rejects Go fallback.
+Other Windows terminal, dashboard
+cancellation and process contracts still require their actual native evidence.
+This lane retains enabled failures, including the custom timezone regression.
+It does not replace the separate Linux 556-case CLI recording, genuine library
+gates/coverage, release archive checks, real Debian cron scenario or UI review.
 
 ## Dashboard candidate
 

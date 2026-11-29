@@ -1,0 +1,122 @@
+name: Rust assembled application on six native hosts
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-application-native-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  application:
+    name: Application ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux/amd64
+            host: x86_64-unknown-linux-gnu
+            triple: x86_64-unknown-linux-gnu
+            artifact: linux-amd64
+            python: x86_64
+          - runner: ubuntu-24.04-arm
+            target: linux/arm64
+            host: aarch64-unknown-linux-gnu
+            triple: aarch64-unknown-linux-musl
+            artifact: linux-arm64
+            python: aarch64
+          - runner: macos-15-intel
+            target: darwin/amd64
+            host: x86_64-apple-darwin
+            triple: x86_64-apple-darwin
+            artifact: darwin-amd64
+            python: x86_64
+          - runner: macos-15
+            target: darwin/arm64
+            host: aarch64-apple-darwin
+            triple: aarch64-apple-darwin
+            artifact: darwin-arm64
+            python: aarch64
+          - runner: windows-2025
+            target: windows/amd64
+            host: x86_64-pc-windows-msvc
+            triple: x86_64-pc-windows-msvc
+            artifact: windows-amd64
+            python: x86_64
+          - runner: windows-11-arm
+            target: windows/arm64
+            host: aarch64-pc-windows-msvc
+            triple: aarch64-pc-windows-msvc
+            artifact: windows-arm64
+            python: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-application-native
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      APPLICATION_NATIVE_EVIDENCE: .state/application-native-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Preserve source bytes on Windows
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          python-arch: ${{ matrix.python }}
+          enable-cache: true
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-${{ matrix.host }}
+            .cache/rust-application-native
+          key: native-app-v1-1.100.0-${{ matrix.triple }}-${{ hashFiles('rust/app/Cargo.lock') }}
+
+      - name: Install pinned native compiler, checks and target standard library
+        run: |
+          rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add '${{ matrix.triple }}' --toolchain "$env:RUSTUP_TOOLCHAIN"
+
+      - name: Fetch only locked dependencies
+        run: |
+          go mod download
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo fetch --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Check controller rejection of empty and foreign evidence
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_native.py
+
+      - name: Run the actual native application suite and fresh Go matrices
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-native.py --target '${{ matrix.target }}' --evidence "$env:APPLICATION_NATIVE_EVIDENCE"
+
+      - name: Retain all source identities, native shell identity, test counts and failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: application-native-${{ matrix.artifact }}-${{ github.run_attempt }}
+          path: ${{ env.APPLICATION_NATIVE_EVIDENCE }}/reports/
+          if-no-files-found: error
+          retention-days: 14

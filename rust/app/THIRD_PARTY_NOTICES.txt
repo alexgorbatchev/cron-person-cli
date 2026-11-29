@@ -10,7 +10,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
   "format": "cron-person-rust-notices/1",
   "root": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
   "selection": "resolved normal/build dependencies, all target edges, no default root features",
-  "cargo_lock_sha256": "c320280ccdf19907c1c3bc6ee3ed5e180e4b2859e38a2e3b509d78685ee7c425",
+  "cargo_lock_sha256": "5d9f262e13c306b1287edebbdf19e9d2bc591151f3732040a7bef8f7710ec110",
   "bridge_enabled": false,
   "local_packages": [
     {
@@ -3001,6 +3001,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
         "Win32_System_Console",
         "Win32_System_Diagnostics",
         "Win32_System_Diagnostics_Debug",
+        "Win32_System_Diagnostics_ToolHelp",
         "Win32_System_IO",
         "Win32_System_JobObjects",
         "Win32_System_Pipes",
@@ -3727,6 +3728,13 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       "name": "sha2",
       "kind": "normal",
       "target": null
+    },
+    {
+      "from": "path+repository:rust/store-rs/Cargo.toml#store-rs@0.1.0",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#windows-sys@0.61.2",
+      "name": "windows_sys",
+      "kind": "normal",
+      "target": "cfg(windows)"
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#android_system_properties@0.1.6",

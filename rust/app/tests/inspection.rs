@@ -183,7 +183,7 @@ fn empty_stores_metadata_errors_and_kill_switch_are_explicit() -> io::Result<()>
     for agent in ["0", "1"] {
         f.compare(&args(&["status"]), agent, true)?;
         f.compare(&args(&["task", "list"]), agent, true)?;
-        f.compare(&args(&["task", "history"]), agent, cfg!(unix))?;
+        f.compare(&args(&["task", "history"]), agent, true)?;
         for values in [
             vec!["status", "--help"],
             vec!["status", "extra"],
@@ -240,23 +240,32 @@ fn raw_bytes_and_single_line_warnings_survive_native_inspection() -> io::Result<
         "allowed_at": "2026-01-01T00:00:00Z"
     }));
     fs::write(&f.store, serde_json::to_vec(&records)?)?;
+    let config = f
+        .root
+        .path()
+        .join(std::ffi::OsString::from_vec(b"raw-\xff.json".to_vec()));
+    let config = match fs::write(&config, b"{") {
+        Ok(()) => Some(config),
+        Err(error) if error.raw_os_error() == Some(libc::EILSEQ) => {
+            eprintln!("host rejected raw configuration fixture: {error}");
+            None
+        }
+        Err(error) => return Err(error),
+    };
     for agent in ["0", "1"] {
         f.compare(&args(&["task", "list"]), agent, true)?;
         f.compare(&args(&["status"]), agent, true)?;
-        let config = f
-            .root
-            .path()
-            .join(std::ffi::OsString::from_vec(b"raw-\xff.json".to_vec()));
-        fs::write(&config, b"{")?;
-        f.compare(
-            &[
-                OsStr::new("--config"),
-                config.as_os_str(),
-                OsStr::new("status"),
-            ],
-            agent,
-            true,
-        )?;
+        if let Some(config) = &config {
+            f.compare(
+                &[
+                    OsStr::new("--config"),
+                    config.as_os_str(),
+                    OsStr::new("status"),
+                ],
+                agent,
+                true,
+            )?;
+        }
     }
     Ok(())
 }

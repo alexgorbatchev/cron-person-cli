@@ -328,14 +328,22 @@ fn empty_missing_malformed_and_output_failures_match_go() -> io::Result<()> {
     f.compare(&args(&["task", "history"]), "0")?;
     f.compare(&args(&["task", "log", ID]), "1")?;
     // Filesystem diagnostics retain non-UTF-8 paths even though JSON replaces invalid string bytes.
-    f.store = f
+    let store = f
         .root
         .path()
         .join(OsString::from_vec(b"raw-\xff/allowed.json".to_vec()));
-    fs::create_dir_all(f.store.parent().unwrap())?;
-    fs::write(f.store.parent().unwrap().join("runs"), "not a directory")?;
-    for mode in ["0", "1"] {
-        f.compare(&args(&["task", "history"]), mode)?;
+    match fs::create_dir_all(store.parent().unwrap()) {
+        Ok(()) => {
+            f.store = store;
+            fs::write(f.store.parent().unwrap().join("runs"), "not a directory")?;
+            for mode in ["0", "1"] {
+                f.compare(&args(&["task", "history"]), mode)?;
+            }
+        }
+        Err(error) if error.raw_os_error() == Some(libc::EILSEQ) => {
+            eprintln!("host rejected raw history directory fixture: {error}");
+        }
+        Err(error) => return Err(error),
     }
     Ok(())
 }

@@ -297,15 +297,23 @@ fn subprocess_failures_and_malformed_blocks_preserve_error_order_and_side_effect
 fn raw_configuration_paths_and_lock_failures_preserve_diagnostics() -> io::Result<()> {
     let mut f = Fixture::new()?;
     f.approve(OsStr::new("project"), b"@daily echo day\n")?;
-    f.config = f
+    let config = f
         .root
         .path()
         .join(std::ffi::OsString::from_vec(b"config-\xff.json".to_vec()));
-    fs::create_dir(&f.config)?;
-    let failed = f.compare(&args(&["crontab", "sync"]), "1", EXISTING, "", true)?;
-    assert!(failed.stderr.contains(&0xff));
-    assert!(fs::read(f.root.path().join("calls"))?.is_empty());
-    fs::remove_dir(&f.config)?;
+    match fs::create_dir(&config) {
+        Ok(()) => {
+            f.config = config;
+            let failed = f.compare(&args(&["crontab", "sync"]), "1", EXISTING, "", true)?;
+            assert!(failed.stderr.contains(&0xff));
+            assert!(fs::read(f.root.path().join("calls"))?.is_empty());
+            fs::remove_dir(&f.config)?;
+        }
+        Err(error) if error.raw_os_error() == Some(libc::EILSEQ) => {
+            eprintln!("host rejected raw configuration fixture: {error}");
+        }
+        Err(error) => return Err(error),
+    }
     fs::create_dir(f.store.parent().unwrap().join("crontab.lock"))?;
     for command in ["sync", "uninstall"] {
         let failed = f.compare(&args(&["crontab", command]), "1", EXISTING, "", true)?;
@@ -403,19 +411,22 @@ fn metadata_errors_are_native_and_unit_kill_switch_reaches_the_original() -> io:
 #[test]
 fn output_failure_and_closed_standard_pipe_match_go() -> io::Result<()> {
     let f = Fixture::new()?;
-    for operation in ["show", "sync", "uninstall"] {
-        f.reset(EXISTING)?;
-        let expected = f
-            .command(false, &args(&["crontab", operation]), "1")
-            .stdout(fs::File::options().write(true).open("/dev/full")?)
-            .output()?;
-        f.reset(EXISTING)?;
-        let actual = f
-            .command(true, &args(&["crontab", operation]), "1")
-            .stdout(fs::File::options().write(true).open("/dev/full")?)
-            .output()?;
-        assert_eq!(actual.status, expected.status);
-        assert_eq!(actual.stderr, expected.stderr);
+    #[cfg(target_os = "linux")]
+    {
+        for operation in ["show", "sync", "uninstall"] {
+            f.reset(EXISTING)?;
+            let expected = f
+                .command(false, &args(&["crontab", operation]), "1")
+                .stdout(fs::File::options().write(true).open("/dev/full")?)
+                .output()?;
+            f.reset(EXISTING)?;
+            let actual = f
+                .command(true, &args(&["crontab", operation]), "1")
+                .stdout(fs::File::options().write(true).open("/dev/full")?)
+                .output()?;
+            assert_eq!(actual.status, expected.status);
+            assert_eq!(actual.stderr, expected.stderr);
+        }
     }
     // A pipe has no reader before either executable starts, eliminating races.
     for native in [false, true] {

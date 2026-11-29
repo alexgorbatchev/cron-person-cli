@@ -185,28 +185,41 @@ fn missing_home_reports_default_store_failure() -> io::Result<()> {
 fn raw_store_filename_bytes_reach_the_process_diagnostic() -> io::Result<()> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     let f = Fixture::new()?;
-    let store = f
-        .home
-        .join(OsString::from_vec(b"store-\xff\n.json".to_vec()));
-    fs::create_dir(&store)?;
-    let result = f.compare(
-        &[
-            OsStr::new("hook"),
-            OsStr::new("export"),
-            OsStr::new("--store"),
-            store.as_os_str(),
-        ],
-        "1",
-        true,
-    )?;
-    assert!(!result.status.success());
-    assert!(result.stderr.contains(&0xff));
-    assert!(
-        !result
-            .stderr
-            .windows(3)
-            .any(|bytes| bytes == [0xef, 0xbf, 0xbd])
-    );
+    for name in [
+        OsString::from("store-ñ\n.json"),
+        OsString::from_vec(b"store-\xff\n.json".to_vec()),
+    ] {
+        let invalid_name = name.to_str().is_none();
+        let store = f.home.join(name);
+        match fs::create_dir(&store) {
+            Ok(()) => {}
+            Err(error) if invalid_name && error.raw_os_error() == Some(libc::EILSEQ) => {
+                eprintln!("host rejected raw store filename fixture: {error}");
+                continue;
+            }
+            Err(error) => return Err(error),
+        }
+        let result = f.compare(
+            &[
+                OsStr::new("hook"),
+                OsStr::new("export"),
+                OsStr::new("--store"),
+                store.as_os_str(),
+            ],
+            "1",
+            true,
+        )?;
+        assert!(!result.status.success());
+        if invalid_name {
+            assert!(result.stderr.contains(&0xff));
+        }
+        assert!(
+            !result
+                .stderr
+                .windows(3)
+                .any(|bytes| bytes == [0xef, 0xbf, 0xbd])
+        );
+    }
     Ok(())
 }
 

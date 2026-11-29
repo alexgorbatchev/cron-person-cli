@@ -292,29 +292,46 @@ fn directory_kill_switch_runs_the_original() -> io::Result<()> {
 fn non_utf8_paths_and_task_bytes_survive_native_output() -> io::Result<()> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     let f = Fixture::new()?;
-    let dir = f.home.join(OsString::from_vec(b"raw-\xff".to_vec()));
-    fs::create_dir(&dir)?;
-    fs::write(dir.join(".cronrc"), b"* * * * * echo \xfe\n")?;
-    for operation in ["check", "status", "deny"] {
-        let result = f.compare(
-            &[OsStr::new("dir"), OsStr::new(operation), dir.as_os_str()],
-            "0",
-            true,
-        )?;
-        assert!(result.stdout.contains(&0xff));
+    for name in [
+        OsString::from("raw-command"),
+        OsString::from_vec(b"raw-\xff".to_vec()),
+    ] {
+        let invalid_name = name.to_str().is_none();
+        let dir = f.home.join(name);
+        match fs::create_dir(&dir) {
+            Ok(()) => {}
+            Err(error) if invalid_name && error.raw_os_error() == Some(libc::EILSEQ) => {
+                eprintln!("host rejected raw directory fixture: {error}");
+                continue;
+            }
+            Err(error) => return Err(error),
+        }
+        fs::write(dir.join(".cronrc"), b"* * * * * echo \xfe\n")?;
+        for operation in ["check", "status", "deny"] {
+            let result = f.compare(
+                &[OsStr::new("dir"), OsStr::new(operation), dir.as_os_str()],
+                "0",
+                true,
+            )?;
+            if invalid_name {
+                assert!(result.stdout.contains(&0xff));
+            }
+        }
+        if invalid_name {
+            // Authorization serialization follows the approved Rust JSON contract.
+            // Its rejection must still preserve the original path in the diagnostic.
+            let result = f
+                .command(
+                    Path::new(env!("CARGO_BIN_EXE_cron-person")),
+                    &[OsStr::new("allow"), dir.as_os_str()],
+                    "1",
+                )
+                .output()?;
+            assert!(!result.status.success());
+            assert!(result.stderr.contains(&0xff), "{:?}", result.stderr);
+            assert_eq!(result.stderr, b"ERR: allowing directory ~/raw-\xff: marshaling store data: path contains invalid UTF-8 characters\n");
+        }
     }
-    // Authorization serialization follows the approved Rust JSON contract.
-    // Its rejection must still preserve the original path in the diagnostic.
-    let result = f
-        .command(
-            Path::new(env!("CARGO_BIN_EXE_cron-person")),
-            &[OsStr::new("allow"), dir.as_os_str()],
-            "1",
-        )
-        .output()?;
-    assert!(!result.status.success());
-    assert!(result.stderr.contains(&0xff), "{:?}", result.stderr);
-    assert_eq!(result.stderr, b"ERR: allowing directory ~/raw-\xff: marshaling store data: path contains invalid UTF-8 characters\n");
     Ok(())
 }
 

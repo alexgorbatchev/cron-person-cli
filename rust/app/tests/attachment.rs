@@ -168,15 +168,15 @@ struct Observation {
 
 struct Process<'a> {
     child: Option<Child>,
-    #[cfg(unix)]
     implementation: &'static str,
-    #[cfg(unix)]
     program: OsString,
     fixture: &'a Fixture,
     out: PathBuf,
     err: PathBuf,
     #[cfg(unix)]
     cleanup: bool,
+    #[cfg(windows)]
+    job: windows::Job,
 }
 
 impl<'a> Process<'a> {
@@ -222,33 +222,44 @@ impl<'a> Process<'a> {
             }
         }
         #[cfg(windows)]
-        {
+        let job = {
+            use std::os::windows::process::CommandExt;
+            use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
             let _ = terminal;
-        }
-        #[cfg(unix)]
+            // Assign the child before it can create the detached recorder.
+            command.creation_flags(CREATE_SUSPENDED);
+            windows::Job::new()?
+        };
         let program = command.get_program().to_owned();
-        #[cfg(unix)]
         let implementation = if program == Fixture::binary(true).as_os_str() {
             "native Rust"
         } else {
             "current Go"
         };
-        Ok(Self {
+        let process = Self {
             child: Some(command.spawn()?),
-            #[cfg(unix)]
             implementation,
-            #[cfg(unix)]
             program,
             fixture,
             out,
             err,
             #[cfg(unix)]
             cleanup: true,
-        })
+            #[cfg(windows)]
+            job,
+        };
+        #[cfg(windows)]
+        process
+            .job
+            .start(process.child.as_ref().expect("owned suspended child"))?;
+        Ok(process)
     }
 
     fn wait(&mut self) -> io::Result<Observation> {
-        let deadline = Instant::now() + DEADLINE;
+        self.wait_until(Instant::now() + DEADLINE)
+    }
+
+    fn wait_until(&mut self, deadline: Instant) -> io::Result<Observation> {
         let status = loop {
             if let Some(status) = self.child.as_mut().expect("owned child").try_wait()? {
                 break status;
@@ -269,7 +280,6 @@ impl<'a> Process<'a> {
         })
     }
 
-    #[cfg(unix)]
     fn wait_bytes(&mut self, stderr: bool, expected: &[u8]) -> io::Result<()> {
         let path = if stderr { &self.err } else { &self.out };
         let deadline = Instant::now() + DEADLINE;
@@ -293,7 +303,6 @@ impl<'a> Process<'a> {
         }
     }
 
-    #[cfg(unix)]
     fn wait_context(&self, expected: &[u8], status: Option<ExitStatus>) -> io::Result<String> {
         let stdout = fs::read(&self.out)?;
         let stderr = fs::read(&self.err)?;
@@ -324,6 +333,21 @@ impl<'a> Process<'a> {
 
 impl Drop for Process<'_> {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        {
+            // Evaluate both results: failed job accounting must not bypass
+            // termination/reaping of a still-suspended unassigned child.
+            let group = self.job.stop();
+            let foreground = self.child.as_mut().map(windows::stop_child).transpose();
+            if let Err(error) = group.and(foreground.map(|_| ())) {
+                let message = format!("owned Windows attachment cleanup failed: {error}");
+                if thread::panicking() {
+                    eprintln!("{message}");
+                } else {
+                    panic!("{message}");
+                }
+            }
+        }
         #[cfg(unix)]
         if self.cleanup {
             for file in ["task.pid", "recorder.pid"] {
@@ -336,6 +360,7 @@ impl Drop for Process<'_> {
                 }
             }
         }
+        #[cfg(unix)]
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -580,6 +605,315 @@ fn refused_run_and_configuration_failure_remain_recorded() -> io::Result<()> {
         same_history(&results[0].1, &results[1].1);
     }
     fixture.no_fallback()
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::{
+            ERROR_NO_MORE_FILES, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        },
+        System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First,
+                Thread32Next,
+            },
+            JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+                JobObjectExtendedLimitInformation, QueryInformationJobObject,
+                SetInformationJobObject, TerminateJobObject,
+            },
+            Threading::{
+                OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+                ResumeThread, THREAD_SUSPEND_RESUME, WaitForSingleObject,
+            },
+        },
+    };
+
+    const CLEANUP_DEADLINE: Duration = Duration::from_secs(10);
+
+    fn owned(handle: HANDLE) -> io::Result<OwnedHandle> {
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: callers transfer a fresh successful Win32 handle exactly once.
+        Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+    }
+
+    pub(super) struct Job(OwnedHandle);
+
+    impl Job {
+        pub(super) fn new() -> io::Result<Self> {
+            // SAFETY: null attributes create a non-inheritable, unnamed job.
+            let job = Self(owned(unsafe {
+                CreateJobObjectW(std::ptr::null(), std::ptr::null())
+            })?);
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // SAFETY: the live owned job and correctly sized structure remain valid.
+            if unsafe {
+                SetInformationJobObject(
+                    job.0.as_raw_handle(),
+                    JobObjectExtendedLimitInformation,
+                    std::ptr::from_ref(&limits).cast(),
+                    size_of_val(&limits) as u32,
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(job)
+        }
+
+        pub(super) fn start(&self, child: &Child) -> io::Result<()> {
+            // SAFETY: both handles are live; the child is still suspended, so it
+            // cannot create a recorder outside the job before assignment.
+            if unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), child.as_raw_handle()) }
+                == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            // Stable std does not expose the primary thread handle. A suspended
+            // freshly created process has not run any user code or spawned peers.
+            // SAFETY: snapshot arguments are documented constants.
+            let snapshot = owned(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) })?;
+            let mut entry = THREADENTRY32 {
+                dwSize: size_of::<THREADENTRY32>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: entry has its required initialized size and is writable.
+            let mut found = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
+            while found != 0 {
+                if entry.th32OwnerProcessID == child.id() {
+                    // SAFETY: this thread belongs to the owned suspended child.
+                    let thread =
+                        owned(unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) })?;
+                    // SAFETY: assignment succeeded before allowing execution.
+                    let count = unsafe { ResumeThread(thread.as_raw_handle()) };
+                    return match count {
+                        1 => Ok(()),
+                        u32::MAX => Err(io::Error::last_os_error()),
+                        _ => Err(io::Error::other(format!(
+                            "unexpected initial thread suspend count {count}"
+                        ))),
+                    };
+                }
+                // SAFETY: snapshot and entry remain live and correctly sized.
+                found = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
+            }
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32) {
+                Err(io::Error::other(
+                    "suspended child thread absent from snapshot",
+                ))
+            } else {
+                Err(error)
+            }
+        }
+
+        fn active(&self) -> io::Result<u32> {
+            let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+            // SAFETY: live job, initialized writable output and exact byte size.
+            if unsafe {
+                QueryInformationJobObject(
+                    self.0.as_raw_handle(),
+                    JobObjectBasicAccountingInformation,
+                    std::ptr::from_mut(&mut info).cast(),
+                    size_of_val(&info) as u32,
+                    std::ptr::null_mut(),
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(info.ActiveProcesses)
+        }
+
+        pub(super) fn stop(&self) -> io::Result<()> {
+            if self.active()? == 0 {
+                return Ok(());
+            }
+            // SAFETY: the private job contains only this fixture invocation.
+            if unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let deadline = Instant::now() + CLEANUP_DEADLINE;
+            while self.active()? != 0 {
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "owned Windows attachment job still contains live processes",
+                    ));
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        }
+
+        fn observe(&self, pid: u32) -> io::Result<OwnedHandle> {
+            // SAFETY: request only query/wait access; retain the handle before
+            // cleanup so final absence cannot accidentally inspect a reused PID.
+            let process = owned(unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                    0,
+                    pid,
+                )
+            })?;
+            let mut member = 0;
+            // SAFETY: both handles are live and member is a writable BOOL.
+            if unsafe {
+                IsProcessInJob(process.as_raw_handle(), self.0.as_raw_handle(), &mut member)
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            assert_ne!(member, 0, "fixture PID {pid} escaped its owned Windows job");
+            assert!(
+                !exited(&process)?,
+                "fixture PID {pid} exited before readiness"
+            );
+            Ok(process)
+        }
+    }
+
+    fn exited(process: &OwnedHandle) -> io::Result<bool> {
+        // SAFETY: process is a live synchronization-capable handle.
+        match unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    pub(super) fn stop_child(child: &mut Child) -> io::Result<()> {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        if let Err(error) = child.kill()
+            && child.try_wait()?.is_none()
+        {
+            return Err(error);
+        }
+        let deadline = Instant::now() + CLEANUP_DEADLINE;
+        while child.try_wait()?.is_none() {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "owned Windows attachment foreground was not reaped",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    fn wait_exited(process: &OwnedHandle) -> io::Result<()> {
+        let deadline = Instant::now() + CLEANUP_DEADLINE;
+        while !exited(process)? {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "owned Windows fixture process handle did not signal exit",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn recorder_and_task_tree_are_removed_after_foreground_failure_or_timeout() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let script = OsStr::new(
+            "$ErrorActionPreference = 'Stop'; \
+             $recorder = (Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID)).ParentProcessId; \
+             $start = [Diagnostics.ProcessStartInfo]::new(); \
+             $start.FileName = $env:SHELL; \
+             $start.Arguments = '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 120'; \
+             $start.UseShellExecute = $false; $start.CreateNoWindow = $true; \
+             $descendant = [Diagnostics.Process]::Start($start); \
+             [IO.File]::WriteAllText($env:TASK_PID, [string]$PID); \
+             [IO.File]::WriteAllText($env:RECORDER_PID, [string]$recorder); \
+             [IO.File]::WriteAllText($env:DESCENDANT_PID, [string]$descendant.Id); \
+             [Console]::Write('tree-ready'); [Console]::Out.Flush(); \
+             while (-not [IO.File]::Exists($env:RELEASE)) { Start-Sleep -Milliseconds 20 }",
+        );
+        for (native, kill_foreground) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            fixture.reset()?;
+            let descendant_pid = fixture.root.path().join("descendant.pid");
+            let mut command = fixture.command(native, &[script], "1");
+            command.env("DESCENDANT_PID", &descendant_pid);
+            let mut process = Process::spawn(&fixture, command, Stdio::null(), false)?;
+            process.wait_bytes(false, b"tree-ready")?;
+            let foreground = process.child.as_ref().expect("owned foreground").id();
+            let mut ids = vec![foreground];
+            for path in [
+                fixture.root.path().join("recorder.pid"),
+                fixture.root.path().join("task.pid"),
+                descendant_pid,
+            ] {
+                let id = fs::read_to_string(path)?
+                    .trim()
+                    .parse::<u32>()
+                    .map_err(io::Error::other)?;
+                assert!(id > 1 && !ids.contains(&id), "distinct live fixture IDs");
+                ids.push(id);
+            }
+            let observed = ids
+                .iter()
+                .map(|pid| process.job.observe(*pid))
+                .collect::<io::Result<Vec<_>>>()?;
+            let job_observer = Job(process.job.0.try_clone()?);
+            assert!(job_observer.active()? >= ids.len() as u32);
+            if kill_foreground {
+                process.child.as_mut().expect("owned foreground").kill()?;
+                assert!(!process.wait()?.status.success());
+                assert!(
+                    exited(&observed[0])?,
+                    "foreground handle did not signal exit"
+                );
+            } else {
+                // The actual long-lived task must hit the same wait error that
+                // aborts ordinary fixtures, without a thirty-second test delay.
+                assert_eq!(
+                    process
+                        .wait_until(Instant::now())
+                        .expect_err("live task timeout")
+                        .kind(),
+                    io::ErrorKind::TimedOut
+                );
+                assert!(!exited(&observed[0])?, "timed-out foreground ended early");
+            }
+            for handle in &observed[1..] {
+                assert!(
+                    !exited(handle)?,
+                    "detached fixture process ended before cleanup"
+                );
+            }
+            let runs = fixture.runs()?;
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0].status.as_bytes(), b"running");
+            if native {
+                fixture.no_fallback()?;
+            }
+            // Exercise the same Drop path used on failure, timeout and panic.
+            drop(process);
+            assert_eq!(job_observer.active()?, 0, "job retains fixture processes");
+            for (pid, handle) in ids.iter().zip(&observed) {
+                wait_exited(handle).map_err(|error| {
+                    io::Error::other(format!("owned PID {pid} survived fixture cleanup: {error}"))
+                })?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(unix)]
