@@ -12,10 +12,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  replay-tool:
+    uses: ./.github/workflows/rust-replay-tool.yml
   application:
     name: Linux assembled CLI and fresh Go reference
+    needs: replay-tool
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-application-qualification
@@ -37,6 +41,10 @@ jobs:
           python-version: '3.14'
           enable-cache: true
 
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+
       - uses: actions/cache@v6
         with:
           path: |
@@ -54,15 +62,30 @@ jobs:
           go mod download
           cargo fetch --locked --manifest-path rust/app/Cargo.toml
 
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.replay-tool.result == 'success' }}
+        with:
+          name: rust-replay-tool-${{ github.run_attempt }}
+          path: .tmp/application-replay-tool
+
+      - name: Restore replay tool executable permission
+        if: ${{ needs.replay-tool.result == 'success' }}
+        run: chmod +x .tmp/application-replay-tool/rust-anything
+
+      - name: Check rejection of incomplete replay and fallback claims
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_replay.py
+
       - name: Qualify the assembled CLI against current Go source
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence "$APPLICATION_EVIDENCE"
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence "$APPLICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/application-replay-tool/rust-anything"
 
       - name: Retain source identity and every check result
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: assembled-cli-linux-${{ github.run_attempt }}
-          path: ${{ env.APPLICATION_EVIDENCE }}/
+          path: |
+            ${{ env.APPLICATION_EVIDENCE }}/
+            !${{ env.APPLICATION_EVIDENCE }}/release-candidate/**
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
@@ -76,5 +99,14 @@ jobs:
             .cache/rust-application-qualification/debug/cron-person
             bin/cron-person-go-reference
             rust/app/NOTICES.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Retain release candidate when built
+        if: ${{ !cancelled() && hashFiles(format('{0}/release-candidate/cron-person', env.APPLICATION_EVIDENCE)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-release-candidate-${{ github.run_attempt }}
+          path: ${{ env.APPLICATION_EVIDENCE }}/release-candidate/cron-person
           if-no-files-found: error
           retention-days: 7

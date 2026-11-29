@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("native_ci", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(NATIVE)
+REPLAY_SPEC = importlib.util.spec_from_file_location("application_replay", ROOT / "rust/reference/application-replay.py")
+REPLAY = importlib.util.module_from_spec(REPLAY_SPEC)
+REPLAY_SPEC.loader.exec_module(REPLAY)
 
 
 def digest(path):
@@ -22,19 +25,23 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def qualify(evidence):
+def qualify(evidence, tool):
     run = NATIVE.Run(SimpleNamespace(evidence=evidence, target="x86_64-unknown-linux-gnu",
                                      goos="linux", goarch="amd64", runner_arch="X64"))
     failures = []
     complete = False
+    replay = REPLAY.ApplicationReplay(run, tool)
 
-    def check(name, argv, timeout=360):
+    def attempt(name, operation):
         try:
-            return run.command(name, argv, timeout=timeout)
+            return operation()
         except Exception as error:
             (run.state / (name + "-failure.log")).write_text(str(error) + "\n")
             failures.append({"name": name, "error": str(error)})
             return None
+
+    def check(name, argv, timeout=360, env=None):
+        return attempt(name, lambda: run.command(name, argv, timeout=timeout, env=env))
 
     try:
         run.identity()
@@ -60,6 +67,8 @@ def qualify(evidence):
         (run.state / "go-reference.json").write_text(json.dumps(provenance, indent=2) + "\n")
         for key in ("CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE", "EXECUTION_GO_REFERENCE"):
             run.env[key] = str(reference)
+        attempt("replay-tool-identity", replay.tool_identity)
+        attempt("fresh-go-cli-replay", lambda: replay.replay("fresh-go-cli-replay", reference))
         cargo = ["cargo", "--manifest-path", "rust/app/Cargo.toml"]
         # Cargo's verb precedes its manifest argument.
         def command(verb, *args):
@@ -71,6 +80,24 @@ def qualify(evidence):
         for suite in ("help", "help_parser", "completion"):
             check("app-" + suite + "-fresh-go", command("test", "--locked", "--offline",
                   "--test", suite, "--", "--ignored"), 600)
+        attempt("native-cli-replay", lambda: replay.replay("native-cli-replay", run.output / "cron-person", True))
+        check("release-notice-tests", ["uv", "run", "--no-project", "python", "-B",
+              "-W", "error::ResourceWarning", "scripts/test_rust_notices.py"])
+        check("release-notice-freshness", ["uv", "run", "--no-project", "python", "-B",
+              "scripts/rust_notices.py", "--check"])
+        release_version = "1.2.3-qualification.1+" + run.command(
+            "release-source-revision", ["git", "rev-parse", "--short", "HEAD"]).decode().strip()
+        release_binary = run.state / "release-candidate/cron-person"
+        helper = ["uv", "run", "--no-project", "python", "-B", "scripts/rust_release.py"]
+        check("release-candidate-build", [*helper, "build", "--target", "linux/amd64",
+              "--version", release_version, "--target-dir", run.target_dir,
+              "--output", release_binary], 2100)
+        check("release-candidate-verify", [*helper, "verify-binary", "--target", "linux/amd64",
+              "--version", release_version, "--binary", release_binary, "--run"])
+        check("release-helper-tests", ["uv", "run", "--no-project", "python", "-B",
+              "-W", "error::ResourceWarning", "scripts/test_rust_release.py"], env=dict(run.env,
+              CRON_PERSON_REQUIRE_LINKED_RELEASE="1", CRON_PERSON_RUST_RELEASE_BINARY=str(release_binary),
+              CRON_PERSON_RUST_RELEASE_VERSION=release_version, CRON_PERSON_RUST_RELEASE_TARGET="linux/amd64"))
         after = {name: digest(ROOT / name) for name in sources}
         if before != after:
             raise RuntimeError("Go reference sources changed during qualification")
@@ -81,7 +108,7 @@ def qualify(evidence):
     finally:
         (run.state / "application-result.json").write_text(
             json.dumps({"complete": complete, "failures": failures, "commands": run.results,
-                        "acceptance": "Linux assembled CLI only; six-host and standalone acceptance remain required"},
+                        "acceptance": "Linux assembled CLI, recorded replay and candidate release checks only; six-host and standalone acceptance remain required"},
                        indent=2) + "\n")
     return failures
 
@@ -89,8 +116,9 @@ def qualify(evidence):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--tool", type=Path, required=True)
     arguments = parser.parse_args()
-    errors = qualify(arguments.evidence)
+    errors = qualify(arguments.evidence, arguments.tool)
     for error in errors:
         print(f"{error['name']}: {error['error']}")
     raise SystemExit(bool(errors))

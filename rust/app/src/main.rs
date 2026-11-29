@@ -1,3 +1,4 @@
+mod build_metadata;
 mod cli;
 mod completion;
 mod help;
@@ -9,10 +10,12 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-// Matches the original unversioned build. Release metadata is wired at cutover.
-const VERSION: &str = "0.0.1";
+// The build script preserves the original unversioned default unless the
+// candidate build helper explicitly supplies a release/development version.
+const VERSION: &str = env!("CRON_PERSON_BUILD_VERSION");
 
 fn main() -> ExitCode {
+    build_metadata::retain();
     original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
     if !std::env::var("RUST_ANYTHING_UNIT_HELP").is_ok_and(|value| value == "original") {

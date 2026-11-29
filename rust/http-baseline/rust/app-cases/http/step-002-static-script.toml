@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/chunk-xqnqd3y6.js"
+path = "/chunk-5m6w50kr.js"
 
 [request.headers]
 X-Dashboard-Token = "fixture-valid-token"

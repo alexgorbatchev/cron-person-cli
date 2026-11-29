@@ -19,64 +19,7 @@ env:
 
 jobs:
   replay-tool:
-    name: Reproduce reviewed HTTP replay tool
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-qualification-tool
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/checkout@v7
-        with:
-          repository: erkamyaman/rust-anything
-          ref: 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b
-          path: .tmp/dashboard-replay-tool-source
-          persist-credentials: false
-
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git/db
-            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
-            .cache/rust-qualification-tool
-          key: qualification-tool-1.100.0-93fb0f1d-${{ hashFiles('rust/tooling/source-attribution.patch') }}
-
-      - name: Install pinned native toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
-
-      - name: Apply only the reviewed source-attribution patch
-        working-directory: .tmp/dashboard-replay-tool-source
-        run: |
-          test "$(git rev-parse HEAD)" = 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b
-          echo '369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb  rust/tooling/source-attribution.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
-          git apply --check "$GITHUB_WORKSPACE/rust/tooling/source-attribution.patch"
-          git apply "$GITHUB_WORKSPACE/rust/tooling/source-attribution.patch"
-
-      - name: Test and build the reviewed tool without installation
-        working-directory: .tmp/dashboard-replay-tool-source
-        run: |
-          cargo test --locked --lib
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo build --locked --bin rust-anything
-          mkdir -p "$GITHUB_WORKSPACE/.tmp/dashboard-replay-tool"
-          cp "$CARGO_TARGET_DIR/debug/rust-anything" "$GITHUB_WORKSPACE/.tmp/dashboard-replay-tool/rust-anything"
-          cd "$GITHUB_WORKSPACE/.tmp/dashboard-replay-tool"
-          ./rust-anything --version > version.txt
-          sha256sum rust-anything > SHA256SUMS
-          cp "$GITHUB_WORKSPACE/rust/tooling/source-attribution.patch" applied.patch
-          printf '%s\n' 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b > upstream-revision.txt
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dashboard-replay-tool-${{ github.run_attempt }}
-          path: .tmp/dashboard-replay-tool/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/rust-replay-tool.yml
 
   dashboard:
     name: Linux dashboard tests, actual HTTP replay and coverage
@@ -122,7 +65,7 @@ jobs:
       - uses: actions/download-artifact@v8
         if: ${{ needs.replay-tool.result == 'success' }}
         with:
-          name: dashboard-replay-tool-${{ github.run_attempt }}
+          name: rust-replay-tool-${{ github.run_attempt }}
           path: .tmp/dashboard-replay-tool
 
       - name: Restore replay tool executable permission

@@ -1,12 +1,14 @@
 ---
 created_on: 2026-11-28 11:30
-last_modified: 2026-11-29 13:08
+last_modified: 2026-11-29 13:48
 status: current
 ---
 
 # Native dashboard HTTP boundary
 
-This ledger is for maintainers integrating the native dashboard server. The preceding native source passes the unchanged 337-request HTTP replay on Linux and its first-party Rust coverage exceeds 90% of lines and functions. A later narrow range-parser repair requires those source-dependent checks to repeat. The complete migration gate, extended original recording, shadow replay, benchmark and final plain-feature checks remain pending. The unit is not accepted for application activation.
+This ledger is for maintainers integrating the native dashboard server. The hosted native Linux qualification at `502d3042e5d53c3cc1f170edf75754f4a292e983` passes all 337 requests against fresh Go, default Rust, plain Rust and instrumented Rust. Both feature-mode suites and strict Clippy pass. First-party coverage is 638/676 lines (94.38%) and 65/71 functions (91.55%); native coverage is 556/592 lines (93.92%) and 59/65 functions (90.77%). [The complete hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46310640189) retains the exact source identities and command results. The complete migration gate, extended original recording, shadow replay, benchmark and other native hosts remain pending. The unit is not accepted for application activation.
+
+The subsequent frontend correction clears a successful save confirmation when a source or task edit changes the draft, while preserving request errors and deletion results until the next action. Bun rebuilt the embedded JavaScript and index HTML; TypeScript checking passes. The initial 34 matched native screenshots were byte-identical to Go, but independent review found this pre-existing stale confirmation in both layouts. Four genuine Go HTTP recordings now agree on all 337 requests, including two with the original portable manifest. Only the generated script URL and actual HTML/JavaScript observations changed; all 300 trap requests remain unchanged. Hosted validation of the new asset and final browser acceptance must repeat before accepting this correction. The earlier 75-case bridge recording remains preserved and stale; its static HTML expectation must be genuinely refreshed through the separately blocked managed-reference recording workflow. It is not an acceptance claim for the updated frontend, and its regression remains enabled.
 
 The parent resumed acceptance after the user approved the managed original-build architecture and cleanup restored capacity under the unchanged 5 GB ceiling. The managed tool remains under implementation and must be independently qualified before activation. Ordinary Go adapter tests now build the actual production CLI offline in invocation-owned scratch when no `DASHBOARD_GO_REFERENCE` is supplied. They resolve the module-selected Go installation before setting local toolchain mode; applying local mode to the PATH launcher had selected Go 1.26.2 instead of the project's Go 1.26.11. Repository discovery no longer assumes temporary files lack a repository ancestor: that one negative subtest skips while naming the actual `go.mod`; the deleted-working-directory case still executes on Unix. The final repaired adapter passes race tests at 94.0% coverage in 2.524 seconds and vet in 0.115 seconds. Earlier normal root tests pass in 47.303 seconds without a supplied executable; the root coverage gate also passes with every Go package above 90%. The final toolchain-selection edit has targeted validation; aggregate checks will repeat before candidate publication. These test-setup repairs do not qualify managed provenance or supersede the pending native runtime checks below.
 
@@ -40,7 +42,7 @@ The original production file is `cmd/cron-person/dashboard.go`. It has no export
 
 | Original surface | Native behavior and evidence |
 | :--- | :--- |
-| `dashboardAssets` | Four exact existing assets are compiled using `include_bytes!`: index HTML, JS, CSS and third-party notices. No frontend file is edited and no Go process is used when serving Rust. |
+| `dashboardAssets` | Four build-generated assets are compiled using `include_bytes!`: index HTML, JS, CSS and third-party notices. Both implementations embed the same React/shadcn bundle, including the save-confirmation correction. No Go process is used when serving Rust. |
 | `newDashboardCommand` | `Server::bind` binds IPv4 loopback, obtains 20 random bytes and encodes a 32-character base32 token. `write_url` writes the URL and flushes. Native tests exercise an actual ephemeral listener, bind collision, write failure, flush failure, real HTTP, idle-connection shutdown and listener closure. CLI dispatch and context/signal policy remain with the parent. |
 | `dashboard.handler` | Security headers cover every response. API requests add `Cache-Control: no-store`, check token before Origin and serialize API operations. Static serving preserves the recorded redirect, MIME, HEAD, cache-precondition and range behavior. The full 337-request replay uses the real native listener. |
 | `dashboard.api` directory listing | GET lists actual store records and emits Go-compatible HTML-escaped JSON. |
@@ -64,7 +66,7 @@ The reference binary is built from `./cmd/cron-person` with `go build -o .state/
 
 The initial 75-case original corpus was recorded twice byte-identically. Both retained originals and `rust/dashboard-rs/cases.jsonl` have SHA-256 `af8aafe95593e939d48551bf484ad87c9fa95e597401eb20ea9f7a9683eba328`. These observations remain unchanged. The input-only generator extends the same first 75 cases to 140 cases with static preconditions/ranges, HTTP method/path cases, request JSON diagnostics and a malformed fixture description. Fresh original recordings of the extension remain pending. No expected original result is fabricated from Rust output.
 
-The separate full HTTP corpus is unchanged and replays all 337 recorded requests against the real native example. Multipart responses contain an actual random boundary and are independently checked semantically by native tests; no corpus normalizer is added.
+The separate full HTTP corpus retains all 337 recorded requests against the real native example. Its frontend refresh changes only the generated script URL, HTML body and JavaScript body, recorded from actual Go four times. The original portable manifest and unrelated replay report are preserved. Multipart responses contain an actual random boundary and are independently checked semantically by native tests; no corpus normalizer is added.
 
 ## Source attribution blocker
 

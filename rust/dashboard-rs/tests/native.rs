@@ -274,7 +274,7 @@ async fn static_headers_ranges_and_paths() {
     let (_, d) = setup();
     for (path, want) in [
         ("/", 200),
-        ("/chunk-xqnqd3y6.js", 200),
+        ("/chunk-5m6w50kr.js", 200),
         ("/chunk-yt31657q.css", 200),
         ("/THIRD_PARTY_NOTICES.txt", 200),
         ("/missing", 404),

@@ -4,3 +4,5 @@ rust/app-cases/** -text -whitespace linguist-generated=true
 rust/http-baseline/rust/app-cases/** -text -whitespace linguist-generated=true
 # Preserve immutable migration recordings byte-for-byte on native Windows hosts.
 rust/**/*.jsonl text eol=lf
+# Dependency notice blocks retain their exact upstream line endings.
+rust/app/THIRD_PARTY_NOTICES.txt -text whitespace=cr-at-eol linguist-generated=true

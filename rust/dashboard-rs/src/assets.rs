@@ -7,7 +7,7 @@ use axum::{
 };
 use hyper::body::Body as _;
 const INDEX: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/index.html");
-const SCRIPT: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/chunk-xqnqd3y6.js");
+const SCRIPT: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/chunk-5m6w50kr.js");
 const STYLE: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/chunk-yt31657q.css");
 const NOTICES: &[u8] =
     include_bytes!("../../../cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt");
@@ -77,7 +77,7 @@ pub(crate) fn serve(request: &Request<Body>) -> Reply {
     let file = path.trim_end_matches('/');
     let (data, mime) = match file {
         "" => (INDEX, "text/html; charset=utf-8"),
-        "/chunk-xqnqd3y6.js" => (SCRIPT, "text/javascript; charset=utf-8"),
+        "/chunk-5m6w50kr.js" => (SCRIPT, "text/javascript; charset=utf-8"),
         "/chunk-yt31657q.css" => (STYLE, "text/css; charset=utf-8"),
         "/THIRD_PARTY_NOTICES.txt" => (NOTICES, "text/plain; charset=utf-8"),
         _ => return error(404, b"404 page not found"),

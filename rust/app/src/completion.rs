@@ -129,6 +129,18 @@ fn expand(template: &str, values: &[&str]) -> String {
 }
 
 fn protocol(args: &[OsString], no_descriptions: bool) {
+    let resolved = help::resolve_command(&args[..args.len() - 1]);
+    // Cobra's Find updates CalledAs on the same request command when the
+    // command being completed is itself a request, including its alias.
+    let no_descriptions = match resolved
+        .unknown_root
+        .as_deref()
+        .and_then(|name| name.to_str())
+    {
+        Some(REQUEST) => false,
+        Some(REQUEST_NO_DESC) => true,
+        _ => no_descriptions,
+    };
     let descriptions = std::env::var_os("CRON_PERSON_COMPLETION_DESCRIPTIONS")
         .filter(|value| !value.is_empty())
         .or_else(|| std::env::var_os("COBRA_COMPLETION_DESCRIPTIONS"));
@@ -137,7 +149,7 @@ fn protocol(args: &[OsString], no_descriptions: bool) {
             .as_deref()
             .and_then(|value| parse_bool(value.as_encoded_bytes()))
             == Some(false);
-    let (choices, directive, error) = choices(args);
+    let (choices, directive, error) = choices(args, resolved);
     if let Some(error) = error {
         let message = [b"[Debug] [Error] ".as_slice(), &error, b"\n"].concat();
         if let Some(path) = std::env::var_os("BASH_COMP_DEBUG_FILE").filter(|path| !path.is_empty())
@@ -200,20 +212,24 @@ fn parse_bool(value: &[u8]) -> Option<bool> {
 
 type Choices = (Vec<String>, u8, Option<Vec<u8>>);
 
-fn choices(args: &[OsString]) -> Choices {
+fn choices(args: &[OsString], resolved: help::ResolvedCommand) -> Choices {
     let last = args[args.len() - 1].as_encoded_bytes();
     let trimmed = &args[..args.len() - 1];
-    let resolved = help::resolve_command(trimmed);
     if let Some(unknown) = &resolved.unknown_root {
         if matches!(unknown.to_str(), Some(REQUEST | REQUEST_NO_DESC)) {
-            // The protocol command itself disables parsing. Only inherited
-            // global flags are known; it has no noun or value completer.
-            let flags = help::completion_flags("");
-            let flags = flags
+            // Executing the request initialized its help flag before disabling
+            // parsing. Complete inherited globals first, then that local flag;
+            // previous arguments neither set flags nor disable completion.
+            let mut flags = help::completion_flags("");
+            for flag in flags.iter_mut().filter(|flag| flag.name == "help") {
+                flag.description = format!("help for {REQUEST}");
+            }
+            let inherited = flags
                 .iter()
                 .filter(|flag| matches!(flag.name, "config" | "store"));
+            let local = flags.iter().filter(|flag| flag.name == "help");
             let choices = if last.starts_with(b"-") && !last.contains(&b'=') {
-                flag_names(flags, &[], last)
+                flag_names(inherited.chain(local), &[], last)
             } else {
                 Vec::new()
             };

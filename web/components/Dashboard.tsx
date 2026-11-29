@@ -13,6 +13,10 @@ interface Document {
   revision: string;
   status: string;
 }
+interface Message {
+  kind: 'saved' | 'error' | 'result';
+  text: string;
+}
 const token = window.location.hash.slice(1);
 async function request(path: string, method = 'GET', body?: Document) {
   const response = await fetch(`/api/${path}`, {
@@ -28,8 +32,12 @@ export function Dashboard() {
   const [path, setPath] = useState('');
   const [doc, setDoc] = useState<Document | null>(null);
   const [content, setContent] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
+  function updateContent(next: string) {
+    setContent(next);
+    if (next !== content) setMessage((current) => (current?.kind === 'saved' ? null : current));
+  }
   async function refresh() {
     setDirectories((await request('directories')) ?? []);
   }
@@ -41,11 +49,11 @@ export function Dashboard() {
   }
   async function action(work: () => Promise<void>) {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       await work();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Request failed');
+      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Request failed' });
     } finally {
       setBusy(false);
     }
@@ -124,13 +132,13 @@ export function Dashboard() {
                 Create, edit, or remove task lines below. Environment assignments and comments are preserved. Saving
                 requires a separate approval before execution.
               </p>
-              <TaskEditor key={doc.revision} content={content} onChange={setContent} disabled={busy} />
+              <TaskEditor key={doc.revision} content={content} onChange={updateContent} disabled={busy} />
               <Label htmlFor="content">Configuration source</Label>
               <Textarea
                 id="content"
                 rows={16}
                 value={content}
-                onChange={(event) => setContent(event.target.value)}
+                onChange={(event) => updateContent(event.target.value)}
                 placeholder={'# A task per line\n0 9 * * * echo hello'}
               />
               <div className="flex gap-3 flex-wrap">
@@ -141,7 +149,7 @@ export function Dashboard() {
                       await request('document', 'PUT', { ...doc, content });
                       await load(doc.dir);
                       await refresh();
-                      setMessage('Saved. Use Allow to approve this configuration.');
+                      setMessage({ kind: 'saved', text: 'Saved. Use Allow to approve this configuration.' });
                     })
                   }
                 >
@@ -182,7 +190,7 @@ export function Dashboard() {
                         await request('document', 'DELETE', doc);
                         setDoc(null);
                         await refresh();
-                        setMessage('Configuration deleted.');
+                        setMessage({ kind: 'result', text: 'Configuration deleted.' });
                       });
                   }}
                 >
@@ -199,7 +207,7 @@ export function Dashboard() {
             </div>
           )}
           <p role="status" className="text-sm whitespace-pre-wrap">
-            {busy ? 'Working…' : message}
+            {busy ? 'Working…' : message?.text}
           </p>
         </section>
       </div>

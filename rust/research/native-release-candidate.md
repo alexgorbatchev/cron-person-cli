@@ -1,0 +1,209 @@
+---
+created_on: 2026-11-29 13:36
+last_modified: 2026-11-29 13:36
+status: current
+---
+
+# Native release candidate verification
+
+This reference is for the migration owner qualifying native build artifacts. The
+existing Go build, development bootstrap, release workflow, installer and
+published-release verifier remain the delivery defaults. The candidate helper
+does not create tags, publish releases, download assets or replace that workflow.
+
+## Version and binary identity
+
+The Rust application keeps the original unversioned output, `0.0.1`. Cargo's
+package version remains independent. Its automatically discovered build script
+accepts one explicit build-time override, `CRON_PERSON_BUILD_VERSION`, validates
+an ASCII semantic version of at most 128 bytes, and obtains the compilation
+target from Cargo's `TARGET`. No runtime environment lookup changes the version.
+Both `--version` and status use the same compiled value. The build script reads
+no other user-owned environment variable and invalid version inputs fail before
+Cargo receives generated compiler directives.
+
+[`scripts/rust_release.py`](../../scripts/rust_release.py) selects:
+
+- No version option: `0.0.1`.
+- `--tag vX.Y.Z`: `X.Y.Z`, including valid prerelease/build identifiers.
+- `--version VERSION`: the explicit validated value.
+- `--development`: `999.0.0-dev--<release>+<revision>`, using the nearest reachable
+  `v[0-9]*` tag without `v`, or `0.0.0` when none exists, and
+  `git rev-parse --short HEAD`. This matches the existing development recipe for
+  its documented release tags. A generated value that is not a semantic version
+  fails instead of entering the binary.
+
+The final executable carries a private NUL-delimited record:
+
+```text
+\0cron-person-native-build-v1\0<VERSION>\0<TARGET>\0end-cron-person-native-build\0
+```
+
+This is offline build identification, not authentication or a new CLI output
+format. Trusted release provenance and checksums remain necessary. The verifier
+requires exactly one record, the expected version and Rust target, and a matching
+ELF, Mach-O or PE machine/platform. It does not trust the archive or binary name.
+Malformed/unsupported headers, duplicate records and absent/truncated records fail.
+Inspection is limited to the six supported 64-bit executable formats and a
+256 MiB binary; it is not a general object-file validator.
+
+The startup reference uses `black_box` alongside `#[used]`. Rust documents that
+[`#[used]` alone does not retain final linked data](https://doc.rust-lang.org/reference/abi.html#the-used-attribute)
+and [`black_box` is a best-effort optimization barrier](https://doc.rust-lang.org/std/hint/fn.black_box.html).
+Final stripped/LTO binaries must therefore pass the byte inspection and real
+startup checks. Source inspection does not establish retention.
+
+The format readers follow the [PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format),
+[ELF definitions](https://go.dev/src/debug/elf/elf.go) and
+[Mach-O load-command definitions](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
+The build-time environment wiring follows [Cargo's build-script interface](https://doc.rust-lang.org/cargo/reference/build-scripts.html).
+
+## Targets and Linux linkage
+
+| Archive target | Rust release target | Additional verification |
+| --- | --- | --- |
+| `linux/amd64` | `x86_64-unknown-linux-gnu` | ELF machine 62; no claimed glibc-version floor |
+| `linux/arm64` | `aarch64-unknown-linux-musl` | ELF machine 183; neither `PT_INTERP` nor `PT_DYNAMIC` allowed |
+| `darwin/amd64` | `x86_64-apple-darwin` | Executable Mach-O, macOS load-command platform |
+| `darwin/arm64` | `aarch64-apple-darwin` | Executable Mach-O, macOS load-command platform |
+| `windows/amd64` | `x86_64-pc-windows-msvc` | Executable PE32+, AMD64 machine |
+| `windows/arm64` | `aarch64-pc-windows-msvc` | Executable PE32+, ARM64 machine |
+
+The Linux split follows the actual published
+[`v1.0.0` assets](https://github.com/alexgorbatchev/cron-person-cli/releases/tag/v1.0.0),
+inspected without execution:
+
+| Archive | SHA-256 | Observed ELF linkage |
+| --- | --- | --- |
+| `cron-person_1.0.0_linux_amd64.tar.gz` | `d00595acfe36f181293b5938996c300e80031a087cc6d095b0f3e1acd14c22ee` | Both `PT_INTERP` and `PT_DYNAMIC` |
+| `cron-person_1.0.0_linux_arm64.tar.gz` | `9e33ea43342535e68dbacc389d6b5bfd838181c1b3c9b467cac94733082dc254` | Neither segment |
+
+The retained parent receipt records binary hashes, sizes and segment types. The
+GoReleaser configuration has no `CGO_ENABLED` override; its absence cannot prove
+static linkage because [the Go builder inherits its environment](https://goreleaser.com/customization/builds/builders/go/).
+The existing library/application qualification workflow's GNU ARM64 target does
+not establish release equivalence. Release qualification must separately provide
+the ARM64 musl standard library and linker, build the linked binary, inspect its
+program headers and execute it on native Linux ARM64. No local target install or
+linker provision is part of this source handoff. Minimum glibc/macOS/Windows
+runtime and native SDK compatibility remain separate qualification requirements.
+
+## Hosted binary proof
+
+Run from the repository root on each of the six native hosts, using the existing
+pinned toolchain, restored dependency caches and invocation-owned output paths.
+`CARGO_TARGET_DIR` must name the host controller's existing target root. The
+release target/linker and locked dependencies must already be provisioned; the
+helper uses `--locked --offline` and does not install dependencies. The helper
+sets stripping, thin LTO and one codegen unit only for its build subprocess.
+
+The following POSIX example qualifies Linux amd64. Adapt environment assignment
+syntax on Windows, use the table's native target, and use `.exe` in its output
+path. Passing a foreign target to `verify-binary --run` fails.
+
+```sh
+uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s scripts -p test_rust_release.py -v
+cargo test --manifest-path rust/app/Cargo.toml --locked --offline --test build_metadata
+
+uv run --no-project python -B scripts/rust_release.py plan --tag v1.2.3
+uv run --no-project python -B scripts/rust_release.py build \
+  --target linux/amd64 --tag v1.2.3 \
+  --target-dir "$CARGO_TARGET_DIR" --output "$RUNNER_TEMP/native-release/cron-person"
+uv run --no-project python -B scripts/rust_release.py verify-binary \
+  --target linux/amd64 --version 1.2.3 \
+  --binary "$RUNNER_TEMP/native-release/cron-person" --run
+
+CRON_PERSON_REQUIRE_LINKED_RELEASE=1 \
+CRON_PERSON_RUST_RELEASE_BINARY="$RUNNER_TEMP/native-release/cron-person" \
+CRON_PERSON_RUST_RELEASE_VERSION=1.2.3 \
+CRON_PERSON_RUST_RELEASE_TARGET=linux/amd64 \
+uv run --no-project python -B -W error::ResourceWarning -m unittest discover \
+  -s scripts -p test_rust_release.py -k LinkedReleaseProof -v
+```
+
+The first Python command exercises nonrunnable object-format fixtures, real Git
+version selection, actual archive/checksum I/O and Linux SIGTERM cleanup. Its
+linked-release case explicitly skips without all artifact inputs. The last
+command requires them and fails if absent; it verifies the actual final binary,
+runs `--version` with a missing Go reference and an empty fallback receipt,
+rejects wrong expected architecture/version and an appended duplicate marker,
+and checks both packaged aliases preserve the binary hash. It supplements the
+Rust integration test's real version/status consistency; it does not replace
+application, HTTP, CLI, coverage or platform acceptance.
+
+The helper catches SIGTERM/SIGINT during an owned command, restores prior handlers
+and stops its Unix process group on exceptional exit. Escalation still completes
+when the leader exits before a redirected TERM-ignoring descendant. The Linux
+regression uses a real subprocess tree, socket readiness and a temporary subreaper
+to prove death/reaping without leaving fixtures. Windows cleanup uses `taskkill`
+with tree termination and direct-child reaping. Windows forced termination that
+bypasses Python's signal handling requires the hosting runner's process cleanup;
+the Linux regression does not establish Windows cancellation acceptance.
+
+After every target passes, rerun version selection/build with `--development`
+on a native host and verify the resulting version identically. Keep development
+and release binaries in separate output paths. Record elapsed commands, toolchain,
+host architecture, source revision, final binary hash, external runtime libraries
+and the complete test results before accepting the candidate.
+
+## Archive verification and future integration
+
+For each target, `package` emits the existing versioned and unversioned archive
+names, uses ZIP for Windows and tar.gz for Unix, and includes the binary at the
+archive root. It retains the repository license/readme, existing Rust source-port
+notices under their established names, and the embedded frontend's notices.
+These notices do not replace a complete dependency-license collection; that
+collection must be qualified before publication. Existing archives are preserved;
+partial archives created by a failing invocation are removed.
+
+With binaries outside an otherwise empty asset directory:
+
+```sh
+uv run --no-project python -B scripts/rust_release.py package \
+  --target linux/amd64 --version 1.2.3 \
+  --binary "$RUNNER_TEMP/native-release/cron-person" --directory "$RUNNER_TEMP/native-assets"
+```
+
+Repeat for all six qualified binaries into that directory, then:
+
+```sh
+uv run --no-project python -B scripts/rust_release.py checksums \
+  --version 1.2.3 --directory "$RUNNER_TEMP/native-assets"
+uv run --no-project python -B scripts/rust_release.py verify-assets \
+  --version 1.2.3 --directory "$RUNNER_TEMP/native-assets"
+```
+
+Verification requires exactly twelve archives plus `checksums.txt`, checks every
+archive's actual executable identity/target, rejects duplicate or linked binary
+members, and validates all archive hashes. Independent archive failures are
+reported together. It does not verify the GitHub workflow run or release API.
+
+The existing [`scripts/verify-release`](../../scripts/verify-release/main.go)
+continues accepting Go releases through Go build information. Its future native
+integration seam is `checkBinary`: preserve successful Go build-info validation
+and its version/target errors, and add strict native object/identity inspection
+only when no Go build information exists. That inspection should use Go's
+`debug/elf`, `debug/macho` and `debug/pe` packages and the private record contract,
+so ordinary `just verify-release` acquires no Python requirement. Existing workflow
+success, inventory, checksum and native startup checks remain mandatory. Test both
+real old Go releases and every new native target before that cutover. No existing
+verifier, workflow, build recipe, installer or skill command changes in this candidate.
+
+## Current evidence boundary
+
+Source formatting and Python AST parsing pass. All 15 nonlinked Python tests
+pass; the remaining linked-release proof explicitly skips without a candidate.
+The genuine Linux SIGTERM subprocess regression includes descendant cleanup.
+Ten offline notice-inventory tests pass. The actual deterministic inventory
+covers 118 third-party packages and 333 normal/build target edges, retaining 85
+unique exact source texts; all 13 local resolved feature sets are empty. Its
+freshness check passes. This inventories source notices and does not assert
+per-target linkage or legal compliance. Source-port/frontend notices remain
+packaged separately.
+
+The assembled hosted application controller now requires a stripped/thin-LTO
+nondefault-version candidate and runs the actual linked proof with missing
+artifacts treated as failure. Rust tests/Clippy/coverage, final identity retention,
+six native linked builds, packaged startup and existing Go verifier integration
+remain pending. No local Rust compilation, release publication or pipeline
+cutover is claimed.

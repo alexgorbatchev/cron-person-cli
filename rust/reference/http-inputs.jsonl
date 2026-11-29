@@ -1,6 +1,6 @@
 {"name":"step-000-static-index","method":"GET","path":"/","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-000-static-index"}}
 {"name":"step-001-static-style","method":"GET","path":"/chunk-yt31657q.css","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-001-static-style"}}
-{"name":"step-002-static-script","method":"GET","path":"/chunk-xqnqd3y6.js","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-002-static-script"}}
+{"name":"step-002-static-script","method":"GET","path":"/chunk-5m6w50kr.js","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-002-static-script"}}
 {"name":"step-003-static-notices","method":"GET","path":"/THIRD_PARTY_NOTICES.txt","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-003-static-notices"}}
 {"name":"step-004-static-head","method":"HEAD","path":"/","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-004-static-head"}}
 {"name":"step-005-static-missing","method":"GET","path":"/missing","headers":{"X-Dashboard-Token":"fixture-valid-token","X-Scenario-Step":"step-005-static-missing"}}

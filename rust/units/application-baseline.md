@@ -1,12 +1,22 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-28 11:29
+last_modified: 2026-11-29 13:49
 status: current
 ---
 
 # Application characterization boundary
 
 This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook, directory, overall status, task-list and crontab operations natively; unported command forms still delegate to Go.
+
+## Assembled candidate qualification
+
+The current candidate additionally routes execution, attachment, history/log/follow, metadata/completion and the embedded dashboard natively. These assembled routes remain under qualification; earlier checkpoint counts below apply to their recorded snapshots. Hosted application run 46311969863 compiles and passes formatting, strict Clippy and fresh Go help/parser comparisons. It retains the failing custom-TZif history regression and exposes a hidden completion help-flag difference. The latter has a source repair with fresh original characterization, awaiting execution. Other native hosts and standalone acceptance remain open.
+
+The Linux application controller now reproduces the reviewed comparator through the shared replay-tool workflow, verifies its upstream revision, source patch and executable checksum, and runs the original 556-case corpus in invocation-owned copies. Fresh Go must match every original observation. Rust must have only exact approved authorization-data differences and measured fallback counters of zero cases out of 556, with zero rate. The two history authorization diagnostics extend the same existing approval; history record/timezone behavior has no waiver. Original recordings and raw comparator reports remain intact. Three adversarial acceptance tests reject partial replay, stale approvals and incomplete/nonzero fallback measurements; they pass locally.
+
+The controller independently retains formatting, compilation, strict Clippy, full tests and fresh Go matrices even when another phase fails. It additionally checks deterministic dependency notices, builds a stripped/thin-LTO candidate with an explicit nondefault version and requires inspection and native startup of that final file. Missing linked artifacts fail the hosted proof. The new phases require actual hosted execution; source wiring is not a passing result. The default build, installed command and release pipeline remain Go. The current frontend refresh also requires new 337-request HTTP replay, matched browser captures and independent review; the separate bridge recording/gate remains blocked on managed-reference qualification.
+
+Local checks for this source candidate pass normal Go tests in 47.762 seconds, vet in 0.596 seconds, scoped Rust formatting, workflow actionlint and the operating skill validator. Python release tests pass 15 cases with one explicit skip for the unavailable linked executable; notice tests pass all ten and the actual locked offline inventory freshness check passes. No local Rust compilation, execution or coverage is asserted for these changes.
 
 ## Native crontab checkpoint
 

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 12:28
-last_modified: 2026-11-29 13:16
+last_modified: 2026-11-29 13:48
 status: current
 ---
 
@@ -128,6 +128,12 @@ The next assembled Linux qualification passed the skill callback case and stoppe
 The repair requires the absence of a recognized value flag before generating command-name suggestions. It preserves existing flag parsing, error precedence, command discovery and positional callbacks. Twenty-four prepared native regressions cover root and command groups with separate/inline values and a boolean value after `--`. The genuine matrix adds eight delimiter/value forms across all 29 paths and both aliases, including unknown flags and completed values: 1,015 total invocations.
 
 The retained current Go oracle executed that entire matrix plus 94 exact callback/delimiter contracts twice, producing 2,218 byte-identical replies in 6.326 s. Every exact exit/stdout/stderr contract passed in each pass; aggregate observation SHA256 was `84d1084e9eda5fbc4e5649489c1612c867f70698ed8c9d6de6b52952b6e980b3`. The repair was formatted and reviewed from source; no Rust executable was built or run locally. Repaired Rust parity, strict Clippy and coverage remain pending hosted qualification.
+
+## Hidden completion request follow-up
+
+Assembled Linux run 46311969863 passes the delimiter repair, build, formatting and strict Clippy, but fresh completion reaches `__complete __complete --`: Rust omits Go's initialized `--help` suggestion. The source-derived repair preserves that local flag even with flag parsing disabled, lists inherited config/store flags before help and resolves nested aliases before selecting descriptions. A nested `__completeNoDesc` suppresses descriptions; a nested `__complete` restores them regardless of the outer request alias.
+
+The frozen source adds 252 exact native process contracts and expands the fresh-Go matrix to 1,867 inputs across all 31 command paths. Two actual Go passes produce 4,238 byte-identical replies in 11.921 seconds, aggregate SHA256 `5f14d0aae76e00aa6c17c064a0c4412ffbf55e989c59e75e364763991e667df6`. Scoped formatting and whitespace pass. These are original observations and source checks; the repaired Rust process contracts, matrix, strict Clippy and coverage remain pending hosted qualification. No known difference or original corpus was changed. The completed Go oracle was retired after all consumers released it, with its provenance and cleanup receipt retained.
 
 ## Cleanup and handoff
 

@@ -85,6 +85,6 @@ clean:
 setup:
     go mod download
 
-# Qualify the assembled Rust migration CLI on native Linux x64 after fetching its locked dependencies
-rust-app-qualification evidence:
-    uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence {{ quote(evidence) }}
+# Qualify the native Linux x64 candidate using an attributed replay-tool artifact
+rust-app-qualification evidence tool:
+    uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence {{ quote(evidence) }} --tool {{ quote(tool) }}

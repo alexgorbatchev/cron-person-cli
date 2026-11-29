@@ -12,7 +12,7 @@ const document = (content = cronText, revision = hash(cronText), status = "allow
 const docPath = "/api/document?dir=%7Bproject%7D";
 request("static-index", "GET", "/");
 request("static-style", "GET", "/chunk-yt31657q.css");
-request("static-script", "GET", "/chunk-xqnqd3y6.js");
+request("static-script", "GET", "/chunk-5m6w50kr.js");
 request("static-notices", "GET", "/THIRD_PARTY_NOTICES.txt");
 request("static-head", "HEAD", "/");
 request("static-missing", "GET", "/missing");

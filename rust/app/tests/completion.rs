@@ -37,6 +37,8 @@ const PATHS: &[&str] = &[
     "task list",
     "task log",
     "task run",
+    "__complete",
+    "__completeNoDesc",
 ];
 
 fn native() -> &'static Path {
@@ -285,6 +287,73 @@ fn error_debug_file_appends_only_completion_errors() {
 }
 
 #[test]
+fn hidden_protocol_command_retains_help_and_its_resolved_alias() {
+    let fixture = tempfile::tempdir().expect("create hidden completion fixture");
+    let log = fixture.path().join("fallback.log");
+    for request in ["__complete", "__completeNoDesc"] {
+        for target in ["__complete", "__completeNoDesc"] {
+            for previous in [
+                vec![],
+                vec!["--help=false"],
+                vec!["--help=invalid"],
+                vec!["--unknown"],
+                vec!["--store"],
+                vec!["--"],
+                vec!["word"],
+                vec!["__complete"],
+                vec!["__completeNoDesc"],
+            ] {
+                for partial in ["-", "--", "--h", "-h", "--help=", "--missing=", ""] {
+                    let mut values = args(&[request, target]);
+                    values.extend(args(&previous));
+                    values.push(partial.into());
+                    let result = execute(command(native(), &values, "1", &log), &log);
+                    assert!(result.status.success(), "{values:?}");
+                    let flag_completion = partial.starts_with('-') && !partial.contains('=');
+                    let mut expected = String::new();
+                    if flag_completion {
+                        for (name, description) in [
+                            (
+                                "--config",
+                                "Path to custom configuration file (default: $XDG_CONFIG_HOME/cron-person/config.json)",
+                            ),
+                            (
+                                "--store",
+                                "Path to custom authorization state file (default: $XDG_STATE_HOME/cron-person/allowed.json)",
+                            ),
+                            ("--help", "help for __complete"),
+                            ("-h", "help for __complete"),
+                        ] {
+                            if name.starts_with(partial) {
+                                expected.push_str(name);
+                                if target == "__complete" {
+                                    expected.push('\t');
+                                    expected.push_str(description);
+                                }
+                                expected.push('\n');
+                            }
+                        }
+                    }
+                    expected.push_str(if flag_completion { ":4\n" } else { ":0\n" });
+                    assert_eq!(result.stdout, expected.as_bytes(), "{values:?}");
+                    assert_eq!(
+                        result.stderr,
+                        if flag_completion {
+                            b"Completion ended with directive: ShellCompDirectiveNoFileComp\n"
+                                .as_slice()
+                        } else {
+                            b"Completion ended with directive: ShellCompDirectiveDefault\n"
+                                .as_slice()
+                        },
+                        "{values:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
 fn current_go_version_and_all_shell_variants() {
     let go = reference();
@@ -365,6 +434,31 @@ fn current_go_dynamic_protocol_matrix() {
                 values.extend(path.split_whitespace().map(str::to_owned));
                 values.extend(args(&suffix));
                 compare(&go, &values, "1", &log, &[]);
+            }
+            for target in ["__complete", "__completeNoDesc"] {
+                for partial in ["", "--", "--help=", "--missing=", "-h"] {
+                    let mut values = args(&[request]);
+                    values.extend(path.split_whitespace().map(str::to_owned));
+                    values.extend(args(&[target, partial]));
+                    compare(&go, &values, "1", &log, &[]);
+                }
+            }
+        }
+        for target in ["__complete", "__completeNoDesc"] {
+            for previous in [
+                vec!["--help=false"],
+                vec!["--help=invalid"],
+                vec!["--unknown"],
+                vec!["--store"],
+                vec!["--"],
+                vec!["word"],
+            ] {
+                for partial in ["", "-", "--", "--h", "-h", "--help=", "--missing="] {
+                    let mut values = args(&[request, target]);
+                    values.extend(args(&previous));
+                    values.push(partial.into());
+                    compare(&go, &values, "1", &log, &[]);
+                }
             }
         }
         for words in [
