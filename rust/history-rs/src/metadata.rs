@@ -1,11 +1,6 @@
 //! Go history's persisted schema, including ordered fields and byte replacement.
 use crate::history::{Error, GoString, Result, Run, Time};
-use serde::{
-    Deserialize, Deserializer,
-    de::{MapAccess, Visitor},
-};
 use serde_json::value::RawValue;
-use std::fmt;
 
 fn string(value: &GoString) -> String {
     let mut out = String::from("\"");
@@ -19,10 +14,9 @@ fn string(value: &GoString) -> String {
                 '\t' => out.push_str("\\t"),
                 '\u{8}' => out.push_str("\\b"),
                 '\u{c}' => out.push_str("\\f"),
-                '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => {
-                    out.push_str(&format!("\\u{:04x}", ch as u32))
+                c if c < ' ' || matches!(c, '<' | '>' | '&' | '\u{2028}' | '\u{2029}') => {
+                    out.push_str(&format!("\\u{:04x}", c as u32))
                 }
-                c if c < ' ' => out.push_str(&format!("\\u{:04x}", c as u32)),
                 c => out.push(c),
             }
         }
@@ -98,29 +92,6 @@ fn encode_time(time: &Time) -> Result<String> {
     Ok(string(&time.format().into()))
 }
 
-struct Fields(Vec<(String, Box<RawValue>)>);
-impl<'de> Deserialize<'de> for Fields {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        struct Object;
-        impl<'de> Visitor<'de> for Object {
-            type Value = Fields;
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("an object")
-            }
-            fn visit_map<M: MapAccess<'de>>(
-                self,
-                mut map: M,
-            ) -> std::result::Result<Fields, M::Error> {
-                let mut fields = Vec::new();
-                while let Some(entry) = map.next_entry()? {
-                    fields.push(entry);
-                }
-                Ok(Fields(fields))
-            }
-        }
-        d.deserialize_map(Object)
-    }
-}
 fn text(bytes: &[u8]) -> String {
     let mut out = GoString(bytes.to_vec()).text().into_bytes();
     let mut i = 0;
@@ -186,9 +157,10 @@ fn fields(bytes: &[u8], owner: &str) -> Result<Vec<(String, Box<RawValue>)>> {
     let raw: Box<RawValue> = serde_json::from_str(&text).expect("validated JSON");
     match kind(raw.get()) {
         "null" => Ok(Vec::new()),
-        "object" => Ok(serde_json::from_str::<Fields>(&text)
-            .expect("object already validated")
-            .0),
+        "object" => Ok(
+            tuple_vec_map::deserialize(&mut serde_json::Deserializer::from_str(&text))
+                .expect("object already validated"),
+        ),
         _ => Err(type_error(raw.get(), owner, "", "")),
     }
 }

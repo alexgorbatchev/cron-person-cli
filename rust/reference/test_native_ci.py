@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("native_ci", Path(__file__).with_name("native-ci.py"))
 native_ci = importlib.util.module_from_spec(spec)
@@ -86,6 +86,22 @@ class ControllerTests(unittest.TestCase):
                 self.runner.command("timeout", [sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.1)
         self.assertIsNotNone(children[0].poll())
         self.assertFalse((self.runner.state / "timeout.log").exists())
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_zombie_group_permission_error_reaps_leader_then_retries(self):
+        child = Mock(pid=123)
+        with patch.object(native_ci.os, "killpg", side_effect=[PermissionError(), ProcessLookupError(), ProcessLookupError()]) as kill:
+            self.runner.stop(child)
+        self.assertGreaterEqual(child.poll.call_count, 2)
+        self.assertEqual(kill.call_count, 3)
+        child.wait.assert_called_once_with(timeout=2)
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_inaccessible_live_group_is_not_reported_as_cleaned(self):
+        child = Mock(pid=123)
+        with patch.object(native_ci.os, "killpg", side_effect=PermissionError("group still inaccessible")):
+            with self.assertRaisesRegex(PermissionError, "still inaccessible"):
+                self.runner.stop(child)
 
     def test_jsonl_keeps_unicode_separators_inside_values(self):
         value = {"ok": "a\u0085b\u2028c\u2029d"}

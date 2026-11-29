@@ -62,16 +62,25 @@ fn filesystem_failures_and_owned_cleanup() {
         mkdir_all(&file.join("deeper"))
             .unwrap_err()
             .to_string()
-            .contains("not a directory")
+            .contains(if cfg!(windows) {
+                "cannot find the path"
+            } else {
+                "not a directory"
+            })
     );
     assert_eq!(read_json(&file).unwrap(), b"bytes");
     assert!(read_json(&dir).unwrap_err().to_string().contains("reading"));
-    let mut reader = read_output(&dir).unwrap();
-    assert!(
-        Error::from_io(reader.read(&mut [0; 8]).unwrap_err())
-            .to_string()
-            .contains("read")
-    );
+    #[cfg(unix)]
+    {
+        let mut reader = read_output(&dir).unwrap();
+        assert!(
+            Error::from_io(reader.read(&mut [0; 8]).unwrap_err())
+                .to_string()
+                .contains("read")
+        );
+    }
+    #[cfg(windows)]
+    assert_eq!(read_output(&dir).err().unwrap().raw_os_error(), Some(5));
     assert!(
         write_json(&dir.join("absent/meta.json"), b"{}")
             .unwrap_err()

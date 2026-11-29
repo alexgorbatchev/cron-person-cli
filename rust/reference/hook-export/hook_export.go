@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/alexgorbatchev/cron-person-cli/internal/hook"
@@ -110,6 +111,11 @@ func Scenario(input string) (result string, resultErr error) {
 	if err != nil {
 		return "", err
 	}
+	defer func() {
+		if resultErr != nil {
+			resultErr = errors.New(strings.ReplaceAll(resultErr.Error(), root, "{ROOT}"))
+		}
+	}()
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(root)) }()
 	cwd, err := os.Getwd()
 	if err != nil {

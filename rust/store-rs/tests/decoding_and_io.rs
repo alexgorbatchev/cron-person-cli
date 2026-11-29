@@ -1,5 +1,8 @@
 use std::fs;
 use store_rs::store::Store;
+#[cfg(unix)]
+#[path = "../../reference/path-fixture.rs"]
+mod path_fixture;
 
 #[test]
 fn load_io_failures_and_wrong_record_types() {
@@ -17,18 +20,16 @@ fn load_io_failures_and_wrong_record_types() {
 #[test]
 #[cfg(unix)]
 fn native_error_context_preserves_filename_bytes() {
-    use std::os::unix::ffi::OsStringExt;
     let temp = tempfile::tempdir().unwrap();
-    let path = temp
-        .path()
-        .join(std::ffi::OsString::from_vec(b"allowed-\xff.json".to_vec()));
+    let path = path_fixture::create(temp.path(), b"allowed-\xff.json", |path| {
+        fs::write(path, b"{")
+    });
     let prefix = [
         b"loading store from ".as_slice(),
         path.as_os_str().as_encoded_bytes(),
         b": ",
     ]
     .concat();
-    fs::write(&path, b"{").unwrap();
     let error = Store::new(&path).err().unwrap();
     assert!(error.error_bytes().starts_with(&prefix));
     fs::write(&path, b"[]").unwrap();
@@ -46,10 +47,7 @@ fn native_error_context_preserves_filename_bytes() {
     );
     assert!(!error.windows(3).any(|b| b == b"\xef\xbf\xbd"));
 
-    let dir = temp
-        .path()
-        .join(std::ffi::OsString::from_vec(b"project-\xff".to_vec()));
-    fs::create_dir(&dir).unwrap();
+    let dir = path_fixture::create(temp.path(), b"project-\xff", |path| fs::create_dir(path));
     let store = Store::new(temp.path().join("other.json")).unwrap();
     let cronrc = dir.join(".cronrc");
     let expected = [

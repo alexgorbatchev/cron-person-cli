@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 10:41
+last_modified: 2026-11-29 15:04
 status: current
 ---
 
@@ -104,6 +104,20 @@ diagnostics and deleted-cwd behavior are not normalized to Linux. Filesystems
 that reject invalid UTF-8 names must produce matching native Go/Rust errno;
 the remaining process checks execute with valid Unicode names. A rejected path
 does not certify successful raw-path execution.
+
+The cronrc corpus follows the same rule: its immutable Linux filesystem results
+are asserted only on Linux, while every host compares all inputs with fresh Go.
+Raw filename integration tests use Unicode only after Darwin reports its native
+invalid-encoding error; they retain their I/O assertions and report that limit.
+Store fixtures resolve their temporary root once and normalize its JSON-escaped
+spelling, so macOS symlinks and Windows backslashes do not become false results.
+Hook-export setup errors retain their actual operation, failing path and errno;
+only the invocation-owned temporary root is normalized to `{ROOT}`.
+
+Unix controller cleanup reaps an exited leader before signaling its remaining
+process group. A Darwin permission error is retried after reaping; only a missing
+group counts as finished cleanup. An inaccessible live group still fails.
+Comparison artifacts retain every mismatch as well as the first ten summaries.
 
 Windows crontab process execution is **not accepted**: the published native API
 and its process fixtures are Unix-only. Its Windows job verifies the text API;

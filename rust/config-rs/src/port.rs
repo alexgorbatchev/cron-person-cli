@@ -34,10 +34,6 @@ pub fn defaults() -> Result<String, String> {
     Ok(result(Config::default()))
 }
 
-fn fixture_error(error: std::io::Error) -> String {
-    error.to_string()
-}
-
 /// Exercise the same real file scenarios as the Go reference adapter.
 pub fn load_case(data: String, kind: String) -> Result<String, String> {
     let data: Vec<u8> = data
@@ -50,14 +46,14 @@ pub fn load_case(data: String, kind: String) -> Result<String, String> {
     let dir = tempfile::Builder::new()
         .prefix("cron-person-config-rust-")
         .tempdir()
-        .map_err(fixture_error)?;
+        .map_err(|error| error.to_string())?;
     let mut path = dir.path().join("config.json");
     match kind.as_str() {
-        "file" => std::fs::write(&path, data).map_err(fixture_error)?,
-        "directory" => std::fs::create_dir(&path).map_err(fixture_error)?,
+        "file" => std::fs::write(&path, data).map_err(|error| error.to_string())?,
+        "directory" => std::fs::create_dir(&path).map_err(|error| error.to_string())?,
         "missing" => (),
         "parent-file" => {
-            std::fs::write(&path, []).map_err(fixture_error)?;
+            std::fs::write(&path, []).map_err(|error| error.to_string())?;
             path = path.join("config.json");
         }
         _ => return Err("invalid file kind".into()),
@@ -67,7 +63,7 @@ pub fn load_case(data: String, kind: String) -> Result<String, String> {
             .to_string()
             .replace(path.to_string_lossy().as_ref(), "CONFIG")
     });
-    let cleanup = dir.close().map_err(fixture_error);
+    let cleanup = dir.close().map_err(|error| error.to_string());
     loaded.and_then(|config| cleanup.map(|()| result(config)))
 }
 

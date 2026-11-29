@@ -8,7 +8,7 @@ pub struct Error {
     action: &'static str,
     path: PathBuf,
     detail: String,
-    source: Option<filelock_rs::filelock::Error>,
+    source: Option<Box<filelock_rs::filelock::Error>>,
 }
 impl Error {
     pub(super) fn message(action: &'static str, path: &Path, message: String) -> Self {
@@ -21,7 +21,7 @@ impl Error {
     }
     pub(super) fn reading(path: &Path, operation: &'static str, error: io::Error) -> Self {
         Self {
-            source: Some(error.into()),
+            source: Some(Box::new(error.into())),
             ..Self::message("reading", path, operation.into())
         }
     }
@@ -48,6 +48,6 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.source.as_ref().map(|source| source as _)
+        self.source.as_deref().map(|source| source as _)
     }
 }

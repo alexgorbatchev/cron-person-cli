@@ -2,6 +2,8 @@
 #[cfg(feature = "bridge")]
 #[path = "lib.rs"]
 mod bridge;
+#[cfg(unix)]
+mod platform;
 #[cfg(feature = "bridge")]
 pub use bridge::*;
 

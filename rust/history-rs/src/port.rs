@@ -1,15 +1,17 @@
 //! Data adapters that exercise the native history implementation.
 #![forbid(unsafe_code)]
-use crate::{history::*, platform};
-use base64::{Engine, engine::general_purpose::STANDARD};
-use std::{collections::BTreeMap, fs, io::Write};
+use crate::history::*;
+use base64::{
+    Engine,
+    engine::{GeneralPurpose, GeneralPurposeConfig, general_purpose::STANDARD},
+};
+use std::{fs, io::Write};
+const BASE64: GeneralPurpose = GeneralPurpose::new(
+    &base64::alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
+);
 fn unbase64(value: String) -> std::result::Result<Vec<u8>, base64::DecodeError> {
-    use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
-    GeneralPurpose::new(
-        &base64::alphabet::STANDARD,
-        GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
-    )
-    .decode(
+    BASE64.decode(
         value
             .bytes()
             .filter(|b| !matches!(b, b'\r' | b'\n'))
@@ -23,11 +25,7 @@ pub fn task_id_bytes(dir: String, command: String) -> std::result::Result<String
 }
 pub fn store_dir_bytes(path: String) -> std::result::Result<String, String> {
     let path = unbase64(path).map_err(|_| "invalid path base64")?;
-    Ok(
-        STANDARD.encode(platform::bytes(&dir_for_store(platform::path(
-            &path.into(),
-        )))),
-    )
+    Ok(STANDARD.encode(crate::paths::store_bytes(&path, cfg!(windows))))
 }
 pub fn decode_run(data: String) -> std::result::Result<String, String> {
     let data = unbase64(data).map_err(|_| "invalid data base64")?;
@@ -46,25 +44,12 @@ pub fn scenario(name: String) -> std::result::Result<String, String> {
     scenario_inner(&name).map_err(|e| e.to_string())
 }
 fn scenario_inner(name: &str) -> Result<String> {
-    if ![
-        "success",
-        "failed",
-        "signal",
-        "spawn",
-        "reject",
-        "truncated",
-        "interleave",
-        "partial",
-        "bytes",
-    ]
-    .contains(&name)
-    {
-        return Err(Error::new("unknown scenario"));
+    match name {
+        "success" | "failed" | "signal" | "spawn" | "reject" | "truncated" | "interleave"
+        | "partial" | "bytes" => (),
+        _ => return Err(Error::new("unknown scenario")),
     }
-    let root = tempfile::Builder::new()
-        .prefix("rust-history-port-")
-        .tempdir()
-        .map_err(|e| Error::new(e.to_string()))?;
+    let root = tempfile::tempdir().map_err(|e| Error::new(e.to_string()))?;
     let log = Log::new(root.path());
     let mut options = StartOptions {
         dir: "/srv/a<&>".into(),
@@ -86,11 +71,8 @@ fn scenario_inner(name: &str) -> Result<String> {
     let read = |path: &std::path::Path| fs::read(path).map_err(|e| Error::new(e.to_string()));
     let initial = read(&run_dir.join(META))?;
     let task = read(&run_dir.parent().unwrap().join(TASK))?;
-    let write = |mut writer: StreamWriter, bytes: &[u8]| {
-        writer
-            .write_all(bytes)
-            .map_err(|e| Error::new(e.to_string()))
-    };
+    let write =
+        |mut writer: StreamWriter, bytes: &[u8]| writer.write_all(bytes).map_err(Error::from_io);
     match name {
         "interleave" => {
             write(rec.stdout(), b"first")?;
@@ -113,8 +95,14 @@ fn scenario_inner(name: &str) -> Result<String> {
     }
     rec.warn("later\u{2028}warning");
     match name {
-        "failed" => rec.finish(Some(&TaskError::exit("exit status 7", 7)))?,
-        "signal" => rec.finish(Some(&TaskError::new("signal: killed")))?,
+        "failed" | "signal" => {
+            let script = if name == "failed" {
+                "exit 7"
+            } else {
+                "kill -KILL $$"
+            };
+            rec.finish(process_outcome(script).as_ref())?;
+        }
         "spawn" => rec.finish(Some(&TaskError::new("shell missing")))?,
         "reject" => rec.reject("unauthorized")?,
         _ => rec.finish(None)?,
@@ -138,21 +126,55 @@ fn scenario_inner(name: &str) -> Result<String> {
             .replace(&run.started_at.format(), "START")
             .replace(&run.finished_at.format(), "FINISH")
     };
-    let mut result = BTreeMap::new();
-    result.insert("initial", serde_json::json!(normalize(&initial)));
-    result.insert("final", serde_json::json!(normalize(&final_meta)));
-    result.insert("task", serde_json::json!(String::from_utf8(task).unwrap()));
-    result.insert("output", serde_json::json!(STANDARD.encode(output)));
-    result.insert("tail", serde_json::json!(STANDARD.encode(tail)));
-    result.insert("running", serde_json::json!(running.status.text()));
     let id = rec.id().as_bytes();
     let valid = run_started(rec.id()).is_some()
         && id.len() == 32
         && id[24..]
             .iter()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
-    result.insert("id_valid", serde_json::json!(valid));
-    result.insert("duration_positive", serde_json::json!(run.duration() > 0));
-    result.insert("listed", serde_json::json!(listed));
-    serde_json::to_string(&result).map_err(|e| Error::new(e.to_string()))
+    Ok(serde_json::json!({
+        "duration_positive": run.duration() > 0,
+        "final": normalize(&final_meta),
+        "id_valid": valid,
+        "initial": normalize(&initial),
+        "listed": listed,
+        "output": STANDARD.encode(output),
+        "running": running.status.text(),
+        "tail": STANDARD.encode(tail),
+        "task": String::from_utf8(task).expect("task JSON is UTF-8"),
+    })
+    .to_string())
+}
+
+fn process_outcome(script: &str) -> Option<TaskError> {
+    match std::process::Command::new("/bin/sh")
+        .args(["-c", script])
+        .status()
+    {
+        Ok(status) if status.success() => None,
+        Ok(status) => {
+            if let Some(code) = status.code() {
+                return Some(TaskError::exit(format!("exit status {code}"), code.into()));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::ExitStatusExt;
+                if status.signal() == Some(libc::SIGKILL) {
+                    return Some(TaskError::new("signal: killed"));
+                }
+            }
+            Some(TaskError::new(status.to_string()))
+        }
+        Err(error) => {
+            #[cfg(windows)]
+            if error.kind() == std::io::ErrorKind::NotFound {
+                return Some(TaskError::new(
+                    "exec: \"/bin/sh\": executable file not found in %PATH%",
+                ));
+            }
+            Some(TaskError::new(
+                Error::io(error, "fork/exec", std::path::Path::new("/bin/sh")).bytes,
+            ))
+        }
+    }
 }

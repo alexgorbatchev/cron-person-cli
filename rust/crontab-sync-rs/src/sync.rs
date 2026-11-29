@@ -1,6 +1,7 @@
 //! Native integration; byte identity and typed error sources survive the boundary.
 #![forbid(unsafe_code)]
 
+use cronrc_rs::port::native::Task;
 use crontab_rs::native;
 use filelock_rs::filelock;
 use std::{
@@ -123,18 +124,48 @@ pub fn quote_cron_arg(value: &[u8]) -> Vec<u8> {
 
 /// Render approved parsed snapshots without reading the files again.
 pub fn generate_block(directories: &[Directory], invocation: Invocation<'_>) -> Result<Vec<u8>> {
-    let store = abs_required(invocation.store, "authorization store")?;
-    let config = abs_required(invocation.config, "configuration file")?;
-    let executable;
-    let bin = if invocation.bin.as_os_str().is_empty() {
-        executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cron-person"));
-        executable.as_path()
-    } else {
-        invocation.bin
-    };
-    if [bin, &store, &config]
+    let directories: Vec<_> = directories
         .iter()
-        .any(|path| unsafe_entry(path_bytes(path)))
+        .map(|directory| BlockDirectory {
+            dir: path_bytes(&directory.record.dir),
+            path: path_bytes(&directory.record.path),
+            tasks: &directory.file.tasks,
+        })
+        .collect();
+    generate_block_bytes(
+        &directories,
+        path_bytes(invocation.bin),
+        invocation.store,
+        invocation.config,
+    )
+}
+
+/// Parsed scheduling data before it crosses a filesystem encoding boundary.
+pub struct BlockDirectory<'a> {
+    pub dir: &'a [u8],
+    pub path: &'a [u8],
+    pub tasks: &'a [Task],
+}
+
+/// Render raw snapshot bytes, preserving command and diagnostic bytes on every host.
+pub fn generate_block_bytes(
+    directories: &[BlockDirectory<'_>],
+    bin: &[u8],
+    store: &Path,
+    config: &Path,
+) -> Result<Vec<u8>> {
+    let store = abs_required(store, "authorization store")?;
+    let config = abs_required(config, "configuration file")?;
+    let executable;
+    let bin = if bin.is_empty() {
+        executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cron-person"));
+        path_bytes(&executable)
+    } else {
+        bin
+    };
+    if [bin, path_bytes(&store), path_bytes(&config)]
+        .iter()
+        .any(|path| unsafe_entry(path))
     {
         return Err(Error::message(
             "executable, store, and configuration paths must not contain line breaks or NUL",
@@ -142,25 +173,24 @@ pub fn generate_block(directories: &[Directory], invocation: Invocation<'_>) -> 
     }
     let mut output = [native::BLOCK_START, b"\n"].concat();
     for directory in directories {
-        let record = &directory.record;
-        let dir = path_bytes(&record.dir);
+        let dir = directory.dir;
         if blank(dir) || unsafe_entry(dir) {
             return Err(Error::message(
                 "directory path must not be empty or contain line breaks or NUL",
             ));
         }
-        if directory.file.tasks.is_empty() {
+        if directory.tasks.is_empty() {
             continue;
         }
         output.extend_from_slice(b"# Directory: ");
         output.extend_from_slice(dir);
         output.push(b'\n');
-        for task in &directory.file.tasks {
+        for task in directory.tasks {
             if unsafe_entry(&task.schedule) || unsafe_entry(&task.command) {
                 return Err(Error::message(
                     [
                         b"task in ".as_slice(),
-                        path_bytes(&record.path),
+                        directory.path,
                         b" must not contain line breaks or NUL",
                     ]
                     .concat(),
@@ -169,7 +199,7 @@ pub fn generate_block(directories: &[Directory], invocation: Invocation<'_>) -> 
             for bytes in [
                 task.schedule.as_slice(),
                 b" ",
-                &quote_cron_arg(path_bytes(bin)),
+                &quote_cron_arg(bin),
                 b" --store ",
                 &quote_cron_arg(path_bytes(&store)),
                 b" --config ",
@@ -298,4 +328,52 @@ pub fn uninstall(state_dir: &Path, system: &native::SystemCrontab) -> Result<()>
     let existing = system.read().map_err(Error::Crontab)?;
     let cleaned = native::remove_block(&existing).map_err(Error::Crontab)?;
     system.write(&cleaned).map_err(Error::Crontab)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_snapshots_preserve_non_unicode_bytes_and_error_paths() {
+        let root = tempfile::tempdir().expect("fixture");
+        let state = root.path().join("allowed.json");
+        let config = root.path().join("config.json");
+        let mut tasks = vec![Task {
+            line_number: 1,
+            schedule: b"@daily".to_vec(),
+            command: b"echo raw-\xff".to_vec(),
+            raw: Vec::new(),
+        }];
+        let block = generate_block_bytes(
+            &[BlockDirectory {
+                dir: b"app-\xff",
+                path: b"raw-\xff.cronrc",
+                tasks: &tasks,
+            }],
+            b"tool-\xff",
+            &state,
+            &config,
+        )
+        .expect("byte-preserving block");
+        for bytes in [b"app-\xff".as_slice(), b"echo raw-\xff", b"tool-\xff"] {
+            assert!(block.windows(bytes.len()).any(|part| part == bytes));
+        }
+        tasks[0].command.push(b'\n');
+        let error = generate_block_bytes(
+            &[BlockDirectory {
+                dir: b"app",
+                path: b"raw-\xff.cronrc",
+                tasks: &tasks,
+            }],
+            b"tool",
+            &state,
+            &config,
+        )
+        .expect_err("unsafe task");
+        assert_eq!(
+            error.error_bytes(),
+            b"task in raw-\xff.cronrc must not contain line breaks or NUL"
+        );
+    }
 }

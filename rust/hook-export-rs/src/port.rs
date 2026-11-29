@@ -91,9 +91,13 @@ fn path(bytes: Vec<u8>) -> Result<PathBuf, String> {
     }
     #[cfg(not(unix))]
     {
-        Ok(String::from_utf8(bytes)
-            .map_err(|_| "non-UTF-8 fixture path unsupported on this platform")?
-            .into())
+        // Go's Windows filesystem boundary decodes invalid UTF-8 as RuneError.
+        let mut text = String::new();
+        for chunk in bytes.utf8_chunks() {
+            text.push_str(chunk.valid());
+            text.extend(std::iter::repeat_n('\u{fffd}', chunk.invalid().len()));
+        }
+        Ok(text.into())
     }
 }
 fn message(error: impl std::fmt::Display) -> String {
@@ -101,6 +105,28 @@ fn message(error: impl std::fmt::Display) -> String {
 }
 fn io<T>(result: io::Result<T>) -> Result<T, String> {
     result.map_err(message)
+}
+fn at<T>(operation: &'static str, path: &Path, result: io::Result<T>) -> Result<T, String> {
+    result.map_err(|error| {
+        filelock_rs::filelock::Error::Path {
+            operation,
+            path: path.into(),
+            error: Box::new(error.into()),
+        }
+        .to_string()
+    })
+}
+fn mkdir_all(path: &Path) -> Result<(), String> {
+    if fs::metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+        return Ok(());
+    }
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        mkdir_all(parent)?;
+    }
+    at("mkdir", path, fs::create_dir(path))
 }
 fn snapshot(path: &Path) -> Vec<u8> {
     fs::read(path).unwrap_or_else(|e| e.to_string().into_bytes())
@@ -129,13 +155,14 @@ pub fn scenario(input: String) -> Result<String, String> {
     )?)?;
     let content = decode(&in_.content, b"@hourly echo original\n")?;
     let root = io(tempfile::Builder::new().prefix("hook-export-").tempdir())?;
+    let root_path_text = root.path().to_string_lossy().into_owned();
     let cwd = io(env::current_dir())?;
     let result = run(&in_, root.path(), &rel, &start, &content);
     let restored = io(env::set_current_dir(cwd));
     let cleaned = io(root.close());
     restored?;
     cleaned?;
-    result
+    result.map_err(|error| error.replace(&root_path_text, "{ROOT}"))
 }
 fn run(
     in_: &Scenario,
@@ -145,11 +172,11 @@ fn run(
     content: &[u8],
 ) -> Result<String, String> {
     let dir = root.join(rel);
-    let created = fs::create_dir_all(root.join(start));
+    let created = mkdir_all(&root.join(start));
     if !start.as_os_str().as_encoded_bytes().contains(&0) {
-        io(created)?;
+        created?;
     }
-    io(fs::create_dir_all(&dir))?;
+    mkdir_all(&dir)?;
     let cron = dir.join(".cronrc");
     if !in_.no_file {
         io(fs::write(root.join(".cronrc"), b"@daily echo fence\n"))?;
@@ -229,7 +256,7 @@ fn run(
         let gone = root.join("gone");
         io(fs::create_dir(&gone))?;
         io(env::set_current_dir(&gone))?;
-        io(fs::remove_dir(&gone))?;
+        at("remove", &gone, fs::remove_dir(&gone))?;
         start = ".".into();
     }
     let before = snapshot(&state);

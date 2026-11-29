@@ -141,7 +141,7 @@ fn join_bytes(parts: &[Vec<u8>], windows: bool) -> Vec<u8> {
         clean(&result, windows)
     }
 }
-fn store_bytes(path: &[u8], windows: bool) -> Vec<u8> {
+pub(crate) fn store_bytes(path: &[u8], windows: bool) -> Vec<u8> {
     let vol = volume(path, windows);
     let end = path[vol..]
         .iter()

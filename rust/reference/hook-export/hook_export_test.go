@@ -93,6 +93,13 @@ func TestSetupFailures(t *testing.T) {
 	}
 }
 
+func TestSetupErrorNormalizesOnlyOwnedRoot(t *testing.T) {
+	_, err := Scenario(`{"path":"00"}`)
+	if err == nil || !strings.Contains(err.Error(), "{ROOT}") || !strings.HasPrefix(err.Error(), "mkdir ") {
+		t.Fatalf("expected real mkdir failure with normalized fixture root, got %v", err)
+	}
+}
+
 func TestUnsetHomeRestored(t *testing.T) {
 	t.Setenv("HOME", "temporary")
 	if err := os.Unsetenv("HOME"); err != nil {

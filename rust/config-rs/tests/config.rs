@@ -130,6 +130,10 @@ fn unicode_replacement_and_duplicate_merge() {
 }
 
 #[cfg(unix)]
+#[path = "../../reference/path-fixture.rs"]
+mod path_fixture;
+
+#[cfg(unix)]
 #[test]
 fn native_unix_paths_preserve_bytes() {
     use std::{
@@ -138,10 +142,9 @@ fn native_unix_paths_preserve_bytes() {
         os::unix::ffi::{OsStrExt, OsStringExt},
     };
     let root = tempfile::tempdir().expect("fixture directory");
-    let path = root
-        .path()
-        .join(OsString::from_vec(b"config-\xff".to_vec()));
-    std::fs::create_dir(&path).expect("directory fixture");
+    let path = path_fixture::create(root.path(), b"config-\xff", |path| {
+        std::fs::create_dir(path)
+    });
     let error = load(&path).expect_err("directory is not a file");
     let mut expected = b"reading config ".to_vec();
     expected.extend_from_slice(path.as_os_str().as_bytes());
@@ -150,7 +153,10 @@ fn native_unix_paths_preserve_bytes() {
     expected.extend_from_slice(b": is a directory");
     assert_eq!(error.error_bytes(), expected);
     assert!(error.source().is_some());
-    assert!(error.to_string().contains('\u{fffd}'));
+    assert_eq!(
+        error.to_string().contains('\u{fffd}'),
+        path.as_os_str().as_bytes().contains(&0xff)
+    );
     std::fs::remove_dir(&path).expect("remove directory fixture");
     std::fs::write(&path, br#"{"unknown":1}"#).expect("invalid configuration fixture");
     let error = load(&path).expect_err("unknown field");

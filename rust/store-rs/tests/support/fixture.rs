@@ -58,13 +58,28 @@ pub fn run(input: &str) -> Result<String, String> {
         .prefix("rust-store-candidate-")
         .tempdir()
         .map_err(error)?;
-    env::set_current_dir(root.path()).map_err(error)?;
+    // Resolve the fixture root once so Darwin's /tmp symlink is not observation noise.
+    let root_path = root.path().canonicalize().map_err(error)?;
+    let cwd = env::current_dir().map_err(error)?;
+    env::set_current_dir(&root_path).map_err(error)?;
+    let result = run_in_root(spec, &root_path);
+    if let Err(error) = env::set_current_dir(cwd) {
+        let retained = root.keep();
+        return Err(format!(
+            "restoring fixture cwd: {error}; retained {}",
+            retained.display()
+        ));
+    }
+    root.close().map_err(error)?;
+    result
+}
+fn run_in_root(spec: Spec, root_path: &Path) -> Result<String, String> {
     for key in ["HOME", "USERPROFILE", "XDG_STATE_HOME", "PATH"] {
         // SAFETY: this function runs only in the dedicated single-threaded probe,
         // before any thread creation. Its environment dies with that process.
-        unsafe { env::set_var(key, root.path()) };
+        unsafe { env::set_var(key, root_path) };
     }
-    let expand = |s: &str| s.replace("$ROOT", &root.path().to_string_lossy());
+    let expand = |s: &str| s.replace("$ROOT", &root_path.to_string_lossy());
     let path = if spec.path.is_empty() {
         "state/allowed.json".into()
     } else {
@@ -161,7 +176,7 @@ pub fn run(input: &str) -> Result<String, String> {
                         0o666
                     };
                     Ok(
-                        json!({"bytes":String::from_utf8_lossy(&bytes).replace(&*root.path().to_string_lossy(),"$ROOT"),"mode":mode}),
+                        json!({"bytes":String::from_utf8_lossy(&bytes).replace(&*root_path.to_string_lossy(),"$ROOT"),"mode":mode}),
                     )
                 }
                 "entries" => {
@@ -245,9 +260,10 @@ pub fn run(input: &str) -> Result<String, String> {
             Err(e) => json!({"op":step.op,"value":failure_value,"error":e}),
         });
     }
+    let encoded_root = serde_json::to_string(&root_path.to_string_lossy()).map_err(error)?;
     let text = serde_json::to_string(&ordered(json!(results)))
         .map_err(error)?
-        .replace(&*root.path().to_string_lossy(), "$ROOT");
+        .replace(&encoded_root[1..encoded_root.len() - 1], "$ROOT");
     // Invocation-owned random staging names are demonstrated noise in errors.
     let mut text = text;
     for (character, escape) in [

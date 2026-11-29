@@ -1,4 +1,6 @@
 #![cfg(unix)]
+#[path = "../../reference/path-fixture.rs"]
+mod path_fixture;
 use history_rs::history::{Filter, Log};
 use runner_rs::runner::{Cause, Context, ExecOptions, Runner};
 use std::{
@@ -222,24 +224,29 @@ fn dropping_execution_future_kills_and_reaps_the_leader() {
             tokio::select! {r=&mut execution=>panic!("unexpected exit: {r:?}"),()=async {while !root.path().join("leader").exists(){tokio::time::sleep(Duration::from_millis(2)).await;}}=>{}}
         }
         let pid: i32=std::fs::read_to_string(root.path().join("leader")).unwrap().trim().parse().unwrap();
-        tokio::time::timeout(Duration::from_secs(3),async {while std::path::Path::new(&format!("/proc/{pid}")).exists(){tokio::time::sleep(Duration::from_millis(2)).await;}}).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(3),async {loop {
+            // SAFETY: signal zero observes the owned process without signaling it.
+            let gone = unsafe { libc::kill(pid, 0) } == -1;
+            if gone { assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH)); }
+            if gone && log.list(&Filter::default()).unwrap()[0].status.text() == "interrupted" { break; }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }}).await.unwrap();
         assert_eq!(log.list(&Filter::default()).unwrap()[0].status.text(),"interrupted");
     });
 }
 
 #[test]
 fn raw_paths_are_not_lossily_reencoded() {
-    use std::os::unix::ffi::OsStringExt;
     let (root, store, _) = fixture(b"SHELL=/bin/sh\n@daily true\n");
-    let dir = root
-        .path()
-        .join(std::ffi::OsString::from_vec(b"bad\nraw\xff".to_vec()));
-    std::fs::create_dir(&dir).unwrap();
-    let opts = ExecOptions::new(dir, "true");
+    let dir = path_fixture::create(root.path(), b"bad\nraw\xff", |path| {
+        std::fs::create_dir(path)
+    });
+    let name = dir.file_name().unwrap().as_encoded_bytes();
+    let opts = ExecOptions::new(&dir, "true");
     let error = runtime()
         .block_on(Runner::new(&store).exec(&Context::default(), opts))
         .unwrap_err();
-    assert!(error.error_bytes().windows(8).any(|b| b == b"bad\nraw\xff"));
+    assert!(error.error_bytes().windows(name.len()).any(|b| b == name));
     assert!(error.to_string().contains("no .cronrc file found"));
 }
 
@@ -287,7 +294,7 @@ fn unavailable_adapter_fixture_is_an_error_instead_of_a_panic() {
     );
 }
 
-#[cfg(feature = "bridge")]
+#[cfg(all(feature = "bridge", target_os = "linux"))]
 #[test]
 fn recorded_originals_match_native_runner() {
     let mut count = 0;

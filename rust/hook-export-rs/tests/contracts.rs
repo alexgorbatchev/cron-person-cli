@@ -1,10 +1,14 @@
 use hook_export_rs::export::{Error, Options, handle_hook_export};
+#[cfg(unix)]
+use std::path::Path;
 use std::{
     error::Error as _,
     fs,
     io::{self, Write},
-    path::Path,
 };
+#[cfg(unix)]
+#[path = "../../reference/path-fixture.rs"]
+mod path_fixture;
 use store_rs::store::Store;
 
 // The stored filesystem diagnostics are a Linux recording, not cross-platform goldens.
@@ -170,8 +174,7 @@ fn raw_path_and_real_file_failure() {
     use std::os::unix::ffi::OsStrExt;
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join(".cronrc"), b"fence").unwrap();
-    let dir = root.path().join(std::ffi::OsStr::from_bytes(b"raw-\xff\n"));
-    fs::create_dir(&dir).unwrap();
+    let dir = path_fixture::create(root.path(), b"raw-\xff\n", |path| fs::create_dir(path));
     fs::write(dir.join(".cronrc"), b"invalid cron\xff").unwrap();
     let st = Store::new(root.path().join("allowed.json")).unwrap();
     let options = Options {
@@ -180,7 +183,15 @@ fn raw_path_and_real_file_failure() {
     };
     let mut out = Vec::new();
     handle_hook_export(&st, &dir, options, &mut out).unwrap();
-    assert_eq!(out, b"WARN: unauthorized .cronrc at ~/raw-\xff\n/.cronrc\n");
+    assert_eq!(
+        out,
+        [
+            b"WARN: unauthorized .cronrc at ~/".as_slice(),
+            dir.file_name().unwrap().as_bytes(),
+            b"/.cronrc\n"
+        ]
+        .concat()
+    );
     let mut file = fs::File::open(dir.join(".cronrc")).unwrap();
     let error = handle_hook_export(&st, &dir, options, &mut file).unwrap_err();
     assert!(matches!(error, Error::Writer(_)));

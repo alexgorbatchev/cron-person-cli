@@ -150,20 +150,28 @@ class Run:
                                capture_output=True, timeout=10, check=False)
                 child.wait(timeout=10)
         else:
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            def signal_group(sig):
+                try:
+                    os.killpg(child.pid, sig)
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    # Darwin returns EPERM for a group containing only a zombie.
+                    # Reap our leader and retry; a live inaccessible group must fail.
+                    child.poll()
+                    try:
+                        os.killpg(child.pid, sig)
+                    except ProcessLookupError:
+                        pass
+            child.poll()
+            signal_group(signal.SIGTERM)
             try:
                 child.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
+                signal_group(signal.SIGKILL)
                 child.wait(timeout=5)
             # A group leader may exit before a descendant handles TERM.
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            signal_group(signal.SIGKILL)
 
     def identity(self):
         rust = self.command("rust-identity", ["rustc", "-vV"]).decode()
@@ -300,7 +308,7 @@ class Run:
                 accepted.append(dict(observation, reason=exact["reason"]))
         result = {"cases": len(cases), "exact": len(cases) - len(failures) - len(accepted),
                   "approved_differences": len(accepted), "accepted": accepted,
-                  "mismatches": len(failures), "first_failures": failures[:10]}
+                  "mismatches": len(failures), "first_failures": failures[:10], "failures": failures}
         (self.state / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         if failures:
             raise RuntimeError(f"{name}: {len(failures)}/{len(cases)} mismatches; see {name}.json")

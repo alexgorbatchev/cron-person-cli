@@ -12,9 +12,14 @@ import (
 
 func TestDefaultPath(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	homeKey := "HOME"
+	if os.PathSeparator == '\\' {
+		homeKey = "USERPROFILE"
+	}
+	t.Setenv(homeKey, home)
+	xdg := filepath.Join(t.TempDir(), "config")
 	for _, tt := range []struct{ xdg, want string }{
-		{"/xdg/config", "/xdg/config/cron-person/config.json"},
+		{xdg, filepath.Join(xdg, "cron-person", "config.json")},
 		{"relative/config", filepath.Join(home, ".config", "cron-person", "config.json")},
 		{"", filepath.Join(home, ".config", "cron-person", "config.json")},
 	} {
@@ -24,7 +29,7 @@ func TestDefaultPath(t *testing.T) {
 		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("HOME", "")
+	t.Setenv(homeKey, "")
 	if _, err := DefaultPath(); err == nil {
 		t.Fatal("expected an error without a home directory")
 	}

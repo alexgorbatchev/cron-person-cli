@@ -71,7 +71,11 @@ pub fn default_path(xdg: &str, home: Option<&str>) -> Result<String, String> {
 
 /// Resolve native environment values without replacing Unix path bytes.
 pub fn default_path_os(xdg: &OsStr, home: Option<&OsStr>) -> Result<PathBuf, String> {
-    let home_key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let (home_key, missing) = if cfg!(windows) {
+        ("USERPROFILE", "%userprofile%")
+    } else {
+        ("HOME", "$HOME")
+    };
     for (key, value) in [("XDG_CONFIG_HOME", Some(xdg)), (home_key, home)] {
         if value.is_some_and(|value| value.as_encoded_bytes().contains(&0)) {
             return Err(format!("invalid environment {key}"));
@@ -82,11 +86,11 @@ pub fn default_path_os(xdg: &OsStr, home: Option<&OsStr>) -> Result<PathBuf, Str
             PathBuf::from(xdg)
         } else {
             Path::new(home.filter(|home| !home.is_empty()).ok_or_else(|| {
-                format!("resolving user home directory: ${home_key} is not defined")
+                format!("resolving user home directory: {missing} is not defined")
             })?)
             .join(".config")
         };
-    Ok(clean(&base.join("cron-person/config.json")))
+    Ok(clean(&base.join("cron-person").join("config.json")))
 }
 
 pub fn load(path: &Path) -> Result<Config, Error> {

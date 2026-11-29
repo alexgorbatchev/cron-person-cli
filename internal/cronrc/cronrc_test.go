@@ -36,13 +36,14 @@ API_KEY="secret 123"
 OTHER_KEY='hello world'
 `
 
-	file, err := Parse(strings.NewReader(input), "/tmp/project/.cronrc")
+	path := filepath.Join(t.TempDir(), ".cronrc")
+	file, err := Parse(strings.NewReader(input), path)
 	if err != nil {
 		t.Fatalf("unexpected error parsing cronrc: %v", err)
 	}
 
-	if file.Dir != "/tmp/project" {
-		t.Errorf("expected dir /tmp/project, got %q", file.Dir)
+	if file.Dir != filepath.Dir(path) {
+		t.Errorf("expected dir %q, got %q", filepath.Dir(path), file.Dir)
 	}
 
 	if file.Env["SHELL"] != "/bin/bash" {

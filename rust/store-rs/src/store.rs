@@ -92,40 +92,43 @@ pub(crate) fn io_at(op: &'static str, path: &Path, e: io::Error) -> Error {
 
 /// Lexical absolute identity; never resolve symlinks or require existence.
 pub fn absolute(path: &Path) -> Result<PathBuf> {
-    let input = if path.is_absolute() {
-        path.to_owned()
-    } else {
-        env::current_dir()
-            .map_err(|e| Error::Io(filelock::Error::Os(e)).context("getwd"))?
-            .join(path)
-    };
-    let mut clean = PathBuf::new();
-    for part in input.components() {
-        match part {
-            Component::CurDir => (),
-            Component::ParentDir => {
-                clean.pop();
-            }
-            _ => clean.push(part.as_os_str()),
+    cronrc_rs::port::raw::absolute(path).map_err(|e| {
+        let error = Error::Io(filelock::Error::Os(e));
+        if cfg!(windows) {
+            error
+        } else {
+            error.context("getwd")
         }
-    }
-    Ok(clean)
+    })
 }
 pub fn default_store_path() -> Result<PathBuf> {
     let state = env::var_os("XDG_STATE_HOME").unwrap_or_default();
     if Path::new(&state).is_absolute() {
-        return absolute(&PathBuf::from(state).join("cron-person/allowed.json"));
+        return absolute(
+            &PathBuf::from(state)
+                .join("cron-person")
+                .join("allowed.json"),
+        );
     }
     let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     let home = env::var_os(variable)
         .filter(|v| !v.is_empty())
         .ok_or_else(|| {
+            let missing = if cfg!(windows) {
+                "%userprofile%"
+            } else {
+                "$HOME"
+            };
             Error::Message(format!(
-                "resolving user home directory: ${variable} is not defined"
+                "resolving user home directory: {missing} is not defined"
             ))
         })?;
     // HOME may be relative. Go joins and cleans it without making it absolute.
-    let path = PathBuf::from(home).join(".local/state/cron-person/allowed.json");
+    let path = PathBuf::from(home)
+        .join(".local")
+        .join("state")
+        .join("cron-person")
+        .join("allowed.json");
     if path.is_absolute() {
         absolute(&path)
     } else {
@@ -400,8 +403,10 @@ impl Store {
                 return Ok(());
             }
             Err(e) => {
+                // Go's Windows Stat resolves reparse points through CreateFile.
+                let operation = if cfg!(windows) { "CreateFile" } else { "stat" };
                 return Err(
-                    io_at("stat", &self.file_path, e).at("loading store from ", &self.file_path)
+                    io_at(operation, &self.file_path, e).at("loading store from ", &self.file_path)
                 );
             }
             Ok(info) if info.is_dir() => return Ok(()),
@@ -811,11 +816,11 @@ fn sync_file(file: &File) -> io::Result<()> {
             return Err(error);
         }
         // SAFETY: live borrowed descriptor; fsync does not consume ownership.
-        return if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+        if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
-        };
+        }
     }
     #[cfg(not(target_os = "macos"))]
     file.sync_all()

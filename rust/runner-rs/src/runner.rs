@@ -648,10 +648,12 @@ fn status_error(s: std::process::ExitStatus) -> Error {
         } else {
             i64::from(code)
         };
-        return Error::new(
-            format!("exit status {code}").into_bytes(),
-            Cause::Exit(code),
-        );
+        let text = if cfg!(windows) && code >= 1 << 16 {
+            format!("exit status {code:#x}")
+        } else {
+            format!("exit status {code}")
+        };
+        return Error::new(text.into_bytes(), Cause::Exit(code));
     }
     #[cfg(unix)]
     {

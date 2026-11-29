@@ -137,7 +137,10 @@ fn snapshots_limits_special_files_and_error_precedence() {
         symlink("target", &cronrc).unwrap();
         assert_eq!(st.inspect(&project).unwrap().snapshot.unwrap(), b"raw");
     }
-    assert!(store::sync_dir(&temp.path().join("absent")).is_err());
+    assert_eq!(
+        store::sync_dir(&temp.path().join("absent")).is_err(),
+        cfg!(unix)
+    );
     assert_eq!(Time::default().as_str(), "0001-01-01T00:00:00Z");
     assert_eq!(
         Time::parse("2026-11-25T01:02:03.120000000+02:30")
@@ -283,35 +286,38 @@ fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
     .unwrap();
     let result = store_rs::port::scenario(first["args"][0].as_str().unwrap().to_owned()).unwrap();
     assert!(result.contains("default"));
-    let scenario = serde_json::json!({"path":"$ROOT/allowed.json","steps":[
-        {"op":"text","path":"$ROOT/allowed.json","data":"[{\"dir\":\"relative\"}]","mode":384},
-        {"op":"new","path":"","data":"","mode":0},
-        {"op":"mkdir","path":"removed","data":"","mode":448},
-        {"op":"chdir","path":"removed","data":"","mode":0},
-        {"op":"remove","path":"$ROOT/removed","data":"","mode":0},
-        {"op":"all","path":"","data":"","mode":0}
-    ]});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_store-probe"))
-        .arg("scenario")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(scenario.to_string().as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    let result: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(
-        result.last().unwrap()["value"][0]["error"]
-            .as_str()
+    #[cfg(target_os = "linux")]
+    {
+        let scenario = serde_json::json!({"path":"$ROOT/allowed.json","steps":[
+            {"op":"text","path":"$ROOT/allowed.json","data":"[{\"dir\":\"relative\"}]","mode":384},
+            {"op":"new","path":"","data":"","mode":0},
+            {"op":"mkdir","path":"removed","data":"","mode":448},
+            {"op":"chdir","path":"removed","data":"","mode":0},
+            {"op":"remove","path":"$ROOT/removed","data":"","mode":0},
+            {"op":"all","path":"","data":"","mode":0}
+        ]});
+        let mut child = Command::new(env!("CARGO_BIN_EXE_store-probe"))
+            .arg("scenario")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
             .unwrap()
-            .starts_with("resolving path: getwd")
-    );
+            .write_all(scenario.to_string().as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let result: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(
+            result.last().unwrap()["value"][0]["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("resolving path: getwd")
+        );
+    }
     #[cfg(unix)]
     {
         let scenario = serde_json::json!({"path":"","steps":[

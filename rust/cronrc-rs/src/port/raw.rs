@@ -1,10 +1,12 @@
 //! Raw .cronrc reads, lexical discovery and approval hashes.
 use sha2::{Digest, Sha256};
+#[cfg(unix)]
+use std::path::Component;
 use std::{
     fmt,
     fs::{File, OpenOptions},
     io::{self, Read},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 pub const MAX_SIZE: usize = 1 << 20;
@@ -36,7 +38,12 @@ impl Error {
                     b" ",
                     &path_bytes(path),
                     b": ",
-                    text.to_lowercase().as_bytes(),
+                    if cfg!(windows) {
+                        text.to_owned()
+                    } else {
+                        text.to_lowercase()
+                    }
+                    .as_bytes(),
                 ]
                 .concat()
             }
@@ -125,22 +132,38 @@ pub fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
 
 /// Lexical absolute spelling without resolving symlinks or requiring existence.
 pub fn absolute(path: &Path) -> io::Result<PathBuf> {
-    let path = if path.is_absolute() {
-        path.to_owned()
-    } else {
-        std::env::current_dir()?.join(path)
-    };
-    let mut clean = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                clean.pop();
-            }
-            _ => clean.push(part.as_os_str()),
+    #[cfg(windows)]
+    {
+        if path.as_os_str().as_encoded_bytes().contains(&0) {
+            // Go syscall.EINVAL is an application error on Windows.
+            return Err(io::Error::from_raw_os_error((1 << 29) + 39));
         }
+        // GetFullPathNameW handles drive-relative paths and rejects embedded NUL.
+        std::path::absolute(if path.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            path
+        })
     }
-    Ok(clean)
+    #[cfg(unix)]
+    {
+        let path = if path.is_absolute() {
+            path.to_owned()
+        } else {
+            crate::platform::working_directory()?.join(path)
+        };
+        let mut clean = PathBuf::new();
+        for part in path.components() {
+            match part {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    clean.pop();
+                }
+                _ => clean.push(part.as_os_str()),
+            }
+        }
+        Ok(clean)
+    }
 }
 
 /// Find the nearest regular .cronrc, passing over absent and nonregular entries.

@@ -24,9 +24,7 @@ pub fn quote(text: &str, delimiter: char) -> String {
     let mut out = delimiter.to_string();
     for ch in text.chars() {
         match ch {
-            ch if ch == delimiter || ch == '\\' => {
-                out.extend(['\\', ch]);
-            }
+            ch if ch == delimiter || ch == '\\' => out.extend(['\\', ch]),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),

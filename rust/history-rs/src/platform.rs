@@ -64,7 +64,11 @@ pub(crate) fn mkdir_all(path: &Path) -> Result<()> {
             return Ok(());
         }
         return Err(Error::io(
-            io::Error::from(io::ErrorKind::NotADirectory),
+            if cfg!(windows) {
+                io::Error::from_raw_os_error(3)
+            } else {
+                io::Error::from(io::ErrorKind::NotADirectory)
+            },
             "mkdir",
             path,
         ));
@@ -224,7 +228,9 @@ fn supports_copy_file_range() -> bool {
         }
         // SAFETY: uname succeeded and initialized every field above.
         let name = unsafe { name.assume_init() };
-        let release = name.release.map(|byte| byte as u8);
+        let release = name
+            .release
+            .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()));
         let mut versions = release.split(|byte| !byte.is_ascii_digit());
         let mut number = || {
             versions

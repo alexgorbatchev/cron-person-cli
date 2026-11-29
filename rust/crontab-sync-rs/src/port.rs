@@ -1,15 +1,13 @@
 //! Fixture-only bridge; application consumers use the native `sync` module.
 #![forbid(unsafe_code)]
 use crate::sync::{self, Error, Invocation};
-use cronrc_rs::port::native::{CronFile, Task};
+use cronrc_rs::port::native::Task;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use store_rs::store::{Directory, Record};
 #[cfg(unix)]
 use {std::ffi::OsString, store_rs::store::Store};
 
@@ -70,9 +68,12 @@ fn path(bytes: Vec<u8>) -> Result<PathBuf, String> {
     }
     #[cfg(windows)]
     {
-        String::from_utf8(bytes)
-            .map(PathBuf::from)
-            .map_err(|error| error.to_string())
+        let mut text = String::new();
+        for chunk in bytes.utf8_chunks() {
+            text.push_str(chunk.valid());
+            text.extend(std::iter::repeat_n('\u{fffd}', chunk.invalid().len()));
+        }
+        Ok(text.into())
     }
 }
 fn replace(bytes: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
@@ -137,11 +138,20 @@ fn generated(
     spec: &Specification,
     root: &Path,
     invocation: Invocation<'_>,
+    bin: &[u8],
 ) -> Result<Result<Vec<u8>, Error>, String> {
     let mut directories = Vec::new();
     for value in &spec.directories {
-        let dir = path_value(Some(&value.dir), Path::new(""), root)?;
-        let file_path = path_value(Some(&value.path), Path::new(""), root)?;
+        let dir = replace(
+            &decode(&value.dir)?,
+            b"{ROOT}",
+            root.as_os_str().as_encoded_bytes(),
+        );
+        let file_path = replace(
+            &decode(&value.path)?,
+            b"{ROOT}",
+            root.as_os_str().as_encoded_bytes(),
+        );
         let tasks = value
             .tasks
             .iter()
@@ -154,20 +164,7 @@ fn generated(
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        directories.push(Directory {
-            record: Record {
-                dir: dir.clone(),
-                path: file_path.clone(),
-                ..Record::default()
-            },
-            file: CronFile {
-                path: file_path,
-                dir,
-                hash: String::new(),
-                env: BTreeMap::new(),
-                tasks,
-            },
-        });
+        directories.push((dir, file_path, tasks));
     }
     if spec.cwd_gone {
         let gone = root.join("gone");
@@ -175,7 +172,16 @@ fn generated(
         fixture(std::env::set_current_dir(&gone))?;
         fixture(fs::remove_dir(&gone))?;
     }
-    Ok(sync::generate_block(&directories, invocation))
+    let directories: Vec<_> = directories
+        .iter()
+        .map(|(dir, path, tasks)| sync::BlockDirectory { dir, path, tasks })
+        .collect();
+    Ok(sync::generate_block_bytes(
+        &directories,
+        bin,
+        invocation.store,
+        invocation.config,
+    ))
 }
 #[cfg(unix)]
 fn prepare_store(spec: &Specification, root: &Path, state: &Path) -> Result<Store, String> {
@@ -324,7 +330,18 @@ fn run(spec: &Specification, root: &Path) -> Result<String, String> {
     };
     let mut observation = Observation::default();
     let result = if spec.operation == "generate" || spec.operation.is_empty() {
-        generated(spec, root, invocation)?.map(|block| observation.block = normalizer.hex(&block))
+        let bin_bytes = spec.bin.as_deref().map(decode).transpose()?;
+        let bin_bytes =
+            bin_bytes.map(|bytes| replace(&bytes, b"{ROOT}", root.as_os_str().as_encoded_bytes()));
+        generated(
+            spec,
+            root,
+            invocation,
+            bin_bytes
+                .as_deref()
+                .unwrap_or_else(|| bin.as_os_str().as_encoded_bytes()),
+        )?
+        .map(|block| observation.block = normalizer.hex(&block))
     } else {
         #[cfg(unix)]
         {
