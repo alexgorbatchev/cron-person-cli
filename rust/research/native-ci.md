@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 15:05
+last_modified: 2026-11-29 15:35
 status: current
 ---
 
@@ -28,6 +28,11 @@ An empty or ignored-only harness cannot count as an executed application suite.
 Both Windows hosts also select the attachment tree cleanup regression by its exact
 name and require one executed case, covering actual Go/Rust timeout and foreground
 termination with live recorder, task and descendant processes.
+Three additional Windows cases must execute and pass genuine Ctrl-Break cancellation
+for direct execution, dashboard listener/process shutdown and nonterminal task-run
+recording. Each worker owns a separate console and signals only a checked nonzero
+process group; success requires natural process/job exit before cleanup. Failure
+retains the owned fixture roots. These cases do not qualify ConPTY prompting or detach.
 
 Linux ARM64 runs these application tests using the actual native compiler and its
 self-contained musl target, bundled linker and CRT; it does not install a foreign
@@ -42,8 +47,7 @@ The binary has no inline unit cases. Existing history and system-crontab
 application targets are Unix-only and produce explicit empty-suite records on
 Windows; they establish no Windows acceptance. The additional portable history
 target executes positive cases on all six hosts and rejects Go fallback.
-Other Windows terminal, dashboard
-cancellation and process contracts still require their actual native evidence.
+Windows terminal and remaining process contracts still require their actual native evidence.
 This lane retains enabled failures, including the custom timezone regression.
 It does not replace the separate Linux 556-case CLI recording, genuine library
 gates/coverage, release archive checks, real Debian cron scenario or UI review.

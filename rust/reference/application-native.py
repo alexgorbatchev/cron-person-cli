@@ -179,6 +179,10 @@ def qualify(evidence, target_key):
                 "windows::recorder_and_task_tree_are_removed_after_foreground_failure_or_timeout",
                 "--", "--exact", "--nocapture",
             ], expected_passed=1)
+            tests("windows-console-shutdown", [
+                "--test", "attachment", "windows::ctrl_break_",
+                "--", "--test-threads=1", "--nocapture",
+            ], expected_passed=3)
         for name in ("help", "help_parser", "completion"):
             tests("fresh-go-" + name, ["--test", name, "--", "--ignored"])
         if result["sources"] != source_snapshot(run):

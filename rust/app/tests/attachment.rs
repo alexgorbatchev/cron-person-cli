@@ -182,9 +182,26 @@ struct Process<'a> {
 impl<'a> Process<'a> {
     fn spawn(
         fixture: &'a Fixture,
+        command: Command,
+        stdin: Stdio,
+        terminal: bool,
+    ) -> io::Result<Self> {
+        Self::spawn_with_flags(
+            fixture,
+            command,
+            stdin,
+            terminal,
+            #[cfg(windows)]
+            0,
+        )
+    }
+
+    fn spawn_with_flags(
+        fixture: &'a Fixture,
         mut command: Command,
         stdin: Stdio,
         terminal: bool,
+        #[cfg(windows)] creation_flags: u32,
     ) -> io::Result<Self> {
         #[cfg(target_os = "linux")]
         {
@@ -227,7 +244,7 @@ impl<'a> Process<'a> {
             use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
             let _ = terminal;
             // Assign the child before it can create the detached recorder.
-            command.creation_flags(CREATE_SUSPENDED);
+            command.creation_flags(CREATE_SUSPENDED | creation_flags);
             windows::Job::new()?
         };
         let program = command.get_program().to_owned();
@@ -611,11 +628,16 @@ fn refused_run_and_configuration_failure_remain_recorded() -> io::Result<()> {
 mod windows {
     use super::*;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::{
+        io::Read,
+        net::{SocketAddr, TcpStream},
+    };
     use windows_sys::Win32::{
         Foundation::{
             ERROR_NO_MORE_FILES, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
         },
         System::{
+            Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent, GetConsoleProcessList},
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First,
                 Thread32Next,
@@ -628,8 +650,9 @@ mod windows {
                 SetInformationJobObject, TerminateJobObject,
             },
             Threading::{
-                OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-                ResumeThread, THREAD_SUSPEND_RESUME, WaitForSingleObject,
+                CREATE_NEW_CONSOLE, CREATE_NEW_PROCESS_GROUP, OpenProcess, OpenThread,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, ResumeThread,
+                THREAD_SUSPEND_RESUME, WaitForSingleObject,
             },
         },
     };
@@ -823,6 +846,447 @@ mod windows {
             }
             thread::sleep(Duration::from_millis(5));
         }
+        Ok(())
+    }
+
+    // Only the isolated console worker uses retention. Existing common/Unix
+    // fixtures keep their established cleanup behavior.
+    struct RetainedFixture(Option<Fixture>);
+
+    impl RetainedFixture {
+        fn new() -> io::Result<Self> {
+            Ok(Self(Some(Fixture::new()?)))
+        }
+
+        fn fixture(&self) -> &Fixture {
+            self.0.as_ref().expect("owned console fixture")
+        }
+
+        fn finish(mut self) -> io::Result<()> {
+            let fixture = self.0.take().expect("owned console fixture");
+            let path = fixture.root.keep();
+            fs::remove_dir_all(&path)?;
+            assert!(
+                !path.exists(),
+                "completed console fixture remains: {path:?}"
+            );
+            Ok(())
+        }
+    }
+
+    impl Drop for RetainedFixture {
+        fn drop(&mut self) {
+            if let Some(fixture) = self.0.take() {
+                eprintln!(
+                    "retained Windows console evidence: {:?}",
+                    fixture.root.keep()
+                );
+            }
+        }
+    }
+
+    fn console_processes() -> io::Result<Vec<u32>> {
+        let mut ids = vec![0; 64];
+        for _ in 0..4 {
+            // SAFETY: the writable buffer has the advertised number of entries.
+            let count = unsafe { GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) };
+            if count == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if count as usize <= ids.len() {
+                ids.truncate(count as usize);
+                return Ok(ids);
+            }
+            ids.resize(count as usize, 0);
+        }
+        Err(io::Error::other(
+            "isolated console membership did not stabilize",
+        ))
+    }
+
+    fn ctrl_break(process: &Process<'_>, harness: u32) -> io::Result<()> {
+        let pid = process.child.as_ref().expect("live group leader").id();
+        assert!(pid > 1 && pid != harness && pid != std::process::id());
+        let ids = console_processes()?;
+        assert!(
+            ids.contains(&std::process::id()),
+            "worker lacks its own console"
+        );
+        assert!(!ids.contains(&harness), "harness shares the target console");
+        assert!(
+            ids.contains(&pid),
+            "target is absent from the isolated console"
+        );
+        let _live = process.job.observe(pid)?;
+        // SAFETY: this PID was created with CREATE_NEW_PROCESS_GROUP in this
+        // isolated console and is still live in this invocation's private job.
+        // Never use group zero: it would broadcast to the entire console.
+        if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        eprintln!("sent CTRL_BREAK_EVENT to owned group {pid}");
+        Ok(())
+    }
+
+    fn wait_empty(job: &Job) -> io::Result<()> {
+        let deadline = Instant::now() + CLEANUP_DEADLINE;
+        while job.active()? != 0 {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "console shutdown left live owned processes before cleanup",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    fn console_contract(case: &str) -> io::Result<()> {
+        let retained = RetainedFixture::new()?;
+        let fixture = retained.fixture();
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .args([
+                "--exact",
+                "windows::isolated_console_worker",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("CRON_PERSON_CONSOLE_CASE", case)
+            .env(
+                "CRON_PERSON_CONSOLE_HARNESS_PID",
+                std::process::id().to_string(),
+            )
+            .env("CRON_PERSON_CONSOLE_EVIDENCE_ROOT", fixture.root.path());
+        // A new console isolates the worker from the test runner. Combining
+        // NEW_CONSOLE and NEW_PROCESS_GROUP would ignore the group flag.
+        let mut worker =
+            Process::spawn_with_flags(fixture, command, Stdio::null(), false, CREATE_NEW_CONSOLE)?;
+        let result = worker.wait_until(Instant::now() + Duration::from_secs(90))?;
+        assert!(result.status.success(), "console worker failed: {result:?}");
+        wait_empty(&worker.job)?;
+        let completed: serde_json::Value =
+            serde_json::from_slice(&fs::read(fixture.root.path().join("completed.json"))?)?;
+        assert_eq!(
+            completed,
+            serde_json::json!({"case": case, "implementations": 2})
+        );
+        let roots = fs::read_to_string(fixture.root.path().join("roots.jsonl"))?;
+        let records = roots
+            .lines()
+            .map(serde_json::from_str::<serde_json::Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(records.len(), 2, "both actual implementations must execute");
+        for (record, native) in records.iter().zip([false, true]) {
+            assert_eq!(record["case"], case);
+            assert_eq!(record["native"], native);
+            let root = record["root"].as_str().expect("owned fixture path");
+            assert!(
+                !Path::new(root).exists(),
+                "worker did not remove completed root {root:?}"
+            );
+        }
+        drop(worker);
+        retained.finish()
+    }
+
+    #[test]
+    fn ctrl_break_finalizes_exec_without_forced_cleanup() -> io::Result<()> {
+        console_contract("exec")
+    }
+
+    #[test]
+    fn ctrl_break_stops_dashboard_listener_and_process() -> io::Result<()> {
+        console_contract("dashboard")
+    }
+
+    #[test]
+    fn ctrl_break_nonterminal_attachment_finalizes_recorder() -> io::Result<()> {
+        console_contract("attachment")
+    }
+
+    fn console_command(fixture: &Fixture, native: bool, args: &[&OsStr]) -> Command {
+        let mut command = Command::new(Fixture::binary(native));
+        command
+            .args([
+                OsStr::new("--store"),
+                fixture.store.as_os_str(),
+                OsStr::new("--config"),
+                fixture.config.as_os_str(),
+            ])
+            .args(args)
+            .current_dir(fixture.root.path())
+            .env("HOME", fixture.root.path())
+            .env("USERPROFILE", fixture.root.path())
+            .env("SHELL", shell())
+            .env("AGENT", "1")
+            .env("RUST_ANYTHING_FALLBACK_LOG", &fixture.fallback)
+            .env("TASK_PID", fixture.root.path().join("task.pid"))
+            .env("RECORDER_PID", fixture.root.path().join("recorder.pid"))
+            .env("RELEASE", fixture.root.path().join("release"))
+            .env_remove("RUST_ANYTHING_UNIT_EXECUTION")
+            .env_remove("RUST_ANYTHING_UNIT_EXEC")
+            .env_remove("RUST_ANYTHING_UNIT_DASHBOARD");
+        command
+    }
+
+    fn live_pid(process: &Process<'_>, name: &str) -> io::Result<(u32, OwnedHandle)> {
+        let id = fs::read_to_string(process.fixture.root.path().join(name))?
+            .trim()
+            .parse::<u32>()
+            .map_err(io::Error::other)?;
+        assert!(id > 1, "invalid fixture process ID in {name}");
+        Ok((id, process.job.observe(id)?))
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct CancellationObservation {
+        status: ExitStatus,
+        stdout: Vec<u8>,
+        stderr: Vec<u8>,
+        run: Run,
+        capture: Vec<u8>,
+    }
+
+    fn cancelled_recording(
+        fixture: &Fixture,
+        native: bool,
+        attachment: bool,
+        harness: u32,
+    ) -> io::Result<CancellationObservation> {
+        let script = OsStr::new(
+            "$ErrorActionPreference = 'Stop'; \
+             $recorder = (Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID)).ParentProcessId; \
+             [IO.File]::WriteAllText($env:TASK_PID, [string]$PID); \
+             [IO.File]::WriteAllText($env:RECORDER_PID, [string]$recorder); \
+             [Console]::Write('console-ready'); [Console]::Out.Flush(); \
+             while (-not [IO.File]::Exists($env:RELEASE)) { Start-Sleep -Milliseconds 20 }; \
+             [Console]::Write('released')",
+        );
+        let command = if attachment {
+            fixture.command(native, &[script], "1")
+        } else {
+            console_command(
+                fixture,
+                native,
+                &[
+                    OsStr::new("exec"),
+                    fixture.dir.as_os_str(),
+                    OsStr::new("--"),
+                    script,
+                ],
+            )
+        };
+        let mut process = Process::spawn_with_flags(
+            fixture,
+            command,
+            Stdio::null(),
+            false,
+            CREATE_NEW_PROCESS_GROUP,
+        )?;
+        process.wait_bytes(false, b"console-ready")?;
+        let foreground = process.child.as_ref().expect("live foreground").id();
+        let foreground_handle = process.job.observe(foreground)?;
+        let (task, task_handle) = live_pid(&process, "task.pid")?;
+        let (recorder, recorder_handle) = live_pid(&process, "recorder.pid")?;
+        assert_ne!(task, recorder);
+        assert_eq!(recorder == foreground, !attachment);
+        let running = fixture.runs()?;
+        assert_eq!(running.len(), 1);
+        assert_eq!(running[0].status.as_bytes(), b"running");
+        ctrl_break(&process, harness)?;
+        let output = process.wait_until(Instant::now() + Duration::from_secs(20))?;
+        let mut run = fixture.final_run()?;
+        assert!(!output.status.success(), "canceled task reported success");
+        assert_eq!(run.status.as_bytes(), b"failed");
+        assert!(
+            run.error
+                .as_bytes()
+                .windows(b"context canceled".len())
+                .any(|bytes| bytes == b"context canceled"),
+            "cancellation was not recorded: {run:?}"
+        );
+        assert_eq!(
+            run.trigger.as_bytes(),
+            if attachment {
+                b"manual".as_slice()
+            } else {
+                b"cron".as_slice()
+            }
+        );
+        assert!(!run.id.is_empty() && !run.started_at.is_zero() && !run.finished_at.is_zero());
+        let capture = fs::read(fixture.log().output_path(&run))?;
+        assert!(
+            capture
+                .windows(b"[out] console-ready".len())
+                .any(|bytes| bytes == b"[out] console-ready")
+        );
+        assert!(
+            !capture
+                .windows(b"released".len())
+                .any(|bytes| bytes == b"released")
+        );
+        assert!(
+            !output
+                .stderr
+                .windows(b"Also terminate".len())
+                .any(|bytes| bytes == b"Also terminate"),
+            "nonterminal cancellation must not prompt"
+        );
+        for handle in [&foreground_handle, &recorder_handle, &task_handle] {
+            wait_exited(handle)?;
+        }
+        wait_empty(&process.job)?;
+        if native {
+            fixture.no_fallback()?;
+        }
+        // Only generated identity/time fields differ between the paired invocations.
+        run.id = Default::default();
+        run.started_at = Default::default();
+        run.finished_at = Default::default();
+        Ok(CancellationObservation {
+            status: output.status,
+            stdout: output.stdout,
+            stderr: output.stderr,
+            run,
+            capture,
+        })
+    }
+
+    fn dashboard_response(address: &SocketAddr, path: &str, token: &str) -> io::Result<Vec<u8>> {
+        let mut connection = TcpStream::connect_timeout(address, Duration::from_secs(2))?;
+        connection.set_read_timeout(Some(Duration::from_secs(2)))?;
+        connection.set_write_timeout(Some(Duration::from_secs(2)))?;
+        write!(
+            connection,
+            "GET {path} HTTP/1.1\r\nHost: {address}\r\nX-Dashboard-Token: {token}\r\nConnection: close\r\n\r\n"
+        )?;
+        let mut response = Vec::new();
+        connection.read_to_end(&mut response)?;
+        assert!(
+            response.starts_with(b"HTTP/1.1 200 "),
+            "dashboard not ready: {response:?}"
+        );
+        let body = response
+            .windows(4)
+            .position(|bytes| bytes == b"\r\n\r\n")
+            .expect("complete HTTP response")
+            + 4;
+        assert!(
+            response.len() > body,
+            "dashboard returned an empty response"
+        );
+        Ok(response[body..].to_vec())
+    }
+
+    fn stopped_dashboard(fixture: &Fixture, native: bool, harness: u32) -> io::Result<()> {
+        let command = console_command(
+            fixture,
+            native,
+            &[OsStr::new("dashboard"), OsStr::new("--port=0")],
+        );
+        let mut process = Process::spawn_with_flags(
+            fixture,
+            command,
+            Stdio::null(),
+            false,
+            CREATE_NEW_PROCESS_GROUP,
+        )?;
+        process.wait_bytes(false, b"\n")?;
+        let published = fs::read_to_string(&process.out)?;
+        let url = published
+            .trim()
+            .strip_prefix("url: http://")
+            .expect("dashboard URL");
+        let (address, token) = url.split_once("/#").expect("dashboard token fragment");
+        assert!(!token.is_empty());
+        let address = address.parse::<SocketAddr>().map_err(io::Error::other)?;
+        assert!(address.ip().is_loopback() && address.port() != 0);
+        dashboard_response(&address, "/", token)?;
+        let directories = dashboard_response(&address, "/api/directories", token)?;
+        assert!(!directories.is_empty());
+        let handle = process
+            .job
+            .observe(process.child.as_ref().expect("live dashboard").id())?;
+        ctrl_break(&process, harness)?;
+        let output = process.wait_until(Instant::now() + Duration::from_secs(7))?;
+        assert!(
+            output.status.success(),
+            "dashboard did not shut down gracefully: {output:?}"
+        );
+        assert!(
+            output.stderr.is_empty(),
+            "dashboard shutdown diagnostics: {output:?}"
+        );
+        assert_eq!(output.stdout, published.as_bytes());
+        wait_exited(&handle)?;
+        wait_empty(&process.job)?;
+        let error = TcpStream::connect_timeout(&address, Duration::from_millis(200))
+            .expect_err("dashboard listener survived Ctrl-Break");
+        assert_eq!(error.kind(), io::ErrorKind::ConnectionRefused);
+        if native {
+            fixture.no_fallback()?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "re-executed only inside an isolated owned Windows console"]
+    fn isolated_console_worker() -> io::Result<()> {
+        let case = std::env::var("CRON_PERSON_CONSOLE_CASE").map_err(io::Error::other)?;
+        assert!(matches!(case.as_str(), "exec" | "dashboard" | "attachment"));
+        let harness = std::env::var("CRON_PERSON_CONSOLE_HARNESS_PID")
+            .map_err(io::Error::other)?
+            .parse::<u32>()
+            .map_err(io::Error::other)?;
+        assert!(harness > 1 && harness != std::process::id());
+        let ids = console_processes()?;
+        assert!(ids.contains(&std::process::id()) && !ids.contains(&harness));
+        let evidence = std::env::var_os("CRON_PERSON_CONSOLE_EVIDENCE_ROOT")
+            .map(PathBuf::from)
+            .ok_or_else(|| io::Error::other("missing console evidence root"))?;
+        let retained = RetainedFixture::new()?;
+        let fixture = retained.fixture();
+        let mut observations = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut manifest = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(evidence.join("roots.jsonl"))?;
+            serde_json::to_writer(
+                &mut manifest,
+                &serde_json::json!({
+                    "case": case, "native": native, "root": fixture.root.path(),
+                }),
+            )?;
+            manifest.write_all(b"\n")?;
+            manifest.flush()?;
+            if case == "dashboard" {
+                stopped_dashboard(fixture, native, harness)?;
+            } else {
+                observations.push(cancelled_recording(
+                    fixture,
+                    native,
+                    case == "attachment",
+                    harness,
+                )?);
+            }
+        }
+        if case != "dashboard" {
+            assert_eq!(observations.len(), 2);
+            assert_eq!(
+                observations[0], observations[1],
+                "actual Go/native Ctrl-Break behavior"
+            );
+        }
+        retained.finish()?;
+        fs::write(
+            evidence.join("completed.json"),
+            serde_json::to_vec(&serde_json::json!({"case": case, "implementations": 2}))?,
+        )?;
         Ok(())
     }
 
