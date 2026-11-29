@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-28 10:34
+last_modified: 2026-11-29 10:41
 status: current
 ---
 
@@ -9,7 +9,8 @@ status: current
 This runbook is for reviewers and the migration owner running the published Rust
 foundations against the real Go implementation. The manual
 [`rust-migration.yml`](../../.github/workflows/rust-migration.yml) workflow covers
-display, filelock, hook, crontab and development bootstrap. The normal Go CI and
+display, filelock, hook, crontab, development bootstrap, cronrc, config, history,
+store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
 
 ## Native hosts
@@ -28,7 +29,7 @@ on 2026-11-28:
 | `windows-2025` | Windows x64 | `windows/amd64` | `x86_64-pc-windows-msvc` |
 | `windows-11-arm` | Windows ARM64 | `windows/arm64` | `aarch64-pc-windows-msvc` |
 
-Rust 1.100.0 matches the five crate manifests. The Intel macOS target is currently
+Rust 1.100.0 matches the crate manifests. The Intel macOS target is currently
 Tier 2 with host tools; the other five are Tier 1 with host tools. Each job installs
 the [host-qualified toolchain](https://rust-lang.github.io/rustup/concepts/toolchains.html)
 and selects it through [`RUSTUP_TOOLCHAIN`](https://rust-lang.github.io/rustup/overrides.html).
@@ -41,7 +42,7 @@ contracts is required independently of successful compilation.
 
 Each host fetches locked dependencies, builds invocation-owned Go fixture
 executables, checks formatting and strict all-target Clippy, and tests both
-default features and `--no-default-features`. The native Go CLI and five Rust
+default features and `--no-default-features`. The native Go CLI and twelve Rust
 libraries, available binaries and examples compile on every host. There is no
 Rust application release in this scope.
 
@@ -54,6 +55,22 @@ Controller tests also verify that altered results, missing replies and host
 mismatches fail, a timed-out process is killed and reaped, and Unicode replies
 use UTF-8 even when the inherited Python pipe encoding differs.
 
+The added corpora retain all 6,490 original inputs: cronrc 878, config 892,
+history 3,971, store 93, runner 318, hook-export 104 and crontab-sync 234. Every
+input is sent to fresh Go, including Windows inputs whose Unix process operations
+can fail. Such differences remain failures rather than being filtered into
+acceptance. JSONL decoding splits only LF; Unicode separators inside JSON string
+values remain intact. The Go transport records the real cron-description panic
+as a per-request observation and continues with the next input.
+
+Known differences match only the exact function, arguments and Rust observation
+in each published `known-diffs.jsonl`. Each result retains the native Go value,
+the Rust value and the existing approval reason. Reports count exact matches,
+approved differences and unapproved mismatches separately. Authorization-data
+exceptions apply only to their exact published cases under ADR-011; named-zone
+lookup exceptions remain limited to ADR-012. No new exception or normalization
+changes the corpus or migration gates.
+
 | Unit | Executed behavior |
 | --- | --- |
 | Display | Byte-preserving path/error formatting, native home environment handling, Windows drive, slash, UNC and extended path inputs. Both bridge and direct native API are compared. |
@@ -61,6 +78,23 @@ use UTF-8 even when the inherited Python pipe encoding differs.
 | Hook | String and byte generation compared to Go under both features. Existing shell execution tests run on Unix and explicitly skip shells absent from the image. |
 | Crontab | Text transformation bytes under both features. On Unix, fresh Go/Rust process corpus comparisons cover fake crontab argv, installed bytes, lookup, failures, diagnostics and signals; direct native tests exercise pipe pressure and process behavior with both features. |
 | Bootstrap | Native compiled fake executables replace shell scripts for cross-platform lookup, malformed executables, argv/Unicode, cwd, missing executables, empty commands, failing status, bounded stderr and registration effects under both features. Windows adds PATHEXT and implicit-current-directory/ErrDot cases. On Unix, the default-feature corpus is also replayed against fresh Go and Rust executables, including the actual main. Native Unix tests cover signals, deterministically closed pipes, inherited environment bytes and filesystem support for non-UTF-8 paths. |
+| Cronrc | Full fresh bridge and direct API corpus in both feature modes, plus native parser, bytes, discovery and description tests. |
+| Config | Full fresh bridge and direct configuration adapter corpus in both feature modes, plus configuration integration tests. |
+| History | Full fresh bridge corpus with default features; genuine native lifecycle consumer under both modes. Go and Rust read each writer's shared metadata, prove OS-lock liveness, compare tail/follow output and deadlines, finalize and abandon recordings, and compare pruning while preserving the newest run. Existing core tests also run; their Linux-only harness stays Linux-only. |
+| Store | Full fresh bridge corpus with default features and genuine fixture adapter in both modes. Native contracts and decoding/I/O tests run everywhere; the existing mixed-process durability/fault harness is Linux-only. |
+| Runner | Full fresh bridge corpus with default features. Both modes execute the actual native runner with compiled portable task executables, capture output/history and cancel a task plus descendant. OS-held lease contention/release proves child lifetime. The existing native integration suite remains Unix-only. |
+| Hook export | Fresh default-feature scenario corpus and contract tests; both modes also compare direct warning output for unauthorized, approved and changed files with agent and human options. |
+| Crontab sync | Fresh default-feature scenario corpus; both modes compare portable preview and authorization fixtures. Existing native system-crontab, locking and process tests run on Unix. Windows sync/uninstall APIs remain unavailable. |
+
+The store FFI bridge is tested independently from its genuine native fixture
+adapter. Its build script derives the target root from Cargo's `OUT_DIR` and
+embeds the debug probe path with the target OS's executable suffix. This repairs
+the previously reproduced manifest-relative lookup failure. All 93 actual FFI
+requests and the integrated default contract route pass locally with the shared
+target directory; native Windows execution remains pending. The controller
+does not bypass bridge failures: the separate native route still executes.
+A failed bridge or corpus comparison also leaves independent lifecycle/process
+contracts enabled; route failures are retained in `UNIT-FEATURE-routes.json`.
 
 The stored bootstrap corpus is an immutable Linux recording. Its Go own-package
 test asserts the stored values on Linux; other hosts execute every input twice
@@ -77,6 +111,13 @@ bootstrap supplies actual native Windows process contracts. The identity artifac
 records this boundary. Windows also does not execute generated Unix shell hooks.
 Unix hook tests do not certify shells that report a skip.
 
+Windows crontab-sync system synchronization and uninstall are also **not
+accepted**: both the published APIs and existing native tests are Unix-only.
+Portable previews do not certify installed system crontabs. Runner's existing
+Unix tests do not certify Windows behavior; only the additional native execution,
+cancellation, descendant leases and fresh corpus results can provide that
+evidence. The identity artifact records these limits explicitly.
+
 Only fixture executables are on the subprocess search path. Bootstrap registration
 targets a compiled fake `dotfiles` executable that records argv in a disposable
 directory. No installed override is activated, no real crontab is installed, and
@@ -91,14 +132,14 @@ the entire run.
 ## Dispatch after integration
 
 The parent owns publication, integration and CI execution. First integrate the
-workflow and all ten implementation files into the repository; GitHub requires
+workflow, controller, transport and all native examples into the repository; GitHub requires
 the dispatchable workflow to exist on the default branch. Then dispatch the
 integrated branch explicitly:
 
 ```sh
 gh workflow run rust-migration.yml --repo alexgorbatchev/cron-person-cli --ref main
 gh run list --repo alexgorbatchev/cron-person-cli --workflow rust-migration.yml --limit 5
-gh run watch RUN_ID --repo alexgorbatchev/cron-person-cli --exit-status
+gh run view RUN_ID --repo alexgorbatchev/cron-person-cli --json headSha,status,conclusion,jobs,url
 ```
 
 Substitute the integrated branch for `main` when appropriate. Do not dispatch a
@@ -147,10 +188,10 @@ The controller does not modify recordings, fingerprints, source accounting or
 gate configuration. The migration owner separately runs the activated
 `rust-anything` executable from `.state/rust-active-migration-tool.json`, preserving
 original corpus bytes and the existing size limit of three times the original
-source lines plus 50 lines. Add new units
-to the explicit workflow/controller lists only after the parent accepts and
-publishes their source. Configuration, cronrc, history, store and application
-candidates remain outside this workflow.
+source lines plus 50 lines. The explicit workflow/controller lists now include
+twelve libraries. The seven additions require publication and a new complete
+six-host run before native acceptance. The application candidate remains outside
+this library workflow.
 
 ## Native acceptance
 
@@ -201,7 +242,7 @@ bytes, source accounting and gates.
 
 ## Controller files
 
-The controller consists of these ten files. Unit repairs also affect the
+The controller source consists of these files. Unit repairs also affect the
 published foundational libraries and their reference tests; the recordings,
 normal Go workflows and shared migration accounting remain unchanged.
 
@@ -214,7 +255,40 @@ normal Go workflows and shared migration accounting remain unchanged.
 - `rust/hook-rs/examples/native_ci.rs`
 - `rust/crontab-rs/examples/native_ci.rs`
 - `rust/bootstrap-rs/examples/native_ci.rs`
+- `rust/cronrc-rs/examples/native_ci.rs`
+- `rust/config-rs/examples/native_ci.rs`
+- `rust/history-rs/examples/native_ci.rs`
+- `rust/store-rs/examples/native_ci.rs`
+- `rust/runner-rs/examples/native_ci.rs`
+- `rust/hook-export-rs/examples/native_ci.rs`
+- `rust/crontab-sync-rs/examples/native_ci.rs`
 - `rust/research/native-ci.md`
+
+## Source preparation and pending native acceptance
+
+The seven-library extension has local source/controller and partial Rust evidence. All
+6,490 inputs produced complete replies from the newly compiled native Go
+transport. The controller suite runs 26 hermetic checks on Linux after fixture preparation,
+including real Go locks/follow/retention and process cancellation on both
+self-check endpoints. Its Python executable shim self-check is Unix-only;
+the actual native runner contracts remain enabled on Windows. These self-checks validate controller orchestration;
+they provide no Rust parity evidence. Formatting checks cover all twelve crate
+manifests. Local Linux fresh Go/Rust contracts pass for cronrc, config, history
+and store with both default and plain features. Store's default route includes
+the actual shared-library bridge. The runner default build was interrupted by
+the local artifact budget before producing a contract result; runner, hook-export
+and crontab-sync still require integrated execution. The six-host workflow must
+run on the published source revision before native acceptance. The five-library
+hosted results above accept only their original scope.
+
+Source attribution: new cronrc/config examples call their published adapters;
+store includes the genuine `tests/support/fixture.rs`; history includes its
+genuine `tests/support/probe.rs`. Runner calls `Runner::exec` with native
+`Context`, `ExecOptions`, `Store` and `Log`. Hook export calls
+`handle_hook_export`; crontab sync calls `preview` and `Store::allow`. The Go
+transport calls the original reference packages and production directory APIs;
+the lifecycle probes are the existing `history-native` and `runner-native`
+consumers. These are fixture transports, without copied runtime decisions.
 
 ## Action references
 

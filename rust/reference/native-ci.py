@@ -6,6 +6,7 @@ The bridge runs in a subprocess so a panic, signal or leaked handle fails a cont
 import argparse
 import base64
 import ctypes
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -15,11 +16,21 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-UNITS = ("display", "filelock", "hook", "crontab", "bootstrap")
+FOUNDATIONS = ("display", "filelock", "hook", "crontab", "bootstrap")
+ADDED = ("cronrc", "config", "history", "store", "runner", "hook-export", "crontab-sync")
+UNITS = (*FOUNDATIONS, *ADDED)
 SUFFIX = ".exe" if os.name == "nt" else ""
+
+
+def records(data):
+    # JSONL uses LF only. str.splitlines also splits legal Unicode inside strings.
+    if isinstance(data, bytes):
+        data = data.decode("utf-8")
+    return [json.loads(line) for line in data.split("\n") if line.strip()]
 
 
 def bridge_worker(library):
@@ -65,6 +76,44 @@ class Run:
 
     def binary(self, name):
         return self.state / (name + SUFFIX)
+
+    @contextmanager
+    def child(self, argv, cwd=None, env=None):
+        """Own interactive holders/followers, including failed reads and assertions."""
+        child = subprocess.Popen([str(a) for a in argv], cwd=cwd or ROOT, env=env or self.env,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 start_new_session=os.name != "nt")
+        try:
+            yield child
+        finally:
+            try:
+                self.stop(child)
+            finally:
+                for stream in (child.stdin, child.stdout, child.stderr):
+                    stream.close()
+
+    @staticmethod
+    def reply(child, request=None, timeout=10):
+        if request is not None:
+            child.stdin.write((json.dumps(request) + "\n").encode())
+            child.stdin.flush()
+        # Portable bounded pipe read (select does not support Windows pipes).
+        result = []
+        def read():
+            try:
+                result.append(child.stdout.readline())
+            except (OSError, ValueError) as error:
+                result.append(error)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        reader.join(timeout)
+        if reader.is_alive():
+            Run.stop(child)
+            reader.join(5)
+            raise TimeoutError("native probe reply timed out")
+        if not result or isinstance(result[0], Exception) or not result[0]:
+            raise RuntimeError(f"native probe closed without a reply: {result}")
+        return json.loads(result[0])
 
     def command(self, name, argv, data=None, env=None, timeout=180, cwd=None):
         start = time.monotonic()
@@ -137,6 +186,11 @@ class Run:
             "hook_shells": "Unix shells execute when installed; absent shells remain explicit test skips"
                 if os.name != "nt" else "generated script bytes tested; Unix shell execution unavailable",
             "release_acceptance": "requires all six native runs on the integrated revision and parent review",
+            "runner": "portable direct execution, cancellation, history and descendant cleanup; Unix-only existing tests remain explicit",
+            "history": "portable cross-reader/writer OS-lock, follow/cancellation, abandonment and retention contracts",
+            "store_bridge": "published FFI bridge and genuine native fixture adapter tested independently; debug test helper follows the compiled Cargo target directory and target executable suffix",
+            "crontab_sync": "Unix system-crontab/lock contracts; portable preview API on every host" if os.name != "nt"
+                else "NOT ACCEPTED: sync/uninstall SystemCrontab APIs and existing native tests are Unix-only; preview tested",
         }
         (self.state / "identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
 
@@ -156,6 +210,8 @@ class Run:
                 ("go-main", ["scripts/dev-bootstrap.go"]),
                 ("go-probe", [scratch / "original.go", scratch / "probe.go"]),
                 ("fixture-driver", ["./rust/reference/bootstrap/driver"]),
+                ("history-native", ["./rust/reference/history-native"]),
+                ("runner-native", ["./rust/reference/runner-native"]),
             ):
                 self.command("prepare-" + name, ["go", "build", "-o", self.binary(name), *sources], env=env)
 
@@ -180,7 +236,11 @@ class Run:
         self.command(prefix + "-unit", self.cargo(unit, mode, "test", "--lib", "--bins"))
         targets = {"filelock": ["contracts", "native"], "hook": ["contracts", "native_shells"],
                    "crontab": ["process"] if os.name != "nt" else [],
-                   "bootstrap": ["native"] if mode == "default" and os.name != "nt" else []}
+                   "bootstrap": ["native"] if mode == "default" and os.name != "nt" else [],
+                   "cronrc": ["native"], "config": ["config"], "history": ["core"],
+                   "store": ["contracts", "decoding_and_io", "native"],
+                   "runner": ["native"], "hook-export": ["contracts"],
+                   "crontab-sync": ["native"]}
         for target in targets.get(unit, []):
             self.command(prefix + "-" + target, self.cargo(unit, mode, "test", "--test", target))
         if unit == "crontab":
@@ -192,16 +252,17 @@ class Run:
 
     def original_tests(self):
         packages = ["./internal/filelock", "./rust/reference/display", "./rust/reference/filelock", "./rust/reference/hook"]
+        packages += ["./internal/config", "./internal/cronrc"]
         if os.name != "nt":
             packages += ["./internal/display", "./internal/hook", "./internal/crontab", "./scripts",
-                         "./rust/reference/crontab/...", "./rust/reference/bootstrap/..."]
+                         "./rust/reference/crontab/...", "./rust/reference/bootstrap/...", "./internal/history"]
         self.command("original-go-tests", ["go", "test", "-count=1", "-timeout=120s", *packages], timeout=180)
 
     def cases(self, unit):
-        cases = [json.loads(line) for line in (ROOT / f"rust/{unit}-rs/cases.jsonl").read_text(encoding="utf-8").splitlines()]
+        cases = records((ROOT / f"rust/{unit}-rs/cases.jsonl").read_bytes())
         # The expected recorded values are deliberately discarded. The native Go subprocess
         # supplies fresh observations, including that OS's real error text and path rules.
-        cases = [{"fn": c["fn"], "args": c["args"]} for c in cases]
+        cases = [{"fn": c["fn"], "args": c["args"], **({"unit": unit} if unit in ADDED else {})} for c in cases]
         if unit == "display":
             cases = [c for c in cases if c["fn"] in ("PathBytes", "ErrorBytes")]
             homes = [r"C:\Users\native", "C:/Users/native/../native", "C:\\", "C:",
@@ -216,16 +277,30 @@ class Run:
             cases = [c for c in cases if c["fn"] == "Text"]
         return cases
 
-    def compare(self, name, cases, candidate):
+    def compare(self, name, cases, candidate, unit=None):
         data = "".join(json.dumps(c) + "\n" for c in cases).encode()
         expected = self.command(name + "-go", [self.binary("reference")], data)
         actual = self.command(name + "-rust", candidate, data)
-        first = [json.loads(line) for line in expected.splitlines()]
-        second = [json.loads(line) for line in actual.splitlines()]
+        first, second = records(expected), records(actual)
         if len(first) != len(cases) or len(second) != len(cases):
             raise RuntimeError(f"{name}: reply count mismatch")
-        failures = [{"case": c, "go": a, "rust": b} for c, a, b in zip(cases, first, second) if a != b]
-        result = {"cases": len(cases), "mismatches": len(failures), "first_failures": failures[:10]}
+        approvals = []
+        if unit in ("cronrc", "store", "runner", "hook-export"):
+            approvals = records((ROOT / f"rust/{unit}-rs/known-diffs.jsonl").read_bytes())
+        failures, accepted = [], []
+        for case, go, rust in zip(cases, first, second):
+            if go == rust:
+                continue
+            exact = next((a for a in approvals if a["fn"] == case["fn"] and a["args"] == case["args"]
+                          and a["actual"] == rust), None)
+            observation = {"case": case, "go": go, "rust": rust}
+            if exact is None:
+                failures.append(observation)
+            else:
+                accepted.append(dict(observation, reason=exact["reason"]))
+        result = {"cases": len(cases), "exact": len(cases) - len(failures) - len(accepted),
+                  "approved_differences": len(accepted), "accepted": accepted,
+                  "mismatches": len(failures), "first_failures": failures[:10]}
         (self.state / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         if failures:
             raise RuntimeError(f"{name}: {len(failures)}/{len(cases)} mismatches; see {name}.json")
@@ -238,15 +313,35 @@ class Run:
                 self.bootstrap_corpus()
             self.bootstrap_contracts(mode)
             return
+        jobs = []
         if mode == "default":
-            library = self.output / ((f"{unit}_rs.dll") if os.name == "nt" else
-                                    f"lib{unit}_rs.{'dylib' if sys.platform == 'darwin' else 'so'}")
-            self.compare(prefix + "-bridge", self.cases(unit), [sys.executable, __file__, "--bridge", str(library)])
+            stem = unit.replace("-", "_") + "_rs"
+            library = self.output / ((f"{stem}.dll") if os.name == "nt" else
+                                    f"lib{stem}.{'dylib' if sys.platform == 'darwin' else 'so'}")
+            jobs.append(("bridge", lambda: self.compare(prefix + "-bridge", self.cases(unit),
+                         [sys.executable, __file__, "--bridge", str(library)], unit)))
         if unit in ("display", "hook", "crontab"):
             cases = self.cases(unit)
             if unit == "crontab":
                 cases = [c for c in cases if c["fn"] == "Text"]
-            self.compare(prefix + "-native", cases, [self.output / "examples" / ("native_ci" + SUFFIX)])
+            jobs.append(("native", lambda: self.compare(prefix + "-native", cases, [self.output / "examples" / ("native_ci" + SUFFIX)])))
+        if unit in ("cronrc", "config", "store"):
+            jobs.append(("native", lambda: self.compare(prefix + "-native", self.cases(unit), [self.output / "examples" / ("native_ci" + SUFFIX)], unit)))
+        if unit == "history":
+            jobs.append(("lifecycle", lambda: self.history_contracts(mode)))
+        if unit == "runner":
+            jobs.append(("process", lambda: self.runner_contracts(mode)))
+        if unit in ("hook-export", "crontab-sync"):
+            jobs.append(("direct", lambda: self.directory_contracts(unit, mode)))
+        failures = []
+        for route, job in jobs:
+            try:
+                job()
+            except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                failures.append({"route": route, "error": str(error)})
+        (self.state / (prefix + "-routes.json")).write_text(json.dumps({"failures": failures}, indent=2) + "\n", encoding="utf-8")
+        if failures:
+            raise RuntimeError(f"{prefix}: failed contract routes: {failures}")
 
     def bootstrap_corpus(self):
         failures = []
@@ -269,6 +364,152 @@ class Run:
         (self.state / "bootstrap-default-corpus.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         if failures:
             raise RuntimeError(f"bootstrap-default corpus: {len(failures)}/{len(cases)} native process mismatches")
+
+    def history_contracts(self, mode):
+        prefix = f"history-{mode}-lifecycle"
+        probes = {"go": self.binary("history-native"),
+                  "rust": self.output / "examples" / ("native_ci" + SUFFIX)}
+        checks = 0
+        def same(label, root, *args):
+            nonlocal checks
+            replies = [json.loads(self.command(f"{prefix}-{checks}-{label}-{language}",
+                       [probe, args[0], root, *args[1:]], timeout=15)) for language, probe in probes.items()]
+            if replies[0] != replies[1]:
+                raise RuntimeError(f"{prefix} {label}: {replies}")
+            checks += 1
+            return replies[0]
+        with tempfile.TemporaryDirectory(prefix="native-ci-history-") as fixture:
+            for language, probe in probes.items():
+                root = Path(fixture) / language
+                options = json.dumps({"Dir": str(root), "Command": "native contract", "Trigger": "manual"})
+                with self.child([probe, "hold", root, options]) as holder:
+                    run_id = self.reply(holder)["id"]
+                    active = same("active-lock", root, "get", run_id)
+                    if active["status"] != "running":
+                        raise RuntimeError(f"{prefix}: recording has no live OS lock: {active}")
+                    for stream, payload in (("out", b"first\n"), ("err", b"second\n")):
+                        if self.reply(holder, {"Op": stream, "Data": base64.b64encode(payload).decode()}) != len(payload):
+                            raise RuntimeError("history write lost bytes")
+                    self.reply(holder, {"Op": "warn", "Message": "native warning"})
+                    same("tail", root, "tail", run_id, "1")
+                    deadline = same("follow-cancellation", root, "follow", run_id, "0", "30")
+                    if "error" not in deadline:
+                        raise RuntimeError("history follow ignored its deadline")
+                    same("retain-active", root, "prune", "1", "1", "2099-01-01T00:00:00Z")
+                    if same("retained-lock", root, "get", run_id)["status"] != "running":
+                        raise RuntimeError("history prune removed an active recording")
+                    with self.child([probes["go"], "follow", root, run_id, "0", "5000"]) as go_follow, \
+                         self.child([probes["rust"], "follow", root, run_id, "0", "5000"]) as rust_follow:
+                        self.reply(holder, {"Op": "finish", "Code": 0})
+                        observed = [self.reply(follower) for follower in (go_follow, rust_follow)]
+                        if observed[0] != observed[1] or "error" in observed[0]:
+                            raise RuntimeError(f"history live follow: {observed}")
+                        checks += 1
+                    holder.wait(timeout=5)
+                same("finished", root, "get", run_id)
+                with self.child([probe, "hold", root, options]) as holder:
+                    abandoned = self.reply(holder)["id"]
+                    holder.stdin.write(b'{"Op":"abandon"}\n')
+                    holder.stdin.flush()
+                    holder.wait(timeout=5)
+                if same("abandoned-lock", root, "get", abandoned)["status"] != "interrupted":
+                    raise RuntimeError("history liveness did not follow OS-lock release")
+                same("prune-finished", root, "prune", "1", "1", "2099-01-01T00:00:00Z")
+                retained = same("pruned-list", root, "list")
+                if len(retained) != 1 or retained[0]["id"] != abandoned:
+                    raise RuntimeError("history retention did not preserve exactly the newest run")
+        (self.state / (prefix + ".json")).write_text(json.dumps({"cases": checks, "mismatches": 0}) + "\n", encoding="utf-8")
+
+    def directory_contracts(self, unit, mode):
+        prefix = f"{unit}-{mode}-direct"
+        with tempfile.TemporaryDirectory(prefix="native-ci-directory-") as fixture:
+            root = Path(fixture)
+            project = root / "project 雪"
+            project.mkdir()
+            cronrc = project / ".cronrc"
+            cronrc.write_text("@daily printf 'native%contract'\n", encoding="utf-8")
+            args = [str(root / "allowed.json"), str(project), "preview", str(root / "cron-person"),
+                    str(root / "config.json"), False, str(root)]
+            candidate = [self.output / "examples" / ("native_ci" + SUFFIX)]
+            def compare(label):
+                cases = [{"unit": unit, "fn": "Native", "args": [*args[:5], agent, args[6]]}
+                         for agent in (False, True)]
+                self.compare(prefix + "-" + label, cases, candidate)
+            compare("unauthorized")
+            allow = {"unit": "crontab-sync", "fn": "Native", "args": [*args[:2], "allow", *args[3:]]}
+            observed = records(self.command(prefix + "-authorize", [self.binary("reference")],
+                               (json.dumps(allow) + "\n").encode()))
+            if observed != [{"ok": "true"}]:
+                raise RuntimeError(f"native authorization fixture failed: {observed}")
+            compare("authorized")
+            cronrc.write_text("@hourly printf changed\n", encoding="utf-8")
+            compare("changed")
+
+    def lock_available(self, path):
+        request = {"fn": "NativeTryLock", "args": [str(path)]}
+        reply = records(self.command("lock-" + path.name, [self.binary("reference")],
+                        (json.dumps(request) + "\n").encode()))
+        if reply not in ([{"ok": "true"}], [{"ok": "false"}]):
+            raise RuntimeError(f"native lock check failed: {reply}")
+        return reply == [{"ok": "true"}]
+
+    def runner_contracts(self, mode):
+        prefix = f"runner-{mode}-direct"
+        probes = {"go": self.binary("runner-native"),
+                  "rust": self.output / "examples" / ("native_ci" + SUFFIX)}
+        checks = 0
+        for scenario in ("success", "cancel-descendants"):
+            outcomes = []
+            for language, probe in probes.items():
+                with tempfile.TemporaryDirectory(prefix="native-ci-runner-") as fixture:
+                    root = Path(fixture)
+                    tool = root / ("shell" + SUFFIX)
+                    shutil.copyfile(self.binary("reference"), tool)
+                    tool.chmod(0o700)
+                    (root / ".cronrc").write_text(f"SHELL={tool}\n@daily true\n", encoding="utf-8")
+                    allow = {"unit": "crontab-sync", "fn": "Native", "args": [str(root / "allowed.json"), str(root), "allow"]}
+                    answer = records(self.command(prefix + "-allow", [self.binary("reference")], (json.dumps(allow) + "\n").encode()))
+                    if answer != [{"ok": "true"}]:
+                        raise RuntimeError(f"runner authorization failed: {answer}")
+                    task_env = dict(self.env, NATIVE_CI_TOOL="1", NATIVE_CI_STATUS="0", NATIVE_CI_STDOUT="6f75740a",
+                                    NATIVE_CI_STDERR="6572720a", NATIVE_CI_READY=str(root / "ready"),
+                                    NATIVE_CI_LOCK=str(root / "lease"), NATIVE_CI_SLEEP_MS="0" if scenario == "success" else "8000",
+                                    NATIVE_CI_DESCENDANT="0" if scenario == "success" else "1")
+                    argv = [probe, root, "native task", "20ms" if language == "go" else "20"]
+                    with self.child(argv, env=task_env) as process:
+                        try:
+                            if scenario != "success":
+                                until = time.monotonic() + 5
+                                while not (root / "ready.child").exists():
+                                    if process.poll() is not None or time.monotonic() > until:
+                                        raise RuntimeError("runner task/descendant did not become ready")
+                                    time.sleep(0.01)
+                                if self.lock_available(root / "lease") or self.lock_available(root / "lease.child"):
+                                    raise RuntimeError("runner fixture has no live process leases")
+                                (root / "cancel").touch()
+                            out, err = process.communicate(timeout=15)
+                            if process.returncode:
+                                raise RuntimeError(f"runner probe failed: {err!r}")
+                            observed = json.loads(out)
+                        finally:
+                            (root / "cancel").touch()
+                            if process.poll() is None:
+                                process.communicate(timeout=15)
+                    # OS leases prove the task and descendant are dead without PID probing.
+                    for lease in ("lease", "lease.child") if scenario != "success" else ("lease",):
+                        if not self.lock_available(root / lease):
+                            raise RuntimeError(f"runner leaked live descendant: {lease}")
+                    run = json.loads(self.command(prefix + "-history", [self.binary("history-native"), "get", root / "runs", observed["id"]]))
+                    # IDs, paths and wall-clock timestamps differ between independent executions.
+                    # All process outcome/error/output and persisted history fields below remain exact.
+                    outcomes.append({"out": observed["out"], "err": observed["err"], "error": observed["error"].replace(str(root), "$ROOT"),
+                                     "status": run["status"], "exit_code": run.get("exit_code"),
+                                     "history_error": run.get("error", "").replace(str(root), "$ROOT"),
+                                     "truncated": run.get("truncated", False), "warnings": run.get("warnings")})
+            if outcomes[0] != outcomes[1]:
+                raise RuntimeError(f"{prefix} {scenario}: {outcomes}")
+            checks += 1
+        (self.state / (prefix + ".json")).write_text(json.dumps({"cases": checks, "mismatches": 0}) + "\n", encoding="utf-8")
 
     def bootstrap_contracts(self, mode):
         prefix = f"bootstrap-{mode}"
@@ -390,7 +631,7 @@ def main():
         try:
             job()
             print(f"PASS {args.phase} {name}", flush=True)
-        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             failures.append({"name": name, "error": str(error)})
             print(f"FAIL {args.phase} {name}: {error}", flush=True)
     report = {"phase": args.phase, "target": args.target, "failures": failures, "commands": len(run.results)}

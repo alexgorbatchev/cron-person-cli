@@ -8,14 +8,33 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 
+	nativecrontab "github.com/alexgorbatchev/cron-person-cli/internal/crontab"
+	nativelock "github.com/alexgorbatchev/cron-person-cli/internal/filelock"
+	nativehook "github.com/alexgorbatchev/cron-person-cli/internal/hook"
+	nativestore "github.com/alexgorbatchev/cron-person-cli/internal/store"
+	config "github.com/alexgorbatchev/cron-person-cli/rust/reference/config"
+	cronrc "github.com/alexgorbatchev/cron-person-cli/rust/reference/cronrc"
 	crontab "github.com/alexgorbatchev/cron-person-cli/rust/reference/crontab"
+	sync "github.com/alexgorbatchev/cron-person-cli/rust/reference/crontab-sync"
 	display "github.com/alexgorbatchev/cron-person-cli/rust/reference/display"
 	filelock "github.com/alexgorbatchev/cron-person-cli/rust/reference/filelock"
+	history "github.com/alexgorbatchev/cron-person-cli/rust/reference/history"
 	hook "github.com/alexgorbatchev/cron-person-cli/rust/reference/hook"
+	export "github.com/alexgorbatchev/cron-person-cli/rust/reference/hook-export"
+	runner "github.com/alexgorbatchev/cron-person-cli/rust/reference/runner"
+	store "github.com/alexgorbatchev/cron-person-cli/rust/reference/store"
 )
+
+type request struct {
+	Unit     string            `json:"unit"`
+	Function string            `json:"fn"`
+	Args     []json.RawMessage `json:"args"`
+}
 
 func main() {
 	if os.Getenv("NATIVE_CI_TOOL") == "1" {
@@ -34,29 +53,83 @@ func main() {
 func serve() error {
 	decoder, encoder := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
 	for {
-		var req struct {
-			Function string            `json:"fn"`
-			Args     []json.RawMessage `json:"args"`
-		}
+		var req request
 		if err := decoder.Decode(&req); err == io.EOF {
 			return nil
 		} else if err != nil {
 			return err
 		}
-		arg := func(i int) string {
-			var value string
-			if err := json.Unmarshal(req.Args[i], &value); err != nil {
-				panic(err)
-			}
-			return value
+		if err := encoder.Encode(observe(req)); err != nil {
+			return err
 		}
+	}
+}
+
+func observe(req request) (reply map[string]string) {
+	// Preserve the real cron-description panic as one observation, then continue.
+	defer func() {
+		if failure := recover(); failure != nil {
+			reply = map[string]string{"panic": fmt.Sprint(failure)}
+		}
+	}()
+	arg := func(i int) string {
 		var value string
-		var err error
+		if err := json.Unmarshal(req.Args[i], &value); err != nil {
+			panic(err)
+		}
+		return value
+	}
+	var value string
+	var err error
+	if req.Unit != "" {
+		switch req.Unit + "/" + req.Function {
+		case "cronrc/Describe":
+			value, err = cronrc.Describe(arg(0))
+		case "cronrc/Hash":
+			value, err = cronrc.Hash(arg(0))
+		case "cronrc/ParseBytes":
+			value, err = cronrc.ParseBytes(arg(0))
+		case "cronrc/FileCase":
+			value, err = cronrc.FileCase(arg(0), arg(1))
+		case "config/Defaults":
+			value = config.Defaults()
+		case "config/LoadCase":
+			value, err = config.LoadCase(arg(0), arg(1))
+		case "config/DefaultPathCase":
+			var present bool
+			err = json.Unmarshal(req.Args[2], &present)
+			if err == nil {
+				value, err = config.DefaultPathCase(arg(0), arg(1), present)
+			}
+		case "history/TaskIDBytes":
+			value, err = history.TaskIDBytes(arg(0), arg(1))
+		case "history/StoreDirBytes":
+			value, err = history.StoreDirBytes(arg(0))
+		case "history/DecodeRun":
+			value, err = history.DecodeRun(arg(0))
+		case "history/DurationRun":
+			value, err = history.DurationRun(arg(0))
+		case "history/Scenario":
+			value, err = history.Scenario(arg(0))
+		case "store/Scenario":
+			value, err = store.Scenario(arg(0))
+		case "runner/Scenario":
+			value, err = runner.Scenario(arg(0))
+		case "hook-export/Scenario":
+			value, err = export.Scenario(arg(0))
+		case "crontab-sync/Scenario":
+			value, err = sync.Scenario(arg(0))
+		case "hook-export/Native", "crontab-sync/Native":
+			value, err = directory(req)
+		default:
+			err = fmt.Errorf("unknown unit/function %q/%q", req.Unit, req.Function)
+		}
+	} else {
 		switch req.Function {
 		case "PathBytes", "ErrorBytes":
 			var present bool
 			if err := json.Unmarshal(req.Args[2], &present); err != nil {
-				return err
+				return map[string]string{"error": err.Error()}
 			}
 			if req.Function == "PathBytes" {
 				value, err = display.PathBytes(arg(0), arg(1), present)
@@ -73,21 +146,132 @@ func serve() error {
 			value, err = crontab.Process(arg(0))
 		case "Scenario":
 			value, err = filelock.Scenario(arg(0))
+		case "NativeTryLock":
+			var file *os.File
+			file, err = os.OpenFile(arg(0), os.O_CREATE|os.O_RDWR, 0o600)
+			if err == nil {
+				err = nativelock.TryLock(file)
+				value = "false"
+				if err == nil {
+					value = "true"
+					err = nativelock.Unlock(file)
+				} else if err == nativelock.ErrLocked {
+					err = nil
+				}
+				if closeErr := file.Close(); err == nil {
+					err = closeErr
+				}
+			}
 		default:
-			return fmt.Errorf("unknown function %q", req.Function)
-		}
-		reply := map[string]string{"ok": value}
-		if err != nil {
-			reply = map[string]string{"error": err.Error()}
-		}
-		if err := encoder.Encode(reply); err != nil {
-			return err
+			err = fmt.Errorf("unknown function %q", req.Function)
 		}
 	}
+	reply = map[string]string{"ok": value}
+	if err != nil {
+		reply = map[string]string{"error": err.Error()}
+	}
+	return reply
+}
+
+// Both consumers read the same controller-owned files; no recorded result is used.
+func directory(req request) (string, error) {
+	var args []any
+	data, err := json.Marshal(req.Args)
+	if err != nil {
+		return "", err
+	}
+	if err = json.Unmarshal(data, &args); err != nil {
+		return "", err
+	}
+	st, err := nativestore.NewStore(args[0].(string))
+	if err != nil {
+		return "", err
+	}
+	var result any
+	if args[2] == "allow" {
+		_, err = st.Allow(args[1].(string))
+		result = true
+	} else if req.Unit == "hook-export" {
+		key := "HOME"
+		if os.PathSeparator == '\\' {
+			key = "USERPROFILE"
+		}
+		previous, present := os.LookupEnv(key)
+		if err = os.Setenv(key, args[6].(string)); err != nil {
+			return "", err
+		}
+		defer func() {
+			var restore error
+			if present {
+				restore = os.Setenv(key, previous)
+			} else {
+				restore = os.Unsetenv(key)
+			}
+			if restore != nil {
+				panic(restore)
+			}
+		}()
+		var output bytes.Buffer
+		err = nativehook.HandleHookExport(st, args[1].(string), args[5].(bool), &output)
+		result = map[string]any{"output": hex.EncodeToString(output.Bytes())}
+	} else {
+		var block string
+		var count int
+		var skipped []nativestore.Skipped
+		block, count, skipped, err = nativecrontab.Preview(st, args[3].(string), args[4].(string))
+		result = map[string]any{"block": hex.EncodeToString([]byte(block)), "count": count, "skipped": len(skipped)}
+	}
+	if err != nil {
+		return "", err
+	}
+	data, err = json.Marshal(result)
+	return string(data), err
 }
 
 // A native executable replaces shell scripts on Windows and never calls real tools.
 func tool() error {
+	if path := os.Getenv("NATIVE_CI_LOCK"); path != "" {
+		release, err := nativelock.LockPath(path)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := release(); err != nil {
+				panic(err)
+			}
+		}()
+	}
+	if path := os.Getenv("NATIVE_CI_READY"); path != "" {
+		if err := os.WriteFile(path, []byte("ready"), 0o600); err != nil {
+			return err
+		}
+	}
+	if os.Getenv("NATIVE_CI_DESCENDANT") == "1" {
+		executable, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		child := exec.Command(executable)
+		child.Env = append(os.Environ(), "NATIVE_CI_DESCENDANT=0", "NATIVE_CI_LOCK="+os.Getenv("NATIVE_CI_LOCK")+".child", "NATIVE_CI_READY="+os.Getenv("NATIVE_CI_READY")+".child")
+		child.Stdout, child.Stderr = os.Stdout, os.Stderr
+		if err := child.Start(); err != nil {
+			return err
+		}
+		defer func() {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}()
+	}
+	if delay := os.Getenv("NATIVE_CI_SLEEP_MS"); delay != "" {
+		ms, err := strconv.Atoi(delay)
+		if err != nil {
+			return err
+		}
+		if ms < 0 || ms > 10000 {
+			return fmt.Errorf("fixture sleep outside 0..10000ms")
+		}
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	}
 	if filepath.Base(os.Args[0]) == "dotfiles.exe" || filepath.Base(os.Args[0]) == "dotfiles" {
 		encoded, err := json.Marshal(os.Args[1:])
 		if err != nil {

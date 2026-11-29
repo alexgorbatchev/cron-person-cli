@@ -101,7 +101,7 @@ jobs:
             ~/.cargo/git/db
             ~/.rustup/toolchains/1.100.0-${{ matrix.target }}
             .cache/rust-native-ci
-          key: rust-native-v1-${{ matrix.target }}-1.100.0-${{ hashFiles('rust/display-rs/Cargo.lock', 'rust/filelock-rs/Cargo.lock', 'rust/hook-rs/Cargo.lock', 'rust/crontab-rs/Cargo.lock', 'rust/bootstrap-rs/Cargo.lock') }}
+          key: rust-native-v2-${{ matrix.target }}-1.100.0-${{ hashFiles('rust/*-rs/Cargo.lock') }}
 
       - name: Install native Rust host toolchain
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy,rustfmt --no-self-update
@@ -110,7 +110,7 @@ jobs:
         run: |
           go mod download
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap')) {
+          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync')) {
             cargo fetch --locked --manifest-path "rust/$unit-rs/Cargo.toml"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -118,6 +118,18 @@ jobs:
       - name: Prove native runner and compiler identity
         id: identity
         run: uv run --no-project python rust/reference/native-ci.py --phase identity
+
+      - name: Install Linux native durability fault tracer
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          if (-not (Get-Command strace -ErrorAction SilentlyContinue)) {
+            sudo apt-get update
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            sudo apt-get install --no-install-recommends -y strace
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          strace --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Build genuine Go subprocess fixtures
         id: prepare
@@ -130,7 +142,7 @@ jobs:
       - name: Check Rust formatting
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: |
-          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap')) {
+          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync')) {
             cargo fmt --manifest-path "rust/$unit-rs/Cargo.toml" --all -- --check
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -147,7 +159,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: uv run --no-project python rust/reference/native-ci.py --phase contracts
 
-      - name: Compile native Go CLI and Rust foundations
+      - name: Compile native Go CLI and Rust libraries
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: uv run --no-project python rust/reference/native-ci.py --phase compile
 
