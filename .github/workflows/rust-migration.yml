@@ -4,6 +4,10 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      release_qualification_only:
+        description: Qualify stripped native candidates and all twelve archive aliases on six hosts
+        type: boolean
+        default: false
       application_qualification_only:
         description: Qualify the assembled Rust CLI against freshly compiled Go source on Linux
         type: boolean
@@ -21,21 +25,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
+  release-qualification:
+    if: ${{ inputs.release_qualification_only }}
+    uses: ./.github/workflows/rust-release-qualification.yml
   application-qualification:
-    if: ${{ inputs.application_qualification_only }}
+    if: ${{ !inputs.release_qualification_only && inputs.application_qualification_only }}
     uses: ./.github/workflows/rust-application-qualification.yml
   dashboard-qualification:
-    if: ${{ !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
+    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
     uses: ./.github/workflows/rust-dashboard-qualification.yml
   linux-qualification:
-    if: ${{ !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
+    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
     uses: ./.github/workflows/rust-linux-qualification.yml
   native:
-    if: ${{ !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
+    if: ${{ !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35

@@ -377,12 +377,12 @@ func writeExecutable(dest string, r io.Reader) error {
 	return errors.Join(copyErr, f.Close())
 }
 
-// checkBinary reads the build information Go embeds in every binary, so
-// foreign-platform binaries are checked without being executed.
+// checkBinary reads embedded Go or native build information, so foreign-platform
+// binaries are checked without being executed.
 func checkBinary(path, version, goos, goarch string) error {
 	info, err := buildinfo.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("reading build info: %w", err)
+		return checkNativeBinary(path, version, goos, goarch, err)
 	}
 	settings := map[string]string{}
 	for _, s := range info.Settings {

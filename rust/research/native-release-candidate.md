@@ -1,14 +1,15 @@
 ---
 created_on: 2026-11-29 13:36
-last_modified: 2026-11-29 13:36
+last_modified: 2026-11-29 14:12
 status: current
 ---
 
 # Native release candidate verification
 
 This reference is for the migration owner qualifying native build artifacts. The
-existing Go build, development bootstrap, release workflow, installer and
-published-release verifier remain the delivery defaults. The candidate helper
+existing Go build, development bootstrap, release workflow and installer remain
+the delivery defaults. The published-release verifier accepts Go and strictly
+identified native binaries. The candidate helper
 does not create tags, publish releases, download assets or replace that workflow.
 
 ## Version and binary identity
@@ -85,10 +86,22 @@ The existing library/application qualification workflow's GNU ARM64 target does
 not establish release equivalence. Release qualification must separately provide
 the ARM64 musl standard library and linker, build the linked binary, inspect its
 program headers and execute it on native Linux ARM64. No local target install or
-linker provision is part of this source handoff. Minimum glibc/macOS/Windows
+linker provision is required locally. The hosted controller uses the pinned
+Rust distribution's bundled `rust-lld` and ARM64 musl self-contained objects,
+records their hashes and scopes linker flags to that target. It preserves the
+ARM64 Cortex-A53 linker mitigation. Minimum glibc/macOS/Windows
 runtime and native SDK compatibility remain separate qualification requirements.
 
 ## Hosted binary proof
+
+The opt-in [six-host workflow](../../.github/workflows/rust-release-qualification.yml)
+runs through the existing migration dispatcher's `release_qualification_only=true`
+input. It restores pinned toolchains and dependencies, requires native host
+identity, builds stripped/thin-LTO candidates, executes each on its own host,
+checks linked-release regressions and packages both aliases. Its aggregate
+requires all six proofs from identical source bytes, twelve archives and
+`checksums.txt`. Both the Python inspector and the existing Go release verifier
+must pass. Failures remain visible independently; no tag or release is published.
 
 Run from the repository root on each of the six native hosts, using the existing
 pinned toolchain, restored dependency caches and invocation-owned output paths.
@@ -179,15 +192,30 @@ members, and validates all archive hashes. Independent archive failures are
 reported together. It does not verify the GitHub workflow run or release API.
 
 The existing [`scripts/verify-release`](../../scripts/verify-release/main.go)
-continues accepting Go releases through Go build information. Its future native
-integration seam is `checkBinary`: preserve successful Go build-info validation
-and its version/target errors, and add strict native object/identity inspection
-only when no Go build information exists. That inspection should use Go's
-`debug/elf`, `debug/macho` and `debug/pe` packages and the private record contract,
-so ordinary `just verify-release` acquires no Python requirement. Existing workflow
-success, inventory, checksum and native startup checks remain mandatory. Test both
-real old Go releases and every new native target before that cutover. No existing
-verifier, workflow, build recipe, installer or skill command changes in this candidate.
+continues accepting Go releases through Go build information, preserving their
+target/version errors. Only Go's narrow absent-build-info error permits native
+inspection; remaining Go headers, sections or runtime framing reject that
+fallback, including malformed Go binaries with an appended native record.
+Native inspection uses Go's `debug/elf`, `debug/macho` and `debug/pe` packages,
+so ordinary `just verify-release` requires no Python. Workflow success, inventory,
+checksums and startup on the verifier's own host remain mandatory.
+
+The aggregate runs the real verifier against all downloaded assets through
+loopback HTTP, using the actual GoReleaser target inventory. Reproduce that
+required proof with all thirteen actual asset files present:
+
+```sh
+CRON_PERSON_REQUIRE_NATIVE_RELEASE_ASSETS=1 \
+CRON_PERSON_NATIVE_RELEASE_ASSETS="$RUNNER_TEMP/native-assets" \
+CRON_PERSON_NATIVE_RELEASE_VERSION=1.2.3 \
+go test -v -count=1 -timeout=180s -run '^TestNativeReleaseAssets$' ./scripts/verify-release
+```
+
+The test fails on missing inputs when required, verifies downloads/checksums,
+inspects every binary, executes only same-host binaries with Go fallback disabled,
+and records owned scratch/process cleanup. Ordinary package tests explicitly
+skip this actual-assets proof without supplied artifacts; parser fixtures alone
+do not establish native release acceptance.
 
 ## Current evidence boundary
 
@@ -201,9 +229,13 @@ freshness check passes. This inventories source notices and does not assert
 per-target linkage or legal compliance. Source-port/frontend notices remain
 packaged separately.
 
-The assembled hosted application controller now requires a stripped/thin-LTO
-nondefault-version candidate and runs the actual linked proof with missing
-artifacts treated as failure. Rust tests/Clippy/coverage, final identity retention,
-six native linked builds, packaged startup and existing Go verifier integration
-remain pending. No local Rust compilation, release publication or pipeline
-cutover is claimed.
+The assembled hosted application run at `0034e2c` builds and executes a stripped,
+thin-LTO Linux amd64 candidate, version `1.2.3-qualification.1+0034e2c`, with all
+16 helper tests passing. Its 4,798,256-byte binary has SHA-256
+`924c8ebc2a42fab52d789dca0b4cbbab58ceacf7ba6d25ffad3dee0774bd5769`.
+The existing Go verifier also accepts that actual binary and both packaged
+aliases and rejects wrong expected versions/targets. This Linux evidence does
+not establish the other five release targets. All six native release builds and
+the aggregate twelve-archive proof remain pending. Full application acceptance
+also remains blocked by preserved timezone and recording regressions. No local
+Rust compilation, release publication or pipeline cutover is claimed.

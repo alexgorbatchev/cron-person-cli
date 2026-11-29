@@ -1,0 +1,187 @@
+name: Rust native candidate release qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-release-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  native:
+    name: Native release ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux/amd64
+            host: x86_64-unknown-linux-gnu
+            release: x86_64-unknown-linux-gnu
+            artifact: linux-amd64
+            python: x86_64
+          - runner: ubuntu-24.04-arm
+            target: linux/arm64
+            host: aarch64-unknown-linux-gnu
+            release: aarch64-unknown-linux-musl
+            artifact: linux-arm64
+            python: aarch64
+          - runner: macos-15-intel
+            target: darwin/amd64
+            host: x86_64-apple-darwin
+            release: x86_64-apple-darwin
+            artifact: darwin-amd64
+            python: x86_64
+          - runner: macos-15
+            target: darwin/arm64
+            host: aarch64-apple-darwin
+            release: aarch64-apple-darwin
+            artifact: darwin-arm64
+            python: aarch64
+          - runner: windows-2025
+            target: windows/amd64
+            host: x86_64-pc-windows-msvc
+            release: x86_64-pc-windows-msvc
+            artifact: windows-amd64
+            python: x86_64
+          - runner: windows-11-arm
+            target: windows/arm64
+            host: aarch64-pc-windows-msvc
+            release: aarch64-pc-windows-msvc
+            artifact: windows-arm64
+            python: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-release-qualification
+      RELEASE_EVIDENCE: .state/release-native-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Preserve identical checked-out source bytes
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          python-arch: ${{ matrix.python }}
+          enable-cache: true
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-${{ matrix.host }}
+            .cache/rust-release-qualification
+          key: native-release-v1-1.100.0-${{ matrix.release }}-${{ hashFiles('rust/app/Cargo.lock') }}
+
+      - name: Install pinned native toolchain and release standard library
+        run: |
+          rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add '${{ matrix.release }}' --toolchain "$env:RUSTUP_TOOLCHAIN"
+
+      - name: Fetch the complete locked dependency graph
+        run: cargo fetch --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Qualify normal metadata and the actual native stripped release
+        if: ${{ !cancelled() }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py native --target '${{ matrix.target }}' --evidence "$env:RELEASE_EVIDENCE"
+
+      - name: Retain every independent check and source identity
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-release-reports-${{ matrix.artifact }}-${{ github.run_attempt }}
+          path: ${{ env.RELEASE_EVIDENCE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain the native executable when built
+        if: ${{ !cancelled() && hashFiles(format('{0}/binary/*', env.RELEASE_EVIDENCE)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-release-binary-${{ matrix.artifact }}-${{ github.run_attempt }}
+          path: ${{ env.RELEASE_EVIDENCE }}/binary/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Retain both native archive aliases when packaged
+        if: ${{ !cancelled() && hashFiles(format('{0}/archives/*', env.RELEASE_EVIDENCE)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-release-archives-${{ matrix.artifact }}-${{ github.run_attempt }}
+          path: ${{ env.RELEASE_EVIDENCE }}/archives/
+          if-no-files-found: error
+          retention-days: 7
+
+  aggregate:
+    name: Inspect all twelve candidate archives without foreign execution
+    needs: native
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RELEASE_AGGREGATE: .state/release-aggregate-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rust-release-archives-*-${{ github.run_attempt }}
+          path: .tmp/release-candidate-archives
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() }}
+        with:
+          pattern: rust-release-reports-*-${{ github.run_attempt }}
+          path: .tmp/release-native-reports
+
+      - name: Require six native proofs, create checksums and verify every archive
+        if: ${{ !cancelled() }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py aggregate --assets .tmp/release-candidate-archives --reports .tmp/release-native-reports --evidence "$env:RELEASE_AGGREGATE"
+
+      - name: Retain aggregate provenance and independent failures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-release-aggregate-reports-${{ github.run_attempt }}
+          path: ${{ env.RELEASE_AGGREGATE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain candidate archives and checksums for review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-release-candidate-assets-${{ github.run_attempt }}
+          path: .tmp/release-candidate-archives/
+          if-no-files-found: error
+          retention-days: 7
