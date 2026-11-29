@@ -1,0 +1,68 @@
+name: Rust assembled application qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-application-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  application:
+    name: Linux assembled CLI and fresh Go reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-application-qualification
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      APPLICATION_EVIDENCE: .state/application-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+            .cache/rust-application-qualification
+          key: assembled-cli-v1-1.100.0-${{ hashFiles('rust/app/Cargo.lock') }}
+
+      - name: Install pinned native host toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+
+      - name: Fetch locked dependencies
+        run: |
+          go mod download
+          cargo fetch --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Qualify the assembled CLI against current Go source
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence "$APPLICATION_EVIDENCE"
+
+      - name: Retain source identity and every check result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-cli-linux-${{ github.run_attempt }}
+          path: ${{ env.APPLICATION_EVIDENCE }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

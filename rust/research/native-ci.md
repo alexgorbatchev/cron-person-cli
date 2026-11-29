@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 11:25
+last_modified: 2026-11-29 12:22
 status: current
 ---
 
@@ -210,6 +210,22 @@ source lines plus 50 lines. The explicit workflow/controller lists now include
 twelve libraries. The seven additions require publication and a new complete
 six-host run before native acceptance. The application candidate remains outside
 this library workflow.
+
+## Assembled application qualification
+
+Set `application_qualification_only=true` on the registered migration workflow
+to run the separate Linux x64 application job. It builds the Go reference from
+the checked-out source, retains its source hashes, binary hash and build metadata,
+and runs application formatting, strict Clippy, the complete test suite and the
+opt-in help/argument matrices against that executable. Commands run offline after
+dependency setup. Each result and diagnostic is retained, including failed
+regressions; a failed check fails qualification.
+
+For local reproduction on provisioned native Linux x64, fetch the locked app
+dependencies and run `just rust-app-qualification .state/application-UNIQUE`.
+This builds both implementations and requires sufficient allocated disk space.
+The application job does not establish six-host, HTTP dashboard, standalone
+binary or release acceptance. Library qualification remains independent.
 
 ## Native acceptance
 

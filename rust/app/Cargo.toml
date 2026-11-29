@@ -21,13 +21,22 @@ cronrc-rs = { path = "../cronrc-rs", default-features = false }
 config-rs = { path = "../config-rs", default-features = false }
 crontab-rs = { path = "../crontab-rs", default-features = false }
 crontab-sync-rs = { path = "../crontab-sync-rs", default-features = false }
+history-rs = { path = "../history-rs", default-features = false }
+runner-rs = { path = "../runner-rs", default-features = false }
+tokio = { version = "=1.54.1", features = ["rt", "process", "io-util", "io-std", "net", "time", "sync", "macros", "signal"] }
+tempfile = "3.27.0"
+unicode-width = "=0.2.3"
+terminal_size = "=0.4.4"
+jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always", "tzdb-zoneinfo"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO"] }
+
 [dev-dependencies]
-tempfile = "3.27.0"
 serde_json = "=1.0.154"
 
 [workspace]

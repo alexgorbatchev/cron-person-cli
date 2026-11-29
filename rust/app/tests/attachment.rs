@@ -1,0 +1,957 @@
+//! Genuine task-run subprocess and PTY contracts; no reference-free acceptance.
+
+use history_rs::history::{self, Filter, Run};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, ExitStatus, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+use store_rs::store::Store;
+
+const DEADLINE: Duration = Duration::from_secs(30);
+
+struct Fixture {
+    root: tempfile::TempDir,
+    dir: PathBuf,
+    store: PathBuf,
+    config: PathBuf,
+    fallback: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> io::Result<Self> {
+        let root = tempfile::Builder::new()
+            .prefix("attachment-cli-")
+            .tempdir()?;
+        let dir = root.path().join("project");
+        fs::create_dir(&dir)?;
+        fs::write(
+            root.path().join(".cronrc"),
+            "# hermetic ancestor boundary\n",
+        )?;
+        fs::write(dir.join(".cronrc"), "VALUE=from-file\n@daily true\n")?;
+        let fixture = Self {
+            store: root.path().join("state/allowed.json"),
+            config: root.path().join("config.json"),
+            fallback: root.path().join("fallback.log"),
+            root,
+            dir,
+        };
+        Store::new(&fixture.store)
+            .and_then(|s| s.allow(&fixture.dir))
+            .map_err(io::Error::other)?;
+        Ok(fixture)
+    }
+
+    fn binary(native: bool) -> PathBuf {
+        if native {
+            env!("CARGO_BIN_EXE_cron-person").into()
+        } else {
+            std::env::var_os("ATTACHMENT_GO_REFERENCE")
+                .or_else(|| std::env::var_os("EXECUTION_GO_REFERENCE"))
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
+                })
+        }
+    }
+
+    fn command(&self, native: bool, words: &[&OsStr], agent: &str) -> Command {
+        let mut command = Command::new(Self::binary(native));
+        command
+            .args([
+                OsStr::new("--store"),
+                self.store.as_os_str(),
+                OsStr::new("--config"),
+                self.config.as_os_str(),
+                OsStr::new("task"),
+                OsStr::new("run"),
+                self.dir.as_os_str(),
+                OsStr::new("--"),
+            ])
+            .args(words)
+            .current_dir(self.root.path())
+            .env("HOME", self.root.path())
+            .env("USERPROFILE", self.root.path())
+            .env("SHELL", shell())
+            .env("AGENT", agent)
+            .env("RUST_ANYTHING_FALLBACK_LOG", &self.fallback)
+            .env("TASK_PID", self.root.path().join("task.pid"))
+            .env("RECORDER_PID", self.root.path().join("recorder.pid"))
+            .env("RELEASE", self.root.path().join("release"))
+            .env_remove("RUST_ANYTHING_UNIT_ATTACHMENT")
+            .env_remove("RUST_ANYTHING_UNIT_TASK_RUN");
+        command
+    }
+
+    fn log(&self) -> history::Log {
+        history::new(history::dir_for_store(&self.store))
+    }
+    fn runs(&self) -> io::Result<Vec<Run>> {
+        self.log()
+            .list(&Filter::default())
+            .map_err(io::Error::other)
+    }
+    fn reset(&self) -> io::Result<()> {
+        for path in [
+            self.log().root().to_path_buf(),
+            self.root.path().join("release"),
+            self.root.path().join("task.pid"),
+            self.root.path().join("recorder.pid"),
+        ] {
+            let result = if path.is_dir() {
+                fs::remove_dir_all(path)
+            } else {
+                fs::remove_file(path)
+            };
+            match result {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+    fn final_run(&self) -> io::Result<Run> {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            let runs = self.runs()?;
+            if runs.len() == 1 && runs[0].status.as_bytes() != b"running" {
+                return Ok(runs.into_iter().next().expect("one run"));
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "recorder did not finalize history",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn no_fallback(&self) -> io::Result<()> {
+        assert!(
+            fs::read(&self.fallback)?.is_empty(),
+            "task run used the Go fallback"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+fn shell() -> OsString {
+    "/bin/sh".into()
+}
+#[cfg(windows)]
+fn shell() -> OsString {
+    PathBuf::from(std::env::var_os("SystemRoot").expect("Windows SystemRoot"))
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe")
+        .into_os_string()
+}
+fn platform(unix: &str, windows: &str) -> OsString {
+    if cfg!(windows) {
+        windows.into()
+    } else {
+        unix.into()
+    }
+}
+
+#[derive(Debug)]
+struct Observation {
+    status: ExitStatus,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+struct Process<'a> {
+    child: Option<Child>,
+    fixture: &'a Fixture,
+    out: PathBuf,
+    err: PathBuf,
+    #[cfg(unix)]
+    cleanup: bool,
+}
+
+impl<'a> Process<'a> {
+    fn spawn(
+        fixture: &'a Fixture,
+        mut command: Command,
+        stdin: Stdio,
+        terminal: bool,
+    ) -> io::Result<Self> {
+        #[cfg(target_os = "linux")]
+        {
+            // SAFETY: each test reaps only its own recorded IDs/groups. Adopt
+            // detached recorder descendants so failure cleanup leaves no zombies.
+            if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        let out = fixture.root.path().join("stdout");
+        let err = fixture.root.path().join("stderr");
+        command
+            .stdin(stdin)
+            .stdout(File::create(&out)?)
+            .stderr(File::create(&err)?);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            if terminal {
+                // SAFETY: pre_exec invokes only async-signal-safe process/TTY
+                // syscalls using the child's already-installed stdin descriptor.
+                unsafe {
+                    command.pre_exec(|| {
+                        if libc::setsid() == -1
+                            || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1
+                            || libc::tcsetpgrp(0, libc::getpid()) == -1
+                        {
+                            return Err(io::Error::last_os_error());
+                        }
+                        Ok(())
+                    });
+                }
+            } else {
+                command.process_group(0);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = terminal;
+        }
+        Ok(Self {
+            child: Some(command.spawn()?),
+            fixture,
+            out,
+            err,
+            #[cfg(unix)]
+            cleanup: true,
+        })
+    }
+
+    fn wait(&mut self) -> io::Result<Observation> {
+        let deadline = Instant::now() + DEADLINE;
+        let status = loop {
+            if let Some(status) = self.child.as_mut().expect("owned child").try_wait()? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "foreground attachment did not return",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
+        self.child.take().expect("owned child").wait()?;
+        Ok(Observation {
+            status,
+            stdout: fs::read(&self.out)?,
+            stderr: fs::read(&self.err)?,
+        })
+    }
+
+    #[cfg(unix)]
+    fn wait_bytes(&mut self, stderr: bool, expected: &[u8]) -> io::Result<()> {
+        let path = if stderr { &self.err } else { &self.out };
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            if fs::read(path)?
+                .windows(expected.len())
+                .any(|bytes| bytes == expected)
+            {
+                return Ok(());
+            }
+            assert!(
+                self.child
+                    .as_mut()
+                    .expect("owned child")
+                    .try_wait()?
+                    .is_none(),
+                "attachment exited before {:?}; stderr={:?}",
+                String::from_utf8_lossy(expected),
+                fs::read(&self.err)?
+            );
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("missing output {:?}", String::from_utf8_lossy(expected)),
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn finished(&mut self) -> io::Result<Run> {
+        let run = self.fixture.final_run()?;
+        #[cfg(unix)]
+        reap_owned(self.fixture)?;
+        #[cfg(unix)]
+        {
+            self.cleanup = false;
+        }
+        Ok(run)
+    }
+}
+
+impl Drop for Process<'_> {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if self.cleanup {
+            for file in ["task.pid", "recorder.pid"] {
+                if let Ok(pid) = read_pid(&self.fixture.root.path().join(file)) {
+                    // SAFETY: IDs were written by this fixture's actual shell.
+                    unsafe {
+                        libc::kill(-pid, libc::SIGKILL);
+                        libc::kill(pid, libc::SIGKILL);
+                    }
+                }
+            }
+        }
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        #[cfg(unix)]
+        if self.cleanup {
+            let _ = reap_owned(self.fixture);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn read_pid(path: &Path) -> io::Result<i32> {
+    let pid = fs::read_to_string(path)?
+        .trim()
+        .parse::<i32>()
+        .map_err(io::Error::other)?;
+    if pid <= 1 {
+        return Err(io::Error::other("invalid owned process ID"));
+    }
+    Ok(pid)
+}
+
+#[cfg(unix)]
+fn reap_owned(fixture: &Fixture) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    for file in ["task.pid", "recorder.pid"] {
+        let pid = match read_pid(&fixture.root.path().join(file)) {
+            Ok(pid) => pid,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        for target in [-pid, pid] {
+            let deadline = Instant::now() + DEADLINE;
+            loop {
+                // SAFETY: wait only this fixture's adopted child or task group.
+                let result = unsafe { libc::waitpid(target, std::ptr::null_mut(), libc::WNOHANG) };
+                if result == -1 {
+                    let error = io::Error::last_os_error();
+                    if error.raw_os_error() == Some(libc::ECHILD) {
+                        break;
+                    }
+                    if error.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(error);
+                }
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "owned descendants were not reaped",
+                    ));
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = fixture;
+    Ok(())
+}
+
+fn same_history(old: &Run, new: &Run) {
+    assert_eq!(old.task_id, new.task_id);
+    assert_eq!(old.dir, new.dir);
+    assert_eq!(old.command, new.command);
+    assert_eq!(old.trigger.as_bytes(), b"manual");
+    assert_eq!(old.trigger, new.trigger);
+    assert_eq!(old.status, new.status);
+    assert_eq!(old.exit_code, new.exit_code);
+    assert_eq!(old.error, new.error);
+    assert_eq!(old.warnings, new.warnings);
+    assert_eq!(old.truncated, new.truncated);
+    assert!(!new.started_at.is_zero() && !new.finished_at.is_zero());
+}
+
+#[test]
+fn joins_command_words_records_manual_history_and_preserves_status() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    for code in [0, 3, 47] {
+        let command = platform(
+            &format!("printf '%s|%s' \"$VALUE\" \"$PWD\"; printf oops >&2; exit {code}"),
+            &format!(
+                "[Console]::Write($env:VALUE + '|' + $pwd.Path); [Console]::Error.Write('oops'); exit {code}"
+            ),
+        );
+        let mut observations = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[&command], "1"),
+                Stdio::null(),
+                false,
+            )?;
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert_eq!(output.status.code(), Some(code));
+            assert_eq!(run.exit_code, Some(i64::from(code)));
+            assert_eq!(run.trigger.as_bytes(), b"manual");
+            observations.push((output, run));
+        }
+        assert_eq!(observations[0].0.stdout, observations[1].0.stdout);
+        assert_eq!(observations[0].0.stderr, observations[1].0.stderr);
+        assert_eq!(
+            observations[1].0.stdout,
+            [
+                b"from-file|".as_slice(),
+                fixture.dir.as_os_str().as_encoded_bytes()
+            ]
+            .concat()
+        );
+        same_history(&observations[0].1, &observations[1].1);
+    }
+    // Separately exercise the boundary's multiple command-word join.
+    fixture.reset()?;
+    let words: Vec<&OsStr> = if cfg!(windows) {
+        vec![OsStr::new("[Console]::Write("), OsStr::new("'joined')")]
+    } else {
+        vec![
+            OsStr::new("printf"),
+            OsStr::new("'%s'"),
+            OsStr::new("joined"),
+        ]
+    };
+    let mut process = Process::spawn(
+        &fixture,
+        fixture.command(true, &words, "0"),
+        Stdio::null(),
+        false,
+    )?;
+    assert_eq!(process.wait()?.stdout, b"joined");
+    assert_eq!(process.finished()?.trigger.as_bytes(), b"manual");
+    fixture.no_fallback()
+}
+
+#[test]
+fn nonterminal_input_file_and_pipe_reach_the_recorded_task() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    for pipe in [false, true] {
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let data = b"hello\nraw\0bytes\n";
+            let input = fixture.root.path().join("input");
+            fs::write(&input, data)?;
+            let command = platform(
+                "cat; printf oops >&2; exit 3",
+                "$input = [Console]::OpenStandardInput(); $input.CopyTo([Console]::OpenStandardOutput()); [Console]::Error.Write('oops'); exit 3",
+            );
+            let stdin = if pipe {
+                Stdio::piped()
+            } else {
+                Stdio::from(File::open(&input)?)
+            };
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[&command], "1"),
+                stdin,
+                false,
+            )?;
+            if pipe {
+                process
+                    .child
+                    .as_mut()
+                    .expect("owned child")
+                    .stdin
+                    .take()
+                    .expect("piped stdin")
+                    .write_all(data)?;
+            }
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert_eq!(output.stdout, data);
+            assert_eq!(output.status.code(), Some(3));
+            assert_eq!(run.exit_code, Some(3));
+            let capture = fs::read(fixture.log().output_path(&run))?;
+            results.push((output, run, capture));
+        }
+        assert_eq!(results[0].0.stderr, results[1].0.stderr);
+        for prefix in [b"[out] ".as_slice(), b"[err] "] {
+            let stream = |capture: &[u8]| {
+                capture
+                    .split(|byte| *byte == b'\n')
+                    .filter(|line| line.starts_with(prefix))
+                    .map(<[u8]>::to_vec)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(stream(&results[0].2), stream(&results[1].2));
+        }
+        same_history(&results[0].1, &results[1].1);
+    }
+    fixture.no_fallback()
+}
+
+#[test]
+fn refused_run_and_configuration_failure_remain_recorded() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    for refused in [false, true] {
+        if refused {
+            Store::new(&fixture.store)
+                .and_then(|s| s.deny(&fixture.dir))
+                .map_err(io::Error::other)?;
+        }
+        fs::write(&fixture.config, "{")?;
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let command = platform("printf completed", "[Console]::Write('completed')");
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[&command], "1"),
+                Stdio::null(),
+                false,
+            )?;
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert_eq!(
+                run.status.as_bytes(),
+                if refused {
+                    b"blocked".as_slice()
+                } else {
+                    b"succeeded"
+                }
+            );
+            assert_eq!(
+                output.stdout,
+                if refused {
+                    b"".as_slice()
+                } else {
+                    b"completed"
+                }
+            );
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("using default settings: parsing config")
+            );
+            results.push((output, run));
+        }
+        assert_eq!(results[0].0.status, results[1].0.status);
+        assert_eq!(results[0].0.stderr, results[1].0.stderr);
+        same_history(&results[0].1, &results[1].1);
+    }
+    fixture.no_fallback()
+}
+
+#[cfg(unix)]
+mod terminal {
+    use super::*;
+    use std::os::fd::{FromRawFd, OwnedFd};
+
+    const HELD: &str = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; printf ready; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
+
+    struct Pty {
+        master: File,
+        slave: File,
+    }
+    impl Pty {
+        fn new() -> io::Result<Self> {
+            let (mut master, mut slave) = (-1, -1);
+            // SAFETY: openpty initializes both descriptors on success. Each is
+            // immediately transferred to exactly one owned file handle.
+            if unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                )
+            } == -1
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self {
+                master: File::from(unsafe { OwnedFd::from_raw_fd(master) }),
+                slave: File::from(unsafe { OwnedFd::from_raw_fd(slave) }),
+            })
+        }
+        fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.master.write_all(bytes)
+        }
+        fn stdin(&self) -> io::Result<Stdio> {
+            Ok(self.slave.try_clone()?.into())
+        }
+    }
+
+    fn owned_ids(fixture: &Fixture) -> io::Result<(i32, i32)> {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            match (
+                read_pid(&fixture.root.path().join("task.pid")),
+                read_pid(&fixture.root.path().join("recorder.pid")),
+            ) {
+                (Ok(task), Ok(recorder)) => return Ok((task, recorder)),
+                (Err(error), _) | (_, Err(error)) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(error);
+                }
+                _ => {}
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "task IDs not published",
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn real_terminal_interrupt_yes_or_second_interrupt_terminates_recorder() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        for answer in [b"y\n".as_slice(), b" YES \n", b"\x03"] {
+            let mut results = Vec::new();
+            for native in [false, true] {
+                fixture.reset()?;
+                let mut pty = Pty::new()?;
+                let mut process = Process::spawn(
+                    &fixture,
+                    fixture.command(native, &[OsStr::new(HELD)], "1"),
+                    pty.stdin()?,
+                    true,
+                )?;
+                process.wait_bytes(false, b"ready")?;
+                let (_, recorder) = owned_ids(&fixture)?;
+                let foreground = process.child.as_ref().expect("owned child").id() as i32;
+                // SAFETY: these are this fixture's live process IDs.
+                assert_eq!(unsafe { libc::getsid(recorder) }, recorder);
+                assert_ne!(unsafe { libc::getsid(foreground) }, recorder);
+                pty.send(b"\x03")?;
+                process.wait_bytes(true, b"\nAlso terminate the task? [y/N] ")?;
+                pty.send(answer)?;
+                let output = process.wait()?;
+                let run = process.finished()?;
+                assert_eq!(output.status.code(), Some(143));
+                assert_eq!(run.status.as_bytes(), b"failed");
+                assert_eq!(
+                    run.exit_code, None,
+                    "signal termination has no normal task exit code"
+                );
+                assert!(!output.stdout.windows(8).any(|bytes| bytes == b"finished"));
+                results.push((output, run));
+            }
+            assert_eq!(results[0].0.stdout, results[1].0.stdout);
+            assert_eq!(results[0].0.stderr, results[1].0.stderr);
+            same_history(&results[0].1, &results[1].1);
+        }
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn detach_preserves_live_lock_run_id_capture_and_final_history() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        for agent in ["0", "1"] {
+            for answer in [b"n\n".as_slice(), b"\n", b"\x04"] {
+                let mut results = Vec::new();
+                for native in [false, true] {
+                    fixture.reset()?;
+                    let mut pty = Pty::new()?;
+                    let mut process = Process::spawn(
+                        &fixture,
+                        fixture.command(native, &[OsStr::new(HELD)], agent),
+                        pty.stdin()?,
+                        true,
+                    )?;
+                    process.wait_bytes(false, b"ready")?;
+                    owned_ids(&fixture)?;
+                    pty.send(b"\x03")?;
+                    process.wait_bytes(true, b"\nAlso terminate the task? [y/N] ")?;
+                    pty.send(answer)?;
+                    let mut output = process.wait()?;
+                    assert!(output.status.success(), "{output:?}");
+                    let runs = fixture.runs()?;
+                    assert_eq!(runs.len(), 1);
+                    assert_eq!(
+                        runs[0].status.as_bytes(),
+                        b"running",
+                        "liveness must come from the recorder's held lock"
+                    );
+                    let id = String::from_utf8(runs[0].id.as_bytes().to_vec())
+                        .map_err(io::Error::other)?;
+                    assert!(String::from_utf8_lossy(&output.stderr).contains(&id));
+                    assert_eq!(output.stdout, b"ready");
+                    if agent == "1" {
+                        assert!(
+                            String::from_utf8_lossy(&output.stderr)
+                                .contains("detached: true\nrun_id: ")
+                        );
+                    } else {
+                        assert!(
+                            String::from_utf8_lossy(&output.stderr)
+                                .contains("Follow it with: cron-person task log --follow ")
+                        );
+                    }
+                    // The foreground is gone before this output exists. Its
+                    // broken relay pipes must not kill the independent capture.
+                    fs::write(fixture.root.path().join("release"), "finish")?;
+                    let run = process.finished()?;
+                    assert_eq!(run.status.as_bytes(), b"succeeded");
+                    let capture = fs::read(fixture.log().output_path(&run))?;
+                    assert_eq!(capture, b"[out] readyfinished\n");
+                    output.stderr = String::from_utf8(output.stderr)
+                        .map_err(io::Error::other)?
+                        .replace(&id, "<run-id>")
+                        .into_bytes();
+                    results.push((output, run, capture));
+                }
+                assert_eq!(results[0].0.stderr, results[1].0.stderr);
+                assert_eq!(results[0].2, results[1].2);
+                same_history(&results[0].1, &results[1].1);
+            }
+        }
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn terminal_lines_and_recovered_eof_reach_the_prompt_without_hanging() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let command = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; read line; printf 'got:%s' \"$line\"; cat; printf eof; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut pty = Pty::new()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[OsStr::new(command)], "1"),
+                pty.stdin()?,
+                true,
+            )?;
+            owned_ids(&fixture)?;
+            pty.send(b"hello\n")?;
+            process.wait_bytes(false, b"got:hello")?;
+            pty.send(b"\x04")?;
+            process.wait_bytes(false, b"eof")?;
+            pty.send(b"\x03")?;
+            process.wait_bytes(true, b"Also terminate the task?")?;
+            pty.send(b"n\n")?;
+            assert!(process.wait()?.status.success());
+            fs::write(fixture.root.path().join("release"), "finish")?;
+            assert_eq!(process.finished()?.status.as_bytes(), b"succeeded");
+        }
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn nonterminal_interrupt_and_terminal_term_or_hup_cancel_without_prompt() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        for (terminal, signal) in [
+            (false, libc::SIGINT),
+            (true, libc::SIGTERM),
+            (true, libc::SIGHUP),
+        ] {
+            let mut results = Vec::new();
+            for native in [false, true] {
+                fixture.reset()?;
+                let pty = Pty::new()?;
+                let stdin = if terminal {
+                    pty.stdin()?
+                } else {
+                    Stdio::null()
+                };
+                let mut process = Process::spawn(
+                    &fixture,
+                    fixture.command(native, &[OsStr::new(HELD)], "1"),
+                    stdin,
+                    terminal,
+                )?;
+                process.wait_bytes(false, b"ready")?;
+                let pid = process.child.as_ref().expect("owned child").id() as i32;
+                // SAFETY: send only to this test's foreground attachment.
+                if unsafe { libc::kill(pid, signal) } != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let output = process.wait()?;
+                let run = process.finished()?;
+                assert_eq!(output.status.code(), Some(143));
+                assert!(!String::from_utf8_lossy(&output.stderr).contains("Also terminate"));
+                assert_eq!(run.status.as_bytes(), b"failed");
+                results.push((output, run));
+            }
+            assert_eq!(results[0].0.stderr, results[1].0.stderr);
+            same_history(&results[0].1, &results[1].1);
+        }
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn externally_killed_recorder_retains_signal_status_and_context() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[OsStr::new(HELD)], "1"),
+                Stdio::null(),
+                false,
+            )?;
+            process.wait_bytes(false, b"ready")?;
+            let (task, recorder) = owned_ids(&fixture)?;
+            // SAFETY: kill only fixture-owned processes. Killing the recorder
+            // does not itself cancel its task, so terminate that group as well.
+            if unsafe { libc::kill(recorder, libc::SIGKILL) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            unsafe {
+                libc::kill(-task, libc::SIGKILL);
+            }
+            let output = process.wait()?;
+            assert_eq!(output.status.code(), Some(137));
+            assert_eq!(
+                output.stderr,
+                b"ERR: task recorder failed: signal: killed\n"
+            );
+            let run = process.finished()?;
+            assert_eq!(run.status.as_bytes(), b"interrupted");
+            results.push(output);
+        }
+        assert_eq!(results[0].status, results[1].status);
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn recorder_finishing_during_confirmation_clears_the_prompt_line() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut pty = Pty::new()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[OsStr::new(HELD)], "1"),
+                pty.stdin()?,
+                true,
+            )?;
+            process.wait_bytes(false, b"ready")?;
+            owned_ids(&fixture)?;
+            pty.send(b"\x03")?;
+            process.wait_bytes(true, b"Also terminate the task?")?;
+            fs::write(fixture.root.path().join("release"), "finish")?;
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert!(output.status.success());
+            assert_eq!(output.stdout, b"readyfinished");
+            assert_eq!(output.stderr, b"\nAlso terminate the task? [y/N] \n");
+            results.push(run);
+        }
+        same_history(&results[0], &results[1]);
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn unavailable_history_detaches_without_an_id_and_does_not_stop_the_task() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            fs::create_dir_all(fixture.log().root().parent().expect("history parent"))?;
+            fs::write(fixture.log().root(), "unavailable history")?;
+            let mut pty = Pty::new()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[OsStr::new(HELD)], "0"),
+                pty.stdin()?,
+                true,
+            )?;
+            process.wait_bytes(false, b"ready")?;
+            let (_, recorder) = owned_ids(&fixture)?;
+            pty.send(b"\x03")?;
+            process.wait_bytes(true, b"Also terminate the task?")?;
+            pty.send(b"n\n")?;
+            let output = process.wait()?;
+            assert!(output.status.success());
+            assert_eq!(output.stderr, b"\nAlso terminate the task? [y/N] [INFO] The task keeps running in the background. Find it with: cron-person task history\n");
+            fs::write(fixture.root.path().join("release"), "finish")?;
+            let deadline = Instant::now() + DEADLINE;
+            loop {
+                #[cfg(target_os = "linux")]
+                {
+                    reap_owned(&fixture)?;
+                }
+                // SAFETY: this recorder belongs to the fixture and is reaped
+                // above on Linux, or by the OS's adopter on macOS.
+                if unsafe { libc::kill(recorder, 0) } == -1 {
+                    assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "unrecorded detached task did not finish",
+                    ));
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            process.cleanup = false;
+            assert!(fixture.root.path().join("release").exists());
+            results.push(output);
+        }
+        assert_eq!(results[0].stderr, results[1].stderr);
+        fixture.no_fallback()
+    }
+
+    #[test]
+    fn early_leader_exit_still_waits_for_its_term_ignoring_descendant() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let descendant = fixture.root.path().join("descendant.pid");
+        let command = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; trap 'exit 0' TERM; /bin/sh -c 'trap \"\" TERM; printf \"%s\" $$ > \"$DESCENDANT_PID\"; while :; do :; done' </dev/null >/dev/null 2>&1 & while [ ! -s \"$DESCENDANT_PID\" ]; do :; done; printf ready; wait";
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            if descendant.exists() {
+                fs::remove_file(&descendant)?;
+            }
+            let mut cmd = fixture.command(native, &[OsStr::new(command)], "1");
+            cmd.env("DESCENDANT_PID", &descendant);
+            let mut process = Process::spawn(&fixture, cmd, Stdio::null(), false)?;
+            process.wait_bytes(false, b"ready")?;
+            let descendant_pid = read_pid(&descendant)?;
+            let foreground = process.child.as_ref().expect("owned child").id();
+            let cancelled = Instant::now();
+            // SAFETY: interrupt only the foreground process under test.
+            if unsafe { libc::kill(foreground as i32, libc::SIGTERM) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert!(
+                cancelled.elapsed() >= Duration::from_secs(10),
+                "pending default-grace escalation was abandoned"
+            );
+            assert_eq!(output.status.code(), Some(1));
+            assert_eq!(run.status.as_bytes(), b"failed");
+            assert_eq!(run.exit_code, None);
+            assert!(String::from_utf8_lossy(run.error.as_bytes()).contains("context canceled"));
+            // SAFETY: all fixture task-group children were reaped by finished.
+            assert_eq!(unsafe { libc::kill(descendant_pid, 0) }, -1);
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            results.push((output, run));
+        }
+        assert_eq!(results[0].0.stderr, results[1].0.stderr);
+        same_history(&results[0].1, &results[1].1);
+        fixture.no_fallback()
+    }
+}

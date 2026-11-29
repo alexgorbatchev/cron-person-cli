@@ -84,3 +84,7 @@ clean:
 # Download project dependencies for local development
 setup:
     go mod download
+
+# Qualify the assembled Rust migration CLI on native Linux x64 after fetching its locked dependencies
+rust-app-qualification evidence:
+    uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence {{ quote(evidence) }}

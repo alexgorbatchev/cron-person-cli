@@ -7,7 +7,11 @@ const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
     Some(root) => root,
     None => concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
 };
-const RUN: &[&str] = &["bin/cron-person-go-reference"];
+const PROGRAM: &str = if cfg!(windows) {
+    "bin/cron-person-go-reference.exe"
+} else {
+    "bin/cron-person-go-reference"
+};
 const FALLBACK_LOG: &str = "RUST_ANYTHING_FALLBACK_LOG";
 
 fn log() -> Option<std::fs::File> {
@@ -34,18 +38,26 @@ pub fn run(args: &[OsString]) -> ExitCode {
             .collect();
         let _ = writeln!(file, "{}", line.join(" "));
     }
-    let Some((program, rest)) = RUN.split_first() else {
-        return ExitCode::from(127);
-    };
-    let mut command = Command::new(Path::new(ROOT).join(program));
-    command.args(rest).args(args);
+    let program = std::env::var_os("CRON_PERSON_GO_REFERENCE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(ROOT).join(PROGRAM));
+    let mut command = Command::new(&program);
+    command.args(args);
     let status = command.status();
     match status {
-        Ok(status) => ExitCode::from(exit_code(status)),
+        Ok(status) => {
+            #[cfg(windows)]
+            if let Some(code) = status.code()
+                && code as u32 > u8::MAX as u32
+            {
+                std::process::exit(code);
+            }
+            ExitCode::from(exit_code(status))
+        }
         Err(e) => {
             eprintln!(
                 "front door: cannot run the original `{}`: {e}",
-                RUN.join(" ")
+                program.display()
             );
             ExitCode::from(127)
         }

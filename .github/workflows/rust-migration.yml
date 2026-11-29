@@ -4,6 +4,10 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      application_qualification_only:
+        description: Qualify the assembled Rust CLI against freshly compiled Go source on Linux
+        type: boolean
+        default: false
       linux_qualification_only:
         description: Run genuine Linux migration gates and coverage instead of the six-host matrix
         type: boolean
@@ -13,15 +17,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.application_qualification_only && 'application' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
+  application-qualification:
+    if: ${{ inputs.application_qualification_only }}
+    uses: ./.github/workflows/rust-application-qualification.yml
   linux-qualification:
-    if: ${{ inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_qualification_only && inputs.linux_qualification_only }}
     uses: ./.github/workflows/rust-linux-qualification.yml
   native:
-    if: ${{ !inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_qualification_only && !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35

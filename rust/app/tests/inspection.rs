@@ -32,8 +32,11 @@ impl Fixture {
     }
 
     fn command(&self, native: bool, args: &[&OsStr], agent: &str) -> Command {
-        let original =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+        let original = std::env::var_os("HISTORY_GO_REFERENCE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
+            });
         let mut command = Command::new(if native {
             Path::new(env!("CARGO_BIN_EXE_cron-person"))
         } else {
@@ -175,20 +178,20 @@ fn configuration_states_and_error_precedence_match_the_original() -> io::Result<
 }
 
 #[test]
-fn empty_stores_flags_fallback_and_kill_switch_are_explicit() -> io::Result<()> {
+fn empty_stores_metadata_errors_and_kill_switch_are_explicit() -> io::Result<()> {
     let f = Fixture::new()?;
     for agent in ["0", "1"] {
         f.compare(&args(&["status"]), agent, true)?;
         f.compare(&args(&["task", "list"]), agent, true)?;
+        f.compare(&args(&["task", "history"]), agent, cfg!(unix))?;
         for values in [
             vec!["status", "--help"],
             vec!["status", "extra"],
             vec!["task", "list", "--unknown"],
             vec!["task", "list", "--limit", "3"],
-            vec!["task", "history"],
             vec!["task"],
         ] {
-            f.compare(&args(&values), agent, false)?;
+            f.compare(&args(&values), agent, true)?;
         }
         for values in [vec!["status"], vec!["task", "list"]] {
             let expected = f.command(false, &args(&values), agent).output()?;
