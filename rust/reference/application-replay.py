@@ -73,7 +73,10 @@ class ApplicationReplay:
             shutil.copytree(BASELINE, copied)
             script = "cli-rust-run.mjs" if native else "cli-run.mjs"
             build = shlex.join(["bun", str(ROOT / "rust/reference" / script), str(executable)])
-            environment = dict(self.run.env, PATH=str(self.tool.parent) + os.pathsep + self.run.env["PATH"])
+            # Initial examples and generated traps inherited AGENT=1 when recorded;
+            # explicit per-case environment still selects human-mode observations.
+            environment = dict(self.run.env, AGENT="1",
+                               PATH=str(self.tool.parent) + os.pathsep + self.run.env["PATH"])
             argv = (["bun", ROOT / "rust/reference/cli-acceptance.mjs"] if native else
                     [self.tool, "app", "replay", ".", "--json"])
             try:

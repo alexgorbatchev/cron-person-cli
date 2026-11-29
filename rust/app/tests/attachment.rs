@@ -817,7 +817,12 @@ mod terminal {
     #[test]
     fn terminal_lines_and_recovered_eof_reach_the_prompt_without_hanging() -> io::Result<()> {
         let fixture = Fixture::new()?;
-        let command = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; read line; printf 'got:%s' \"$line\"; cat; printf eof; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
+        let command = concat!(
+            "printf '%s' $$ > \"$TASK_PID\" || exit 1; ",
+            "printf '%s' \"$PPID\" > \"$RECORDER_PID\" || exit 1; ",
+            "printf ready; read line; printf 'got:%s' \"$line\"; cat; printf eof; ",
+            "while [ ! -f \"$RELEASE\" ]; do :; done; printf finished",
+        );
         for native in [false, true] {
             fixture.reset()?;
             let mut pty = Pty::new()?;
@@ -827,6 +832,9 @@ mod terminal {
                 pty.stdin()?,
                 true,
             )?;
+            // Redirection creates PID files before printf fills them. Wait for
+            // the task to publish both IDs before reading or sending input.
+            process.wait_bytes(false, b"ready")?;
             owned_ids(&fixture)?;
             pty.send(b"hello\n")?;
             process.wait_bytes(false, b"got:hello")?;
