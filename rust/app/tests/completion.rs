@@ -179,6 +179,41 @@ fn dynamic_protocol_and_error_channel_are_native() {
         assert!(result.status.success());
         assert_eq!(result.stdout, directive);
     }
+    for request in ["__complete", "__completeNoDesc"] {
+        for path in [
+            "skill",
+            "completion bash",
+            "completion fish",
+            "completion powershell",
+            "completion zsh",
+        ] {
+            for suffix in [vec![""], vec!["argument", ""], vec!["--", "argument", ""]] {
+                let mut values = args(&[request]);
+                values.extend(path.split_whitespace().map(str::to_owned));
+                values.extend(args(&suffix));
+                let result = execute(command(native(), &values, "1", &log), &log);
+                assert!(result.status.success(), "{values:?}");
+                assert_eq!(result.stdout, b":4\n", "{values:?}");
+                assert_eq!(
+                    result.stderr,
+                    b"Completion ended with directive: ShellCompDirectiveNoFileComp\n",
+                    "{values:?}"
+                );
+            }
+            for flag in ["--config", "--store"] {
+                let mut values = args(&[request]);
+                values.extend(path.split_whitespace().map(str::to_owned));
+                values.extend(args(&[flag, ""]));
+                let result = execute(command(native(), &values, "1", &log), &log);
+                assert!(result.status.success(), "{values:?}");
+                assert_eq!(result.stdout, b":0\n", "{values:?}");
+                assert_eq!(
+                    result.stderr, b"Completion ended with directive: ShellCompDirectiveDefault\n",
+                    "{values:?}"
+                );
+            }
+        }
+    }
     let error = execute(
         command(
             native(),
@@ -331,6 +366,11 @@ fn current_go_dynamic_protocol_matrix() {
             vec!["completion", "--no-descriptions", ""],
             vec!["completion", "bash", "--no-descriptions", ""],
             vec!["completion", "bash", "--no-descriptions=false", ""],
+            vec!["skill", "argument", ""],
+            vec!["skill", "--", "argument", ""],
+            vec!["skill", "--config", ""],
+            vec!["skill", "--store", ""],
+            vec!["skill", "--config=state", ""],
             vec!["__complete", ""],
             vec!["__complete", "--"],
             vec!["__completeNoDesc", "--help", ""],

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 13:02
+last_modified: 2026-11-29 13:10
 status: current
 ---
 
@@ -12,6 +12,25 @@ foundations against the real Go implementation. The manual
 display, filelock, hook, crontab, development bootstrap, cronrc, config, history,
 store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
+
+## Dashboard candidate
+
+The dispatch input `dashboard_qualification_only=true` selects the reusable
+[`rust-dashboard-qualification.yml`](../../.github/workflows/rust-dashboard-qualification.yml)
+workflow. Application qualification takes precedence when both inputs are set;
+dashboard qualification precedes library qualification. The dashboard job builds
+the current Go CLI, runs the original 337-request HTTP corpus against it and both
+native Rust feature modes, and checks default/plain tests, strict Clippy and
+first-party coverage at 90% of lines and functions. Instrumented replay contributes
+real listener coverage. Reports and source/build identities are retained.
+
+The replay tool is reproduced from the same pinned source and reviewed patch as
+library qualification. If that job fails, independent dashboard checks still run
+and the missing replay prerequisite fails explicitly. Original HTTP inputs and
+reports are copied into invocation-owned scratch; repository corpora remain
+unchanged. This workflow establishes neither the managed Go reference's native
+SDK provenance nor the separate genuine bridge gate, application/UI acceptance
+or native macOS/Windows behavior.
 
 ## Native hosts
 

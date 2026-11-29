@@ -1,13 +1,14 @@
 # Native application source notices
 
-These notices cover upstream source translated or adapted in the native help
-and metadata front door. Binary distributions must include this file alongside
+These notices cover upstream source translated or adapted in the native help,
+metadata and dashboard interfaces. Binary distributions must include this file alongside
 the application's normal dependency-license collection. This file does not
 replace that collection. Cobra's resolved module supplies no separate NOTICE.
 
 ## cobra-help-tree v4.0.0
 
 Changes: Human/agent layout and wrapping translated to Rust; metadata retained.
+The native skill-command completion callback is adapted from skill.go.
 
 ```text
 MIT License
@@ -279,7 +280,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Go 1.26.11
 
-Changes: Backquote eligibility and integer validation translated to Rust; output quoting uses the separately attributed native cronrc implementation.
+Changes: Backquote eligibility and integer validation translated to Rust; output quoting uses the separately attributed native cronrc implementation. Dashboard static-file preconditions, ranges and path redirects adapt net/http behavior to the native Hyper server.
 
 ```text
 Copyright 2009 The Go Authors.

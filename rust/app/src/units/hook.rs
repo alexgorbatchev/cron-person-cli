@@ -1,4 +1,4 @@
-//! Native shell generation and export. Help and unported argument forms use Go.
+//! Native shell generation and export with explicit migration switches.
 
 #[path = "hook_export.rs"]
 mod hook_export;
@@ -18,15 +18,14 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         .collect();
     if matches.get_count("help") == 0
         && matches!(args.as_slice(), [export] | [export, _] if export.as_os_str() == "export")
-        && !std::env::var("RUST_ANYTHING_UNIT_HOOK_EXPORT").is_ok_and(|v| v == "original")
     {
-        return hook_export::run(matches);
-    }
-    if matches.get_count("help") == 0
+        if !std::env::var("RUST_ANYTHING_UNIT_HOOK_EXPORT").is_ok_and(|v| v == "original") {
+            return hook_export::run(matches);
+        }
+    } else if matches.get_count("help") == 0
         && let [shell] = args.as_slice()
-        && let Some(shell @ ("bash" | "zsh" | "fish")) = shell.to_str()
     {
-        match hook_rs::port::generate(shell.as_bytes(), b"cron-person") {
+        match hook_rs::port::generate(shell.as_encoded_bytes(), b"cron-person") {
             Ok(script) => return write_script(&script),
             Err(error) => return output::report_error(error.as_bytes()),
         }

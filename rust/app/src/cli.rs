@@ -545,6 +545,13 @@ pub fn command() -> Command {
             Command::new("dashboard")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(
+                    Arg::new("port")
+                        .long("port")
+                        .default_value("8080")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(i64)),
+                )
                 .arg(rest()),
         )
         .subcommand(

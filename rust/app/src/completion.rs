@@ -6,6 +6,8 @@
 //! Copyright 2013-2023 The Cobra Authors. Licensed under Apache-2.0; see
 //! NOTICES.md. Changes: immutable application metadata replaces Cobra command
 //! mutation, and the original shell templates are expanded by Rust.
+//! The skill argument callback follows cobra-help-tree v4.0.0 skill.go,
+//! Copyright (c) 2026 Alex Gorbatchev, licensed under MIT; see NOTICES.md.
 
 use std::{
     ffi::OsString,
@@ -39,10 +41,10 @@ pub fn dispatch(argv: &[OsString], version: &str) -> Option<ExitCode> {
         return Some(ExitCode::SUCCESS);
     }
     let shell = match resolved.path {
-        "completion bash" => Some(Shell::Bash),
-        "completion zsh" => Some(Shell::Zsh),
-        "completion fish" => Some(Shell::Fish),
-        "completion powershell" => Some(Shell::PowerShell),
+        "completion bash" => Some(CompletionShell::Bash),
+        "completion zsh" => Some(CompletionShell::Zsh),
+        "completion fish" => Some(CompletionShell::Fish),
+        "completion powershell" => Some(CompletionShell::PowerShell),
         _ => None,
     };
     if !resolved.path.is_empty() && shell.is_none() {
@@ -61,14 +63,14 @@ pub fn dispatch(argv: &[OsString], version: &str) -> Option<ExitCode> {
     shell.map(|shell| output::write_stdout(script(shell, !parsed.no_descriptions).as_bytes()))
 }
 
-enum Shell {
+enum CompletionShell {
     Bash,
     Zsh,
     Fish,
     PowerShell,
 }
 
-fn script(shell: Shell, descriptions: bool) -> String {
+fn script(shell: CompletionShell, descriptions: bool) -> String {
     let request = if descriptions {
         REQUEST
     } else {
@@ -98,9 +100,9 @@ fn script(shell: Shell, descriptions: bool) -> String {
         "CRON_PERSON_ACTIVE_HELP",
     ];
     match shell {
-        Shell::Bash => expand(BASH, &ordinary),
-        Shell::Zsh => expand(ZSH, &ordinary),
-        Shell::Fish => {
+        CompletionShell::Bash => expand(BASH, &ordinary),
+        CompletionShell::Zsh => expand(ZSH, &ordinary),
+        CompletionShell::Fish => {
             let mut output = format!(
                 "# fish completion for {:<36} -*- shell-script -*-\n",
                 "cron-person"
@@ -111,7 +113,7 @@ fn script(shell: Shell, descriptions: bool) -> String {
             output.push_str(&expand(FISH, &fish));
             output
         }
-        Shell::PowerShell => expand(POWERSHELL, &variables),
+        CompletionShell::PowerShell => expand(POWERSHELL, &variables),
     }
 }
 
@@ -304,8 +306,10 @@ fn choices(args: &[OsString]) -> Choices {
         return (command_names(topic.path, completion.last), 4, None);
     }
     let children = help::completion_commands(resolved.path);
+    // These framework commands install Cobra's NoFileCompletions callback.
+    // Flag-value completion above still uses its own default directive.
     let framework_no_files =
-        resolved.path == "completion" || resolved.path.starts_with("completion ");
+        matches!(resolved.path, "skill" | "completion") || resolved.path.starts_with("completion ");
     let local_changed = parsed
         .changed
         .iter()

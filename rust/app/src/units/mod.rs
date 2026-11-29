@@ -9,6 +9,7 @@ use clap::ArgMatches;
 
 mod attachment;
 mod crontab;
+mod dashboard;
 mod execution;
 mod history;
 mod hook;
@@ -23,6 +24,7 @@ fn sent_to_original(unit: &str) -> bool {
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "exec" if !sent_to_original("EXECUTION") => Some(execution::run(matches)),
+        "dashboard" if !sent_to_original("DASHBOARD") => Some(dashboard::run(matches)),
         "task"
             if matches.subcommand().is_some_and(|(name, _)| name == "run")
                 && !sent_to_original("ATTACHMENT") =>

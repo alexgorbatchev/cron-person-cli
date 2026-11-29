@@ -377,7 +377,7 @@ fn absolute_paths_allow_uninstall_after_working_directory_is_removed() -> io::Re
 }
 
 #[test]
-fn unsupported_forms_and_unit_kill_switch_reach_the_original() -> io::Result<()> {
+fn metadata_errors_are_native_and_unit_kill_switch_reaches_the_original() -> io::Result<()> {
     let f = Fixture::new()?;
     for values in [
         vec!["crontab"],
@@ -386,7 +386,7 @@ fn unsupported_forms_and_unit_kill_switch_reach_the_original() -> io::Result<()>
         vec!["crontab", "unknown"],
         vec!["crontab", "show", "--unknown"],
     ] {
-        f.compare(&args(&values), "1", EXISTING, "", false)?;
+        f.compare(&args(&values), "1", EXISTING, "", true)?;
     }
     for command in ["show", "sync", "uninstall"] {
         f.reset(EXISTING)?;

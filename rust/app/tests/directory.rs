@@ -145,7 +145,7 @@ fn syntax_failures_and_explicit_store_paths_preserve_error_order() -> io::Result
 }
 
 #[test]
-fn discovery_flags_and_unported_forms_keep_the_original_contract() -> io::Result<()> {
+fn discovery_flags_and_metadata_forms_keep_the_native_contract() -> io::Result<()> {
     let f = Fixture::new()?;
     let child = f.project.join("nested");
     fs::create_dir(&child)?;
@@ -173,7 +173,7 @@ fn discovery_flags_and_unported_forms_keep_the_original_contract() -> io::Result
         vec!["deny", "--unknown"],
         vec!["dir", "status", ".", "--config=unused"],
     ] {
-        f.compare(&args(&values), "0", false)?;
+        f.compare(&args(&values), "0", true)?;
     }
     f.compare(&args(&["--config=unused", "dir", "check"]), "1", true)?;
     Ok(())

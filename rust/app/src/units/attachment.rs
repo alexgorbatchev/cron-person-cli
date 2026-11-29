@@ -63,7 +63,7 @@ pub fn run(matches: &ArgMatches) -> ExitCode {
     match result {
         Ok(code) => exit(code),
         Err((message, code)) => {
-            output::report_error(&message);
+            let _ = output::report_error(&message);
             exit(code)
         }
     }

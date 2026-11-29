@@ -450,9 +450,13 @@ async fn pump(
                 .write_all(&buf[..n]),
             None => {
                 if stderr {
-                    io::stderr().write_all(&buf[..n])
+                    let mut stream = io::stderr().lock();
+                    stream.write_all(&buf[..n]).and_then(|()| stream.flush())
                 } else {
-                    io::stdout().write_all(&buf[..n])
+                    // Stdout is line-buffered; live tasks may emit prompts
+                    // without a newline before waiting for the caller's input.
+                    let mut stream = io::stdout().lock();
+                    stream.write_all(&buf[..n]).and_then(|()| stream.flush())
                 }
             }
         };

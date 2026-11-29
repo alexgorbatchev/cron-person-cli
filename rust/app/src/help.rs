@@ -321,11 +321,7 @@ pub fn render(request: &Request, options: Options) -> Output {
             .map(|command| screen(command, options, true, true))
             .unwrap_or_default(),
         Request::UnknownTopic(args) => {
-            let names = args
-                .iter()
-                .map(|name| topic_quote(name))
-                .collect::<Vec<_>>()
-                .join(" ");
+            let names = args.iter().map(topic_quote).collect::<Vec<_>>().join(" ");
             format!(
                 "Unknown help topic [{names}]\n{}",
                 screen(command_root(), options, false, false)
@@ -346,12 +342,11 @@ pub fn write(request: &Request, options: Options, out: &mut impl Write) -> io::R
 
 fn topic_quote(name: &OsString) -> String {
     let bytes = name.as_encoded_bytes();
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        if !text.contains(['`', '\u{feff}', '\u{7f}'])
-            && text.chars().all(|c| c == '\t' || c >= ' ')
-        {
-            return format!("`{text}`");
-        }
+    if let Ok(text) = std::str::from_utf8(bytes)
+        && !text.contains(['`', '\u{feff}', '\u{7f}'])
+        && text.chars().all(|c| c == '\t' || c >= ' ')
+    {
+        return format!("`{text}`");
     }
     cronrc_rs::port::native::quote(bytes)
 }

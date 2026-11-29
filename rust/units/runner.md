@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 09:11
-last_modified: 2026-11-28 09:11
+last_modified: 2026-11-29 13:40
 status: current
 ---
 
@@ -11,6 +11,22 @@ contract, delivered files and executed evidence. The unit passes all twelve
 migration gates on Linux and all 318 recorded scenarios, with exactly three
 approved authorization-data differences. Application wiring and native release
 platform acceptance belong to the application integration workflow.
+
+## Current application integration repair
+
+The assembled CLI's hosted attachment tests exposed buffered live output:
+Rust's default stdout writer retained prompts without a trailing newline while
+the task waited for input. The native pump now flushes each default stdout or
+stderr write, after recording the same bytes. Provided caller writers retain
+their existing Write contract. The paired application regression waits for
+partial stdout and stderr before allowing the task to exit. This source change
+requires a fresh library gate, coverage and application lifecycle run; previous
+receipts below do not qualify the new pump.
+
+At the preceding published source0e2c4bf, hosted run46308919826 passes all
+twelve Linux libraries, including the runner's gate and first-party coverage.
+That run predates this flush repair. Native release-platform and final whole
+application acceptance remain pending.
 
 ## Source inventory and native API
 

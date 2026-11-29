@@ -1,0 +1,18 @@
+{
+  "schema": "rust-anything/source-attribution@1",
+  "adapter_unit": "rust/reference/dashboard-native/dashboard.go",
+  "targets": [
+    { "goos": "linux", "goarch": "amd64" },
+    { "goos": "linux", "goarch": "arm64" },
+    { "goos": "darwin", "goarch": "amd64" },
+    { "goos": "darwin", "goarch": "arm64" },
+    { "goos": "windows", "goarch": "amd64" },
+    { "goos": "windows", "goarch": "arm64" }
+  ],
+  "files": [{
+    "path": "cmd/cron-person/dashboard.go",
+    "fingerprint": "b32f229c0d34e9c0",
+    "adapter_exports": ["Scenario"],
+    "rationale": "Scenario starts the actual Go executable's dashboard command, exercising the production listener, URL output, security middleware, embedded FileServer and dashboard API through real HTTP requests."
+  }]
+}

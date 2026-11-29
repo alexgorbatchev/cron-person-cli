@@ -168,6 +168,10 @@ struct Observation {
 
 struct Process<'a> {
     child: Option<Child>,
+    #[cfg(unix)]
+    implementation: &'static str,
+    #[cfg(unix)]
+    program: OsString,
     fixture: &'a Fixture,
     out: PathBuf,
     err: PathBuf,
@@ -221,8 +225,20 @@ impl<'a> Process<'a> {
         {
             let _ = terminal;
         }
+        #[cfg(unix)]
+        let program = command.get_program().to_owned();
+        #[cfg(unix)]
+        let implementation = if program == Fixture::binary(true).as_os_str() {
+            "native Rust"
+        } else {
+            "current Go"
+        };
         Ok(Self {
             child: Some(command.spawn()?),
+            #[cfg(unix)]
+            implementation,
+            #[cfg(unix)]
+            program,
             fixture,
             out,
             err,
@@ -264,24 +280,34 @@ impl<'a> Process<'a> {
             {
                 return Ok(());
             }
-            assert!(
-                self.child
-                    .as_mut()
-                    .expect("owned child")
-                    .try_wait()?
-                    .is_none(),
-                "attachment exited before {:?}; stderr={:?}",
-                String::from_utf8_lossy(expected),
-                fs::read(&self.err)?
-            );
+            if let Some(status) = self.child.as_mut().expect("owned child").try_wait()? {
+                return Err(io::Error::other(self.wait_context(expected, Some(status))?));
+            }
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    format!("missing output {:?}", String::from_utf8_lossy(expected)),
+                    self.wait_context(expected, None)?,
                 ));
             }
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[cfg(unix)]
+    fn wait_context(&self, expected: &[u8], status: Option<ExitStatus>) -> io::Result<String> {
+        let stdout = fs::read(&self.out)?;
+        let stderr = fs::read(&self.err)?;
+        Ok(format!(
+            "{} attachment {:?}, pid={}, status={status:?}: missing output {:?}; stdout={} bytes {:?}; stderr={} bytes {:?}",
+            self.implementation,
+            self.program,
+            self.child.as_ref().expect("owned child").id(),
+            String::from_utf8_lossy(expected),
+            stdout.len(),
+            &stdout[..stdout.len().min(4096)],
+            stderr.len(),
+            &stderr[..stderr.len().min(4096)],
+        ))
     }
 
     fn finished(&mut self) -> io::Result<Run> {
@@ -559,7 +585,7 @@ fn refused_run_and_configuration_failure_remain_recorded() -> io::Result<()> {
 #[cfg(unix)]
 mod terminal {
     use super::*;
-    use std::os::fd::{FromRawFd, OwnedFd};
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
     const HELD: &str = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; printf ready; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
 
@@ -584,10 +610,18 @@ mod terminal {
             {
                 return Err(io::Error::last_os_error());
             }
-            Ok(Self {
+            let pty = Self {
                 master: File::from(unsafe { OwnedFd::from_raw_fd(master) }),
                 slave: File::from(unsafe { OwnedFd::from_raw_fd(slave) }),
-            })
+            };
+            for file in [&pty.master, &pty.slave] {
+                // SAFETY: both owned descriptors remain live here. Only the
+                // explicit stdin duplicate should reach the foreground CLI.
+                if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) } == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            Ok(pty)
         }
         fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
             self.master.write_all(bytes)
@@ -618,6 +652,60 @@ mod terminal {
             }
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn partial_stdout_and_stderr_arrive_before_the_task_finishes() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let command = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; printf ready; printf partial-error >&2; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
+        let mut results = Vec::new();
+        for native in [false, true] {
+            fixture.reset()?;
+            let mut process = Process::spawn(
+                &fixture,
+                fixture.command(native, &[OsStr::new(command)], "1"),
+                Stdio::null(),
+                false,
+            )?;
+            // No newline or task exit may be required to flush either stream.
+            process.wait_bytes(false, b"ready")?;
+            process.wait_bytes(true, b"partial-error")?;
+            assert!(
+                process
+                    .child
+                    .as_mut()
+                    .expect("owned child")
+                    .try_wait()?
+                    .is_none()
+            );
+            let live = fixture.runs()?;
+            assert_eq!(live.len(), 1);
+            assert_eq!(live[0].status.as_bytes(), b"running");
+            fs::write(fixture.root.path().join("release"), "finish")?;
+            let output = process.wait()?;
+            let run = process.finished()?;
+            assert!(output.status.success());
+            assert_eq!(output.stdout, b"readyfinished");
+            assert_eq!(output.stderr, b"partial-error");
+            let capture = fs::read(fixture.log().output_path(&run))?;
+            let mut lines = capture
+                .split_inclusive(|byte| *byte == b'\n')
+                .collect::<Vec<_>>();
+            lines.sort_unstable();
+            assert_eq!(
+                lines,
+                [
+                    b"[err] partial-error\n".as_slice(),
+                    b"[out] readyfinished\n"
+                ]
+            );
+            results.push((output, run));
+        }
+        assert_eq!(results[0].0.status, results[1].0.status);
+        assert_eq!(results[0].0.stdout, results[1].0.stdout);
+        assert_eq!(results[0].0.stderr, results[1].0.stderr);
+        same_history(&results[0].1, &results[1].1);
+        fixture.no_fallback()
     }
 
     #[test]

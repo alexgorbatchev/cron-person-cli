@@ -2,6 +2,11 @@
 //! The reference must be built from the compared source, not a historical UI
 //! capture. These tests never use recorded output to implement the renderer.
 
+// This isolated renderer target does not link the binary's completion consumer.
+#[expect(
+    dead_code,
+    reason = "completion consumers are not linked into this isolated renderer test"
+)]
 #[path = "../src/help.rs"]
 mod help;
 

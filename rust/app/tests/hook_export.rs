@@ -121,7 +121,7 @@ fn real_hook_states_and_argument_forms_are_native() -> io::Result<()> {
         vec!["hook", "export", "bash", "extra"],
         vec!["hook", "export", "--unknown"],
     ] {
-        f.compare(&args(&values), "1", false)?;
+        f.compare(&args(&values), "1", true)?;
     }
     Ok(())
 }

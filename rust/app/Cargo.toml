@@ -23,6 +23,7 @@ crontab-rs = { path = "../crontab-rs", default-features = false }
 crontab-sync-rs = { path = "../crontab-sync-rs", default-features = false }
 history-rs = { path = "../history-rs", default-features = false }
 runner-rs = { path = "../runner-rs", default-features = false }
+dashboard-rs = { path = "../dashboard-rs", default-features = false }
 tokio = { version = "=1.54.1", features = ["rt", "process", "io-util", "io-std", "net", "time", "sync", "macros", "signal"] }
 tempfile = "3.27.0"
 unicode-width = "=0.2.3"

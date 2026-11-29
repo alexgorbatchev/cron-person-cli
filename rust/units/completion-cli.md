@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 12:28
-last_modified: 2026-11-29 12:44
+last_modified: 2026-11-29 12:55
 status: current
 ---
 
@@ -22,7 +22,7 @@ The three owned paths above are the complete delivery. `completion.rs` implement
 
 Script templates are mechanically extracted from the pinned Cobra source, including PowerShell's concatenated Go string literal. Rust expands their fixed indexed arguments and escaped percent signs. Both description modes retain the original shell code, all six shell directive constants and active-help environment/marker references. Existing Clap does not supply Cobra's exact templates or dynamic protocol; the authorized source-derived port preserves that interface without adding a runtime dependency.
 
-Protocol behavior uses the shared command/flag catalog and shared pflag-compatible parser. It covers command discovery, inherited-before-local flag order, hidden flags being parsed but not suggested, already-changed flags, help/version presence even when false, incomplete flag values, `--`, root lookup errors, parse-error precedence, the built-in help-topic completer and built-in completion commands. The application's Go source declares no custom argument/flag completers, required-flag annotations or default directive overrides. Therefore its dynamic requests return directive 0 or 4; the copied shell scripts still implement all upstream directive bits.
+Protocol behavior uses the shared command/flag catalog and shared pflag-compatible parser. It covers command discovery, inherited-before-local flag order, hidden flags being parsed but not suggested, already-changed flags, help/version presence even when false, incomplete flag values, `--`, root lookup errors, parse-error precedence, the built-in help-topic completer, built-in completion commands and cobra-help-tree's skill argument callback. The application's Go source declares no custom argument/flag completers, required-flag annotations or default directive overrides. The skill framework installs `cobra.NoFileCompletions`, which also applies when completed positional arguments or `--` precede the current token. Flag-value completion remains a separate path with directive 0. Dynamic requests return directive 0 or 4; the copied shell scripts still implement all upstream directive bits.
 
 Description controls preserve program-specific environment precedence over `COBRA_COMPLETION_DESCRIPTIONS`; `__completeNoDesc` always strips descriptions. Errors go to stderr with Cobra's debug prefix, optional `BASH_COMP_DEBUG_FILE` is opened append/create with mode 0644 subject to umask on Unix, and debug-file failures are ignored. Every protocol response ends with its directive and stderr explanation. Ordinary protocol output failures remain ignored, while broken stdout/stderr pipes retain Go's signal behavior. Script/version writes use the shared checked output boundary. No authorization/config/history files are read or changed; the optional debug log is the sole protocol filesystem side effect.
 
@@ -38,6 +38,8 @@ Parent-owned hooks now present in source:
 - `cli::completion_validation(path, args)` returns effective help/version/no-descriptions, positional arguments and changed flag names from the existing parser. No second flag parser was introduced.
 
 No manifests, lockfiles, main/help/CLI files, controllers, licenses, corpora, gate thresholds or known-difference approvals were edited by this worker. Parent added the metadata hooks and existing application notice updates separately. The new source carries the upstream authors, Apache-2.0 attribution and prominent adaptation notice. Parent must retain Cobra's complete Apache license in app notices and list the source files below, including `args.go` and `active_help.go`.
+
+The skill callback adaptation additionally carries cobra-help-tree's MIT attribution. Retain its complete MIT license in the existing app notice and include `skill.go` in the adapted-source inventory.
 
 ## Original surface and provenance
 
@@ -65,6 +67,15 @@ Pinned upstream `github.com/spf13/cobra@v1.10.2`, Copyright 2013-2023 The Cobra 
 | `LICENSE.txt` | `5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283` |
 
 Source references are the locally installed module above; equivalent primary sources are under `https://github.com/spf13/cobra/tree/v1.10.2`. No dependency version was changed.
+
+Pinned upstream `github.com/alexgorbatchev/cobra-help-tree/v4@v4.0.0`, Copyright (c) 2026 Alex Gorbatchev, MIT:
+
+| Source | SHA256 |
+| --- | --- |
+| `skill.go` | `277925f1a2413ca3387afa5dacdb9b4d3623cda2eac909dac99e172cba31c677` |
+| `LICENSE` | `edfe7810aad9be553c7d628cf6f0480330376b5444a4447c77df9a51e6bb3875` |
+
+`newSkillCommand` assigns `cobra.NoFileCompletions` at line 117. A production-source scan of the application and this framework found no other custom argument/flag completion callback; Cobra's built-in help and completion commands are separately covered above.
 
 ## Executed source-only checks
 
@@ -102,6 +113,14 @@ Parent still owns actual Rust compilation, fresh Go/Rust parity, the unchanged m
 
 Required CLI before/after captures, inspection and independent blind review remain parent-owned because this slice permits source preparation only. Capture version output, representative generated-shell output, root/flag/help-topic completion and protocol error/directive channels using the retained original and final integrated app. Existing historical screenshots alone do not qualify this new boundary.
 
+## Hosted integration repair
+
+The first assembled Linux application qualification compiled the module and passed five of six fresh-Go integration tests. The dynamic matrix stopped at `__complete skill ''`: Rust returned `:0\n`, whereas the actual original returned `:4\n`. The source-derived framework callback classification omitted the skill command. The repair includes it alongside built-in completion commands and preserves the earlier flag-value branch. The private shell enum is now `CompletionShell`, addressing the reported `enum_variant_names` Clippy diagnostic without suppressing the lint.
+
+Prepared native regression coverage now checks 50 callback/value combinations across both request aliases and all five framework leaves: empty current arguments, preceding positional arguments, `--`, and unfinished persistent flag values. The genuine dynamic comparison adds five skill-specific positional/delimiter/persistent-value cases per alias. The complete resulting comparison matrix has 551 invocations.
+
+Source-only verification executed the retained Go binary for all 551 matrix inputs plus the 50 callback contracts twice. All 1,202 replies were byte-identical between passes; the 50 callback stdout, stderr and exit contracts passed on each pass. Aggregate observation SHA256 was `f1d9e85535437dcba29e8ecf668b6b67bb5e83dd9a7266b41d33fc4a0cd67cad`; elapsed time was 3.457 s. Raw replies stayed in memory. These checks establish the actual original's contract, not execution or acceptance of the repaired Rust source. Rust compilation, all nine process tests, strict Clippy and coverage require the next hosted qualification.
+
 ## Cleanup and handoff
 
 No local Cargo command, Go compilation, dependency installation, cache operation, commit, push or workflow dispatch ran. Original execution created no task fixtures or background processes; raw replies stayed in memory. New retained material is only the three owned source/ledger files, below the 3 MB reservation. Normal incrementals, shared caches, other workers' files and all existing corpora remain untouched.
@@ -110,7 +129,7 @@ Final source hashes:
 
 | Path | Bytes | Physical lines | SHA256 |
 | --- | ---: | ---: | --- |
-| `rust/app/src/completion.rs` | 58161 | 1587 | `05e855ad8fabe60b6d7b8f8171d189aca5dd94ee426268e81a4ba67fa550ebb2` |
-| `rust/app/tests/completion.rs` | 17673 | 483 | `dec662b455fdcaeb509dd1fd9cedbcd5e16ce704cbd30477a990919987d9a206` |
+| `rust/app/src/completion.rs` | 58577 | 1591 | `7d3a91fa45ffdeaf5582e2c1032d9a31fc4475384bc58a59df867fbab2c1e44d` |
+| `rust/app/tests/completion.rs` | 19479 | 523 | `d1a100ef6d588a02a014cedb88302ab696e01d16bbb103708cb2581f84491a4c` |
 
-The final format check passed in 0.023 s. Rust source/test allocation totals 81,920 bytes; the ledger and ignored tracking checkpoint keep total delivery below 128 KiB. Physical lines are reported without claiming the migration tool's effective-count result. Integration and required hosted acceptance remain outstanding; delivery of source preparation does not complete the migration unit.
+The repair's format and whitespace checks pass. Its source and evidence remain below the additional 1 MB allocation, with no dependency or cache operation. Physical lines are reported without claiming the migration tool's effective-count result. Required hosted acceptance remains outstanding; delivery of source preparation does not complete the migration unit.
