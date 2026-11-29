@@ -41,15 +41,6 @@ impl Failure {
     }
 }
 
-fn path_error(operation: &'static str, path: &Path, error: io::Error) -> Vec<u8> {
-    filelock::Error::Path {
-        operation,
-        path: path.to_owned(),
-        error: Box::new(filelock::Error::Os(error)),
-    }
-    .error_bytes()
-}
-
 fn report_run_id(path: &Path, id: &GoString) -> Result<(), Vec<u8>> {
     let mut options = OpenOptions::new();
     options.write(true).truncate(true);
@@ -64,7 +55,7 @@ fn report_run_id(path: &Path, id: &GoString) -> Result<(), Vec<u8>> {
         Err(error) => {
             return Err([
                 b"reporting run ID: ".as_slice(),
-                &path_error("open", path, error),
+                &filelock::Error::writable_open(path, error).error_bytes(),
             ]
             .concat());
         }

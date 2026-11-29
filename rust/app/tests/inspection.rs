@@ -8,7 +8,7 @@ use std::{
 use store_rs::store::Store;
 
 struct Fixture {
-    root: tempfile::TempDir,
+    _root: tempfile::TempDir,
     home: PathBuf,
     store: PathBuf,
     config: PathBuf,
@@ -27,7 +27,7 @@ impl Fixture {
             config: root.path().join("config/cron-person/config.json"),
             log: root.path().join("fallback.log"),
             home,
-            root,
+            _root: root,
         })
     }
 
@@ -219,7 +219,15 @@ fn inherited_month_question_mark_crash_returns_the_approved_description_error() 
     let actual = f.command(true, &args(&["task", "list"]), "1").output()?;
     assert_eq!(actual.status.code(), Some(1));
     assert!(actual.stdout.is_empty());
-    assert_eq!(actual.stderr, b"ERR: describing schedule at ~/question/.cronrc:1: describing schedule: cannot describe month \"?\"\n");
+    let path = Path::new("~").join("question").join(".cronrc");
+    assert_eq!(
+        actual.stderr,
+        format!(
+            "ERR: describing schedule at {}:1: describing schedule: cannot describe month \"?\"\n",
+            path.display()
+        )
+        .as_bytes()
+    );
     assert!(dir.join(".cronrc").is_file());
     Ok(())
 }
@@ -241,7 +249,7 @@ fn raw_bytes_and_single_line_warnings_survive_native_inspection() -> io::Result<
     }));
     fs::write(&f.store, serde_json::to_vec(&records)?)?;
     let config = f
-        .root
+        ._root
         .path()
         .join(std::ffi::OsString::from_vec(b"raw-\xff.json".to_vec()));
     let config = match fs::write(&config, b"{") {

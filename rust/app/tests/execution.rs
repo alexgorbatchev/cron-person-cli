@@ -179,6 +179,7 @@ fn records_real_environment_cwd_default_trigger_and_child_exit() -> io::Result<(
     for agent in ["0", "1"] {
         let (output, run) = f.paired(&command, &[], agent)?;
         assert!(output.status.success());
+        #[cfg(not(windows))]
         assert_eq!(
             output.stdout,
             [
@@ -187,6 +188,17 @@ fn records_real_environment_cwd_default_trigger_and_child_exit() -> io::Result<(
             ]
             .concat()
         );
+        #[cfg(windows)]
+        {
+            // PowerShell expands the temporary root's 8.3 alias. The paired
+            // check above retains exact Go/Rust bytes; this checks cwd identity.
+            let cwd = output
+                .stdout
+                .strip_prefix(b"from-file|")
+                .expect("configured environment before the cwd");
+            let cwd = std::str::from_utf8(cwd).map_err(io::Error::other)?;
+            assert_eq!(Path::new(cwd).canonicalize()?, f.dir.canonicalize()?);
+        }
         assert_eq!(run.trigger.as_bytes(), b"cron");
         assert_eq!(run.status.as_bytes(), b"succeeded");
         assert_eq!(run.exit_code, Some(0));

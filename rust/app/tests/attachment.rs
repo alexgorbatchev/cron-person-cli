@@ -20,6 +20,8 @@ struct Fixture {
     store: PathBuf,
     config: PathBuf,
     fallback: PathBuf,
+    #[cfg(windows)]
+    go_reference: PathBuf,
 }
 
 impl Fixture {
@@ -34,12 +36,23 @@ impl Fixture {
             "# hermetic ancestor boundary\n",
         )?;
         fs::write(dir.join(".cronrc"), "VALUE=from-file\n@daily true\n")?;
+        #[cfg(windows)]
+        let go_reference = {
+            // Go resolves its os.Executable() through PATHEXT when starting
+            // the recorder. Give the supplied reference an executable suffix
+            // without changing that shared binary or substituting its bytes.
+            let path = root.path().join("cron-person-go-reference.exe");
+            fs::copy(Self::binary(false), &path)?;
+            path
+        };
         let fixture = Self {
             store: root.path().join("state/allowed.json"),
             config: root.path().join("config.json"),
             fallback: root.path().join("fallback.log"),
             root,
             dir,
+            #[cfg(windows)]
+            go_reference,
         };
         Store::new(&fixture.store)
             .and_then(|s| s.allow(&fixture.dir))
@@ -60,8 +73,16 @@ impl Fixture {
         }
     }
 
+    fn program(&self, native: bool) -> PathBuf {
+        #[cfg(windows)]
+        if !native {
+            return self.go_reference.clone();
+        }
+        Self::binary(native)
+    }
+
     fn command(&self, native: bool, words: &[&OsStr], agent: &str) -> Command {
-        let mut command = Command::new(Self::binary(native));
+        let mut command = Command::new(self.program(native));
         command
             .args([
                 OsStr::new("--store"),
@@ -1008,7 +1029,7 @@ mod windows {
     }
 
     fn console_command(fixture: &Fixture, native: bool, args: &[&OsStr]) -> Command {
-        let mut command = Command::new(Fixture::binary(native));
+        let mut command = Command::new(fixture.program(native));
         command
             .args([
                 OsStr::new("--store"),
@@ -1101,12 +1122,19 @@ mod windows {
         let mut run = fixture.final_run()?;
         assert!(!output.status.success(), "canceled task reported success");
         assert_eq!(run.status.as_bytes(), b"failed");
-        assert!(
-            run.error
-                .as_bytes()
-                .windows(b"context canceled".len())
-                .any(|bytes| bytes == b"context canceled"),
-            "cancellation was not recorded: {run:?}"
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(run.exit_code, Some(1));
+        // Both runners preserve the task's nonzero exit before reporting a
+        // cancellation error. The held PowerShell task exits with status 1.
+        assert_eq!(
+            run.error.as_bytes(),
+            [
+                b"task failed in ".as_slice(),
+                run.dir.as_bytes(),
+                b": exit status 1",
+            ]
+            .concat(),
+            "unexpected canceled-task diagnostic: {run:?}"
         );
         assert_eq!(
             run.trigger.as_bytes(),
@@ -1223,9 +1251,22 @@ mod windows {
         assert_eq!(output.stdout, published.as_bytes());
         wait_exited(&handle)?;
         wait_empty(&process.job)?;
-        let error = TcpStream::connect_timeout(&address, Duration::from_millis(200))
-            .expect_err("dashboard listener survived Ctrl-Break");
-        assert_eq!(error.kind(), io::ErrorKind::ConnectionRefused);
+        let deadline = Instant::now() + Duration::from_secs(7);
+        loop {
+            let error = TcpStream::connect_timeout(&address, Duration::from_secs(2))
+                .expect_err("dashboard listener survived Ctrl-Break");
+            // A 200 ms local deadline can expire before Winsock reports the
+            // refusal. Timeout is transient evidence, never a passing result.
+            if error.kind() == io::ErrorKind::TimedOut && Instant::now() < deadline {
+                continue;
+            }
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::ConnectionRefused,
+                "dashboard listener did not refuse connections: {error}"
+            );
+            break;
+        }
         if native {
             fixture.no_fallback()?;
         }
@@ -1401,8 +1442,8 @@ mod terminal {
                     &mut master,
                     &mut slave,
                     std::ptr::null_mut(),
-                    std::ptr::null(),
-                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
                 )
             } == -1
             {

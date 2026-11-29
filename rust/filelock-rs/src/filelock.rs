@@ -24,6 +24,13 @@ impl fmt::Display for Error {
     }
 }
 impl Error {
+    /// Apply Go's writable-open error mapping and preserve the original path bytes.
+    pub fn writable_open(path: &Path, error: io::Error) -> Self {
+        #[cfg(windows)]
+        let error = platform::open_error(path, error);
+        Self::Os(error).at("open", path)
+    }
+
     /// Go error strings may contain non-UTF-8 Unix path bytes. Use this at byte
     /// output boundaries; Display necessarily replaces invalid UTF-8 characters.
     pub fn error_bytes(&self) -> Vec<u8> {
@@ -116,11 +123,9 @@ impl LockFile {
             use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
             options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
         }
-        let file = options.open(path.as_ref()).map_err(|e| {
-            #[cfg(windows)]
-            let e = platform::open_error(path.as_ref(), e);
-            Error::Os(e).at("open", path.as_ref())
-        })?;
+        let file = options
+            .open(path.as_ref())
+            .map_err(|e| Error::writable_open(path.as_ref(), e))?;
         Ok(Self::from_file(file, path.as_ref()))
     }
     /// Adopt an already-open file; a fresh open must be used for liveness probes.

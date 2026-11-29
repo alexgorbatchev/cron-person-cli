@@ -96,7 +96,19 @@ pub(crate) fn mkdir(path: &Path) -> Result<()> {
         .map_err(|e| Error::io(e, "mkdir", path))
 }
 pub(crate) fn read_dir(path: &Path) -> Result<Vec<(GoString, bool)>> {
-    let entries = fs::read_dir(path).map_err(|e| Error::io(e, "open", path))?;
+    let entries = fs::read_dir(path).map_err(|e| {
+        #[cfg(windows)]
+        let e = if e.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_DIRECTORY as i32)
+        {
+            // Go's O_DIRECTORY check returns ENOTDIR, aliased to ERROR_PATH_NOT_FOUND.
+            io::Error::from_raw_os_error(
+                windows_sys::Win32::Foundation::ERROR_PATH_NOT_FOUND as i32,
+            )
+        } else {
+            e
+        };
+        Error::io(e, "open", path)
+    })?;
     let mut out = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| Error::io(e, "readdirent", path))?;

@@ -23,6 +23,10 @@ impl Fixture {
         let store = root.path().join("state/cron-person/allowed.json");
         fs::create_dir_all(&project)?;
         fs::create_dir_all(store.parent().unwrap())?;
+        // The hook discovers its directory from the process cwd. On macOS the
+        // temporary root can use /var while getcwd returns /private/var.
+        #[cfg(unix)]
+        let (home, project) = (home.canonicalize()?, project.canonicalize()?);
         // Bound the discovery walk inside the fixture even when the leaf has no file.
         fs::write(home.join(".cronrc"), "# fixture root\n")?;
         fs::write(project.join(".cronrc"), CRON)?;
@@ -98,11 +102,8 @@ fn real_hook_states_and_argument_forms_are_native() -> io::Result<()> {
     let store = store_rs::store::Store::new(&f.store).map_err(io::Error::other)?;
     store.allow(&f.project).map_err(io::Error::other)?;
     let authorized = fs::read(&f.store)?;
-    assert!(
-        f.compare(&args(&["hook", "export"]), "0", true)?
-            .stderr
-            .is_empty()
-    );
+    let output = f.compare(&args(&["hook", "export"]), "0", true)?;
+    assert!(output.stderr.is_empty(), "{output:?}");
     fs::write(f.project.join(".cronrc"), format!("{CRON}# changed\n"))?;
     assert!(
         f.compare(&args(&["hook", "export"]), "1", true)?
@@ -140,7 +141,18 @@ fn explicit_store_flags_and_read_errors_preserve_diagnostics() -> io::Result<()>
     for agent in ["0", "1"] {
         let result = f.compare(&values, agent, true)?;
         assert!(!result.status.success());
-        assert!(result.stderr.windows(2).any(|value| value == b"~/"));
+        let displayed = if cfg!(windows) {
+            b"~\\alternate.json".as_slice()
+        } else {
+            b"~/alternate.json".as_slice()
+        };
+        assert!(
+            result
+                .stderr
+                .windows(displayed.len())
+                .any(|value| value == displayed),
+            "{result:?}"
+        );
         let result = f.compare(
             &args(&[
                 "hook",

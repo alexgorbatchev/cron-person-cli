@@ -217,21 +217,54 @@ fn cancellation_with_successful_trap_is_context_error() {
 fn dropping_execution_future_kills_and_reaps_the_leader() {
     let (root, store, log) = fixture(b"SHELL=/bin/sh\n@daily true\n");
     runtime().block_on(async {
-        let context=Context::default();let runner=Runner::new(&store);
-        let mut opts=ExecOptions::new(root.path(),"echo $$ > leader; while :; do :; done");opts.history=Some(&log);
-        {
-            let execution=runner.exec(&context,opts);tokio::pin!(execution);
-            tokio::select! {r=&mut execution=>panic!("unexpected exit: {r:?}"),()=async {while !root.path().join("leader").exists(){tokio::time::sleep(Duration::from_millis(2)).await;}}=>{}}
-        }
-        let pid: i32=std::fs::read_to_string(root.path().join("leader")).unwrap().trim().parse().unwrap();
-        tokio::time::timeout(Duration::from_secs(3),async {loop {
-            // SAFETY: signal zero observes the owned process without signaling it.
-            let gone = unsafe { libc::kill(pid, 0) } == -1;
-            if gone { assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH)); }
-            if gone && log.list(&Filter::default()).unwrap()[0].status.text() == "interrupted" { break; }
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }}).await.unwrap();
-        assert_eq!(log.list(&Filter::default()).unwrap()[0].status.text(),"interrupted");
+        let context = Context::default();
+        let runner = Runner::new(&store);
+        let mut opts = ExecOptions::new(root.path(), "echo $$ > leader; while :; do :; done");
+        opts.history = Some(&log);
+        let pid = {
+            let execution = runner.exec(&context, opts);
+            tokio::pin!(execution);
+            tokio::select! {
+                r=&mut execution=>panic!("unexpected exit: {r:?}"),
+                pid=tokio::time::timeout(Duration::from_secs(3), async {
+                    loop {
+                        match std::fs::read_to_string(root.path().join("leader")) {
+                            Ok(text) if text.ends_with('\n') => {
+                                let pid: i32 = text.trim().parse().expect("complete leader PID");
+                                assert!(pid > 0);
+                                break pid;
+                            }
+                            Ok(_) => (),
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                            Err(error) => panic!("reading leader PID: {error}"),
+                        }
+                        tokio::time::sleep(Duration::from_millis(2)).await;
+                    }
+                }) => pid.expect("leader must publish its complete PID before cancellation"),
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                // SAFETY: signal zero observes the owned process without signaling it.
+                let gone = unsafe { libc::kill(pid, 0) } == -1;
+                if gone {
+                    assert_eq!(
+                        std::io::Error::last_os_error().raw_os_error(),
+                        Some(libc::ESRCH)
+                    );
+                }
+                if gone && log.list(&Filter::default()).unwrap()[0].status.text() == "interrupted" {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            log.list(&Filter::default()).unwrap()[0].status.text(),
+            "interrupted"
+        );
     });
 }
 

@@ -55,7 +55,12 @@ impl Fixture {
     }
 
     fn command(&self, native: bool, args: &[&OsStr], agent: &str) -> Command {
-        let mut command = Command::new(Self::binary(native));
+        // Darwin preserves the launched spelling in os.Executable. Use the same
+        // physical identity that the generated-command comparison substitutes.
+        let executable = Self::binary(native)
+            .canonicalize()
+            .expect("canonical fixture executable");
+        let mut command = Command::new(executable);
         command
             .args([
                 OsStr::new("--store"),
