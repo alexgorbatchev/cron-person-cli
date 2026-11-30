@@ -1189,7 +1189,7 @@
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -925,89 +1108,537 @@
+@@ -925,89 +1108,563 @@
                  ),
              },
          ));
@@ -1397,6 +1397,32 @@
 +    impl Drop for Fixture {
 +        fn drop(&mut self) {
 +            let _ = std::fs::remove_dir_all(&self.0);
++        }
++    }
++
++    #[test]
++    fn generated_python_conversion_macros_allow_fresh_standalone_scans() {
++        let fixture = Fixture::new();
++        fixture.write("crate/Cargo.toml", "[package]\nname='pyconv'\n");
++        fixture.write("crate/src/lib.rs", "mod pyconv;\n");
++        fixture.write("crate/src/pyconv.rs", crate::codegen_py::PYCONV_RS);
++        let crates = [fixture.0.join("crate")];
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        fixture.write(
++            "crate/src/pyconv.rs",
++            &format!(
++                "{}\ninclude!(\"../support.inc\");\n",
++                crate::codegen_py::PYCONV_RS
++            ),
++        );
++        fixture.write(
++            "crate/support.inc",
++            "pub fn selected() { std::env::var_os(\"RUST_ANYTHING_UNIT_PYCONV\"); }\n",
++        );
++        for _ in 0..2 {
++            let blockers = super::standalone_blockers(&crates).unwrap();
++            assert_eq!(blockers.len(), 1, "{blockers:?}");
++            assert!(blockers[0].contains("support.inc"));
 +        }
 +    }
 +
@@ -1796,7 +1822,7 @@
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1018,8 +1649,8 @@
+@@ -1018,8 +1675,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -1807,7 +1833,7 @@
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1029,16 +1660,14 @@
+@@ -1029,16 +1686,14 @@
              )
              .unwrap();
          };
@@ -2713,7 +2739,7 @@
 +}
 --- /dev/null
 +++ b/src/lift/sources.rs
-@@ -0,0 +1,665 @@
+@@ -0,0 +1,789 @@
 +//! Conservative inventory shared by lift and the unsafe gate. Scan whole first-party crates,
 +//! not just target parents: a nested target can load `../support.rs` with `#[path]`.
 +
@@ -2815,12 +2841,7 @@
 +
 +fn inputs(text: &str) -> Result<Vec<String>> {
 +    let tokens = tokens(text)?;
-+    // Without expansion, a metavariable can become an include! name, qualified path or
-+    // repeated token sequence. Reject the whole unresolved form before selecting any inputs.
-+    ensure!(
-+        !tokens.iter().any(|token| token.punct('$')),
-+        "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried"
-+    );
++    refuse_unresolved_macro_paths(&tokens)?;
 +    let mut inputs = Vec::new();
 +    let mut braces = 0usize;
 +    let mut at = 0;
@@ -2844,6 +2865,10 @@
 +            }
 +            ensure!(brackets == 0, "unterminated Rust attribute");
 +            let attribute = &rest[opening + 1..end - 1];
++            ensure!(
++                !attribute.iter().any(|t| t.punct('$')),
++                "unsupported dynamic Rust attribute; source selection cannot be inventoried"
++            );
 +            if attribute.iter().any(|t| t.word("path")) {
 +                ensure!(
 +                    opening == 1
@@ -2860,6 +2885,10 @@
 +        }
 +        if rest[0].word("use") {
 +            let end = rest.iter().position(|t| t.punct(';')).unwrap_or(rest.len());
++            ensure!(
++                !rest[..end].iter().any(|t| t.punct('$')),
++                "unsupported unresolved Rust macro metavariable in import; source selection cannot be inventoried"
++            );
 +            ensure!(
 +                !rest[..end].iter().any(|t| t.word("include")),
 +                "unsupported Rust include! import or alias"
@@ -2894,6 +2923,69 @@
 +        at += 1;
 +    }
 +    Ok(inputs)
++}
++
++/// Metavariables in types, expressions and repetitions are not source selectors. A
++/// metavariable in a macro invocation path can name include!, so refuse that unresolved
++/// path even when qualified or assembled through a repetition/metavariable expression.
++fn refuse_unresolved_macro_paths(tokens: &[Token]) -> Result<()> {
++    for (at, token) in tokens.iter().enumerate() {
++        if !token.punct('$') {
++            continue;
++        }
++        let mut end = metavariable_end(tokens, at)?;
++        while tokens.get(end).is_some_and(|t| t.punct(':'))
++            && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
++            && matches!(tokens.get(end + 2), Some(Token::Word(_)))
++        {
++            end += 3;
++        }
++        let invocation = tokens.get(end).is_some_and(|t| t.punct('!'))
++            && !tokens.get(end + 1).is_some_and(|t| t.punct('='));
++        ensure!(
++            !invocation && !tokens.get(end).is_some_and(|t| t.punct('$')),
++            "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried"
++        );
++    }
++    Ok(())
++}
++
++/// Return the first token after $name, $(...)[separator]* or ${...}, without expanding it.
++fn metavariable_end(tokens: &[Token], at: usize) -> Result<usize> {
++    let (open, close) = match tokens.get(at + 1) {
++        Some(Token::Word(_)) => return Ok(at + 2),
++        Some(Token::Punct('(')) => ('(', ')'),
++        Some(Token::Punct('{')) => ('{', '}'),
++        _ => anyhow::bail!(
++            "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried"
++        ),
++    };
++    let mut depth = 1;
++    let mut end = at + 2;
++    while end < tokens.len() && depth > 0 {
++        if tokens[end].punct(open) {
++            depth += 1;
++        } else if tokens[end].punct(close) {
++            depth -= 1;
++        }
++        end += 1;
++    }
++    ensure!(depth == 0, "unterminated Rust macro metavariable");
++    if open == '(' {
++        // A separator is one token; this lexer represents a :: separator as two tokens.
++        let repeat = |at| matches!(tokens.get(at), Some(Token::Punct('*' | '+' | '?')));
++        if repeat(end) {
++            end += 1;
++        } else if repeat(end + 1) {
++            end += 2;
++        } else if tokens.get(end).is_some_and(|t| t.punct(':'))
++            && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
++            && repeat(end + 2)
++        {
++            end += 3;
++        }
++    }
++    Ok(end)
 +}
 +
 +/// A small lexical reader, not a Rust parser. Comments, strings and chars cannot manufacture
@@ -3131,6 +3223,64 @@
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn generated_python_conversion_macros_remain_in_the_real_inventory() {
++        assert!(
++            inputs("macro_rules! differs { ($left:expr, $right:expr) => { $left != $right }; }")
++                .unwrap()
++                .is_empty()
++        );
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("pyconv-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("src")).unwrap();
++        std::fs::write(root.0.join("Cargo.toml"), "[package]\nname='pyconv'\n").unwrap();
++        std::fs::write(root.0.join("src/lib.rs"), "mod pyconv;\n").unwrap();
++        let pyconv = root.0.join("src/pyconv.rs");
++        std::fs::write(&pyconv, crate::codegen_py::PYCONV_RS).unwrap();
++        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
++        assert_eq!(files.len(), 2);
++        assert!(files.iter().any(|f| {
++            f.path == pyconv.canonicalize().unwrap() && f.text == crate::codegen_py::PYCONV_RS
++        }));
++        // Accepting conversion macros must not skip source selection later in the file.
++        std::fs::write(
++            &pyconv,
++            format!(
++                "{}\ninclude!(\"../support.inc\");\n",
++                crate::codegen_py::PYCONV_RS
++            ),
++        )
++        .unwrap();
++        assert!(inventory(std::slice::from_ref(&root.0)).is_err());
++        std::fs::write(root.0.join("support.inc"), "pub fn support() {}\n").unwrap();
++        assert_eq!(inventory(std::slice::from_ref(&root.0)).unwrap().len(), 3);
++    }
++
++    #[test]
++    fn conversion_macros_do_not_hide_unresolved_source_selection() {
++        for selection in [
++            "$loader!(\"../support.inc\");",
++            "prefix::$loader!(\"../support.inc\");",
++            "$namespace::include!(\"../support.inc\");",
++            "$($namespace)::+::include!(\"../support.inc\");",
++            "$($($loader)*)*!(\"../support.inc\");",
++            "${concat(in, clude)}!(\"../support.inc\");",
++            "$loader $bang (\"../support.inc\");",
++            "use std::$loader as load; load!(\"../support.inc\");",
++            "#[$kind = $path] mod support;",
++            "#[cfg_attr($condition, path=\"../support.inc\")] mod support;",
++            "include!($path);",
++        ] {
++            let source = format!("{}\n{selection}\n", crate::codegen_py::PYCONV_RS);
++            assert!(inputs(&source).is_err(), "{selection}");
++        }
++    }
 +
 +    #[test]
 +    fn forwarded_macro_inputs_fail_inventory_before_payload_or_path_selection() {
@@ -3748,7 +3898,54 @@
  }
  
  fn last_lines(text: &str, n: usize) -> String {
-@@ -668,15 +680,132 @@
+@@ -630,6 +642,46 @@
+ #[cfg(test)]
+ mod tests {
+     use super::{Check, fix_for, stubs, unsafe_blocks};
++
++    #[test]
++    fn unsafe_gate_accepts_conversion_macros_and_still_checks_literal_inputs() {
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("gate-pyconv-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("src")).unwrap();
++        std::fs::write(
++            root.0.join("Cargo.toml"),
++            "[package]\nname='pyconv'\n[lib]\npath='src/pyconv.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(root.0.join("src/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
++        let check = super::unsafe_check(&root.0);
++        assert!(check.passed, "{}", check.detail);
++        std::fs::write(
++            root.0.join("src/pyconv.rs"),
++            format!(
++                "{}\ninclude!(\"../support.inc\");\n",
++                crate::codegen_py::PYCONV_RS
++            ),
++        )
++        .unwrap();
++        std::fs::write(root.0.join("support.inc"), "unsafe { hidden() };\n").unwrap();
++        let check = super::unsafe_check(&root.0);
++        assert!(
++            !check.passed && check.detail.contains("support.inc"),
++            "{}",
++            check.detail
++        );
++        assert!(
++            check
++                .detail
++                .starts_with("unsafe without a `// SAFETY:` comment:")
++        );
++    }
+ 
+     #[test]
+     fn counts_every_kind_of_stub() {
+@@ -668,15 +720,132 @@
          let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
          std::fs::create_dir_all(&dir).unwrap();
          std::fs::write(
@@ -3882,7 +4079,7 @@
      }
  
      #[test]
-@@ -688,4 +817,61 @@
+@@ -688,4 +857,61 @@
          assert!(check.detail.contains("cannot read"));
          assert!(check.detail.contains("port.rs"));
      }
@@ -4803,7 +5000,7 @@
 +}
 --- /dev/null
 +++ b/docs/application-dispatch.md
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,149 @@
 +---
 +created_on: 2026-11-30 09:42
 +last_modified: 2026-11-30 11:25
@@ -4920,13 +5117,15 @@
 +symlinks and referenced excluded/external inputs fail before staged builds.
 +
 +Nested/inline and conditional path attributes (including `cfg_attr(..., path = ...)`), computed
-+`include!` paths and include macro imports/aliases are unsupported and fail explicitly. Every
-+unresolved macro metavariable token is also rejected before selecting inputs, including ordinary
-+macro definitions, forwarded `$loader!` invocations, qualified macro paths, repetitions and
-+metavariable expressions. The inventory does not expand macros, so accepting only a subset of
-+these unresolved forms could silently omit compiler inputs. Literal `$` contents in comments or
-+string/character literals are not metavariables. Fixed macros with literal inputs remain
-+inventoried. The inventory does not evaluate cfgs or macro expressions. Literal paths support raw strings and
++`include!` paths and include macro imports/aliases are unsupported and fail explicitly. Macro
++metavariables in ordinary types, conversions, tuple indexes and repetitions are accepted, including
++the generated Python conversion macros. Unresolved metavariables in macro invocation paths
++(`$loader!`, qualified paths, repetitions or metavariable expressions), adjacent unresolved token
++splices, attributes and imports fail before selecting inputs: those forms can conceal source
++selection. This is lexical inspection, without macro expansion. Literal `$` contents in comments
++or string/character literals are not metavariables. Fixed macros with literal inputs remain
++inventoried, including inputs following ordinary conversion macros. The inventory does not
++evaluate cfgs or macro expressions. Literal paths support raw strings and
 +cooked JSON-compatible escapes, excluding Unicode escapes; other escape forms fail with guidance
 +to use literal UTF-8 or a raw string. Comments and string/character literal contents cannot
 +create source references. `include_str!` and `include_bytes!` do not promote embedded data into
@@ -4953,7 +5152,7 @@
 +parity, coverage, performance, interface, packaging or cutover acceptance.
 --- a/skills/rust-anything/whole-app.md
 +++ b/skills/rust-anything/whole-app.md
-@@ -218,6 +218,31 @@
+@@ -218,6 +218,33 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -4970,10 +5169,12 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Unresolved macro metavariable tokens also fail before input
-+selection, including forwarding, qualified paths, repetitions and otherwise ordinary macro
-+definitions; no expansion is attempted. Literal comments/string/character contents are excluded
-+from this refusal. Use static literal inputs within the copied crate. Both scans
++unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
++and repetitions are accepted, including generated Python conversions. Unresolved metavariables
++in macro invocation paths (including qualified/repeated forms and metavariable expressions),
++adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
++is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting
 +missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
@@ -4987,7 +5188,7 @@
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 --- a/plugin/skills/rust-anything/whole-app.md
 +++ b/plugin/skills/rust-anything/whole-app.md
-@@ -218,6 +218,31 @@
+@@ -218,6 +218,33 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -5004,10 +5205,12 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Unresolved macro metavariable tokens also fail before input
-+selection, including forwarding, qualified paths, repetitions and otherwise ordinary macro
-+definitions; no expansion is attempted. Literal comments/string/character contents are excluded
-+from this refusal. Use static literal inputs within the copied crate. Both scans
++unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
++and repetitions are accepted, including generated Python conversions. Unresolved metavariables
++in macro invocation paths (including qualified/repeated forms and metavariable expressions),
++adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
++is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting
 +missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
@@ -5021,7 +5224,7 @@
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 --- a/directory/skills/rust-anything/whole-app.md
 +++ b/directory/skills/rust-anything/whole-app.md
-@@ -218,6 +218,31 @@
+@@ -218,6 +218,33 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -5038,10 +5241,12 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Unresolved macro metavariable tokens also fail before input
-+selection, including forwarding, qualified paths, repetitions and otherwise ordinary macro
-+definitions; no expansion is attempted. Literal comments/string/character contents are excluded
-+from this refusal. Use static literal inputs within the copied crate. Both scans
++unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
++and repetitions are accepted, including generated Python conversions. Unresolved metavariables
++in macro invocation paths (including qualified/repeated forms and metavariable expressions),
++adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
++is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting
 +missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo

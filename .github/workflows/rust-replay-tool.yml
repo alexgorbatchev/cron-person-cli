@@ -89,6 +89,7 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
           set -o pipefail
+          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test library a_python_library_keeps_what_cannot_move -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-library.log"
           env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app application_owned_nested_dispatch_lifts_with_native_dependency_features -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/custom-dispatch.log"
 
       - name: Test and build the reviewed tool without installation
