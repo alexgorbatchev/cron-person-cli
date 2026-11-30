@@ -9,3 +9,10 @@ condition = "AND"
 paths = ['''^rust/reference/history-timezone/go-source-identity\.json$''']
 regexTarget = "match"
 regexes = ['''key\.go": "226a71e70db92c0ba30bfb46c703366d25993957b01313c0953b64c20e9f4e1a"''']
+
+[[allowlists]]
+description = "Synthetic tab-separated Authorization header fixture, not a credential"
+condition = "AND"
+paths = ['''^rust/verify-release-rs/tests/review_boundaries\.inputs\.jsonl$''']
+regexTarget = "match"
+regexes = ['''raw_token["]:["]CWluc2lkZQl0b2tlbgk=["]''']
