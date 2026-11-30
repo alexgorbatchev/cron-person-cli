@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 16:24
+last_modified: 2026-11-29 16:49
 status: current
 ---
 
@@ -66,7 +66,8 @@ requires identical output while the candidate's Go path is absent and its fallba
 receipt stays empty; ordinary tests separately assert native dispatch. Explicit
 migration kill-switch tests remain intentional fallback controls.
 
-The binary has no inline unit cases. Existing history and system-crontab
+The binary unit target exercises locale policy; integration cases remain required.
+Existing history and system-crontab
 application targets are Unix-only and produce explicit empty-suite records on
 Windows; they establish no Windows acceptance. The additional portable history
 target executes positive cases on all six hosts and rejects Go fallback.
