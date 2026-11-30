@@ -82,7 +82,7 @@ class ReplayContracts(unittest.TestCase):
     def test_all_corpora_require_the_same_valid_captured_timezone_identity(self):
         identity = {"synthetic": "capture equality guard only"}
         receipt = {"timezone_build": identity, "binary_sha256": "2" * 64}
-        children = ("review-boundaries", "yaml-boundaries", "network-boundaries", "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries")
+        children = ("review-boundaries", "yaml-boundaries", "network-boundaries", "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries", "yaml-numeric-boundaries")
         with tempfile.TemporaryDirectory(prefix="verifier-capture-proof-test-") as temporary:
             directory = Path(temporary)
             controller.write_json(directory / "provenance.json", receipt)
@@ -91,7 +91,7 @@ class ReplayContracts(unittest.TestCase):
                 controller.write_json(directory / name / "provenance.json", {"go": receipt})
             with mock.patch.object(controller.HISTORY, "validate_identity") as validate:
                 controller.require_timezone_replay(directory, identity)
-                self.assertEqual(validate.call_count, 8)
+                self.assertEqual(validate.call_count, 9)
                 for name in children:
                     path = directory / name / "provenance.json"
                     for field, value in (("timezone_build", {}), ("binary_sha256", "3" * 64)):
@@ -261,20 +261,25 @@ class YamlBoundaryContracts(unittest.TestCase):
     """Synthetic replies exercise guards, never stand in for original behavior."""
 
     review = False
+    numeric = False
 
     def inputs(self):
         module = controller.yaml_module()
-        return module.review_cases() if self.review else module.cases()
+        return module.numeric_cases() if self.numeric else module.review_cases() if self.review else module.cases()
+
+    def input_path(self):
+        module = controller.yaml_module()
+        return module.NUMERIC_INPUTS if self.numeric else module.REVIEW_INPUTS if self.review else module.INPUTS
 
     def require(self, directory, sources):
-        controller.require_yaml(directory, sources, review=self.review,
-                                candidate_sha256="3" * 64 if self.review else None)
+        controller.require_yaml(directory, sources, review=self.review, numeric=self.numeric,
+                                candidate_sha256="3" * 64 if self.review or self.numeric else None)
 
     def replay(self, directory):
         inputs = self.inputs()
         module = controller.yaml_module()
-        path = module.REVIEW_INPUTS if self.review else module.INPUTS
-        if self.review:
+        path = self.input_path()
+        if self.review or self.numeric:
             (directory / "inputs.jsonl").write_bytes(path.read_bytes())
         else:
             records(directory / "inputs.jsonl", inputs)
@@ -293,7 +298,7 @@ class YamlBoundaryContracts(unittest.TestCase):
             "generator_sha256": sources["rust/verify-release-rs/reference/yaml_boundaries.py"],
             "inputs_sha256": sources[str(path.relative_to(ROOT))],
         }
-        if self.review:
+        if self.review or self.numeric:
             provenance.update(candidate_sha256="3" * 64,
                               qualify_sha256=sources["rust/verify-release-rs/reference/qualify.py"])
         controller.write_json(directory / "provenance.json", provenance)
@@ -330,8 +335,8 @@ class YamlBoundaryContracts(unittest.TestCase):
             records(directory / "inputs.jsonl", inputs)
             with self.assertRaisesRegex(RuntimeError, "inputs differ"):
                 self.require(directory, sources)
-            if self.review:
-                (directory / "inputs.jsonl").write_bytes(controller.yaml_module().REVIEW_INPUTS.read_bytes())
+            if self.review or self.numeric:
+                (directory / "inputs.jsonl").write_bytes(self.input_path().read_bytes())
             else:
                 records(directory / "inputs.jsonl", self.inputs())
             provenance = json.loads((directory / "provenance.json").read_text())
@@ -370,7 +375,8 @@ class YamlReviewBoundaryContracts(YamlBoundaryContracts):
             self.require(directory, sources)
             for candidate in (None, "4" * 64):
                 with self.subTest(candidate=candidate), self.assertRaisesRegex(RuntimeError, "provenance is stale"):
-                    controller.require_yaml(directory, sources, review=True, candidate_sha256=candidate)
+                    controller.require_yaml(directory, sources, review=self.review, numeric=self.numeric,
+                                            candidate_sha256=candidate)
             original = json.loads((directory / "provenance.json").read_text())
             for key in ("candidate_sha256", "qualify_sha256"):
                 for value in (None, "0" * 64):
@@ -393,14 +399,21 @@ class YamlReviewBoundaryContracts(YamlBoundaryContracts):
             inputs, _, sources = self.replay(directory)
             module = controller.yaml_module()
             with mock.patch.object(controller, "yaml_module", return_value=module):
-                with mock.patch.object(module, "review_cases", return_value=inputs[:-1]):
+                with mock.patch.object(module, "numeric_cases" if self.numeric else "review_cases", return_value=inputs[:-1]):
                     records(directory / "inputs.jsonl", inputs[:-1])
                     with self.assertRaisesRegex(RuntimeError, "missing, repeated or overlapping IDs"):
                         self.require(directory, sources)
-                (directory / "inputs.jsonl").write_bytes(module.REVIEW_INPUTS.read_bytes())
+                (directory / "inputs.jsonl").write_bytes(self.input_path().read_bytes())
                 with mock.patch.object(module, "cases", return_value=[inputs[0]]):
                     with self.assertRaisesRegex(RuntimeError, "missing, repeated or overlapping IDs"):
                         self.require(directory, sources)
+
+
+class YamlNumericBoundaryContracts(YamlReviewBoundaryContracts):
+    """Numeric probes require genuine, complete, exactly bound observations."""
+
+    review = False
+    numeric = True
 
 
 class NetworkBoundaryContracts(unittest.TestCase):

@@ -225,7 +225,7 @@ def require_timezone_replay(directory, expected):
     HISTORY.validate_identity(expected)
     original = json.loads((directory / "provenance.json").read_text())
     for relative in (None, "review-boundaries", "yaml-boundaries", "network-boundaries",
-                     "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries"):
+                     "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries", "yaml-numeric-boundaries"):
         receipt = original if relative is None else json.loads(
             (directory / relative / "provenance.json").read_text())["go"]
         HISTORY.validate_identity(receipt.get("timezone_build"))
@@ -300,21 +300,25 @@ def yaml_module():
     return module
 
 
-def require_yaml(directory, sources, *, review=False, candidate_sha256=None):
+def require_yaml(directory, sources, *, review=False, numeric=False, candidate_sha256=None):
     """Bind raw YAML encodings and complete replies to the independent inputs."""
     module = yaml_module()
-    expected_inputs = module.review_cases() if review else module.cases()
-    input_name = "rust/verify-release-rs/tests/" + ("yaml_review_boundaries.inputs.jsonl" if review else "yaml_boundaries.inputs.jsonl")
-    count = 25 if review else 94
+    if review and numeric:
+        raise ValueError("select one independent YAML cohort")
+    expected_inputs = module.numeric_cases() if numeric else module.review_cases() if review else module.cases()
+    input_name = "rust/verify-release-rs/tests/" + ("yaml_numeric_review.inputs.jsonl" if numeric else "yaml_review_boundaries.inputs.jsonl" if review else "yaml_boundaries.inputs.jsonl")
+    count = 28 if numeric else 25 if review else 94
     inputs = read_records(directory / "inputs.jsonl")
-    if inputs != expected_inputs or (not review and inputs != module.generate_cases()):
+    if inputs != expected_inputs or (not (review or numeric) and inputs != module.generate_cases()):
         raise RuntimeError("YAML inputs differ from the frozen independent corpus")
     ids = [row["id"] for row in inputs]
     other_ids = {row["id"] for row in (
         REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
         + REPLAY.review_module().network_cases(vars(REPLAY))
         + REPLAY.gzip_module().cases() + REPLAY.gzip_module().window_cases()
-        + (module.cases() if review else module.review_cases()))}
+        + ([] if numeric else module.numeric_cases())
+        + ([] if review else module.review_cases())
+        + ([] if not (review or numeric) else module.cases()))}
     if len(ids) != count or len(set(ids)) != count or set(ids) & other_ids:
         raise RuntimeError("YAML inputs have missing, repeated or overlapping IDs")
     outputs = [read_records(directory / name) for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
@@ -334,7 +338,7 @@ def require_yaml(directory, sources, *, review=False, candidate_sha256=None):
             or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
             or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/yaml_boundaries.py"]
             or provenance.get("inputs_sha256") != sources[input_name]
-            or (review and (digest(directory / "inputs.jsonl") != sources[input_name]
+            or ((review or numeric) and (digest(directory / "inputs.jsonl") != sources[input_name]
                             or not candidate_sha256 or provenance.get("candidate_sha256") != candidate_sha256
                             or provenance.get("qualify_sha256") != sources["rust/verify-release-rs/reference/qualify.py"]))):
         raise RuntimeError("YAML Go/generator provenance is stale")
@@ -351,7 +355,7 @@ def require_network(directory, sources):
     ids = [row["id"] for row in inputs]
     other_ids = {row["id"] for row in (
         REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
-        + yaml_module().cases() + yaml_module().review_cases())}
+        + yaml_module().cases() + yaml_module().review_cases() + yaml_module().numeric_cases())}
     if len(ids) != 56 or len(set(ids)) != len(ids) or set(ids) & other_ids:
         raise RuntimeError("network inputs have missing, repeated or overlapping IDs")
     outputs = [read_records(directory / name) for name in (
@@ -489,6 +493,9 @@ def qualify(evidence, *, phase="full"):
         run.attempt("strict-yaml-boundary-evidence", lambda: require_yaml(run.state / "replay/yaml-boundaries", before))
         run.attempt("strict-yaml-review-boundary-evidence", lambda: require_yaml(
             run.state / "replay/yaml-review-boundaries", before, review=True,
+            candidate_sha256=digest(binaries["verify-release-probe"]) if binaries is not None else None))
+        run.attempt("strict-yaml-numeric-boundary-evidence", lambda: require_yaml(
+            run.state / "replay/yaml-numeric-boundaries", before, numeric=True,
             candidate_sha256=digest(binaries["verify-release-probe"]) if binaries is not None else None))
         run.attempt("strict-network-boundary-evidence", lambda: require_network(run.state / "replay/network-boundaries", before))
         run.attempt("strict-gzip-boundary-evidence", lambda: require_gzip(

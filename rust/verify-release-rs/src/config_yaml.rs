@@ -1,5 +1,9 @@
 //! yaml.v3 schema projection, derived from decode.go (LICENSE-YAML).
 //! The event parser owns YAML syntax; this layer owns Go's decoding semantics.
+mod generic;
+mod merge_key;
+#[cfg(test)]
+mod merge_regressions;
 mod parser;
 mod resolve;
 #[cfg(test)]
@@ -11,6 +15,7 @@ use crate::{
     config_string::ConfigString,
     verifier::{Build, Config},
 };
+use merge_key::{Key, Value};
 use std::collections::HashSet;
 use tree::{Document, Kind};
 
@@ -22,6 +27,7 @@ enum Output<'a> {
     Builds(&'a mut Vec<Build>),
     String(&'a mut ConfigString),
     Strings(&'a mut Option<Vec<ConfigString>>),
+    Interface(&'a mut Value),
 }
 impl Output<'_> {
     fn name(&self) -> String {
@@ -31,6 +37,7 @@ impl Output<'_> {
             Self::Builds(_) => format!("[]{BUILD}"),
             Self::String(_) => "string".into(),
             Self::Strings(_) => "[]string".into(),
+            Self::Interface(_) => "interface {}".into(),
         }
     }
 }
@@ -38,7 +45,7 @@ struct Decoder<'a> {
     doc: &'a Document,
     errors: Vec<Diagnostic>,
     active_aliases: HashSet<usize>,
-    merged_fields: Option<HashSet<Vec<u8>>>,
+    merged_fields: Option<HashSet<Key>>,
     decode_count: usize,
     alias_count: usize,
     alias_depth: usize,
@@ -113,10 +120,25 @@ impl<'a> Decoder<'a> {
                     **text = scalar.bytes.into();
                     return Ok(true);
                 }
+                if let Output::Interface(value) = out {
+                    **value = Value::scalar(scalar, self.decode_count);
+                    return Ok(true);
+                }
                 self.type_error(id, &scalar.tag, out);
                 Ok(false)
             }
             Kind::Seq(items) => match out {
+                Output::Interface(value) => {
+                    let mut values = Vec::new();
+                    for &item in items {
+                        let mut value = Value::default();
+                        if self.unmarshal(item, &mut Output::Interface(&mut value))? {
+                            values.push(value);
+                        }
+                    }
+                    **value = Value::Seq(values);
+                    Ok(true)
+                }
                 Output::Builds(builds) => {
                     builds.clear();
                     for &item in items {
@@ -148,6 +170,10 @@ impl<'a> Decoder<'a> {
     }
     fn null(out: &mut Output<'_>) -> bool {
         match out {
+            Output::Interface(value) => {
+                **value = Value::Null;
+                true
+            }
             Output::Builds(items) => {
                 items.clear();
                 true
@@ -186,6 +212,9 @@ impl<'a> Decoder<'a> {
         if self.errors.len() != before {
             return Ok(false);
         }
+        if matches!(out, Output::Interface(_)) {
+            return self.interface_mapping(fields, out);
+        }
         if !matches!(out, Output::Config(_) | Output::Build(_)) {
             self.type_error(id, self.doc.nodes[id].tag_or("!!map"), out);
             return Ok(false);
@@ -203,7 +232,7 @@ impl<'a> Decoder<'a> {
                 continue;
             }
             if let Some(seen) = &mut inherited
-                && !seen.insert(name.as_bytes().to_vec())
+                && !seen.insert(Key::String(name.as_bytes().to_vec()))
             {
                 continue;
             }
@@ -243,23 +272,7 @@ impl<'a> Decoder<'a> {
             }
         }
         self.merged_fields = inherited;
-        if let Some(merge) = merge {
-            if self.merged_fields.is_none() {
-                let mut seen = HashSet::new();
-                for &(key, _) in fields {
-                    let mut name = ConfigString::default();
-                    if self.unmarshal(key, &mut Output::String(&mut name))? {
-                        seen.insert(name.as_bytes().to_vec());
-                    }
-                }
-                self.merged_fields = Some(seen);
-                let result = self.merge(merge, out);
-                self.merged_fields = None;
-                result?;
-            } else {
-                self.merge(merge, out)?;
-            }
-        }
+        self.finish_merge(fields, merge, out)?;
         Ok(true)
     }
     fn merge(&mut self, id: usize, out: &mut Output<'_>) -> Result<(), Diagnostic> {

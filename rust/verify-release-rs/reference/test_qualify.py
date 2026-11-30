@@ -156,6 +156,25 @@ class FixtureContracts(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "input bytes differ"):
                     module.review_cases()
 
+    def test_yaml_numeric_probes_are_immutable_disjoint_inputs_without_expected_replies(self):
+        module = qualify.yaml_module()
+        corpus = module.numeric_cases()
+        self.assertEqual(len(corpus), 28)
+        self.assertEqual(len({row["id"] for row in corpus}), 28)
+        self.assertEqual(qualify.sha(module.NUMERIC_INPUTS), module.NUMERIC_INPUT_SHA256)
+        other = (qualify.cases() + qualify.review_module().cases(vars(qualify))
+                 + module.cases() + module.review_cases() + qualify.review_module().network_cases(vars(qualify))
+                 + qualify.gzip_module().cases() + qualify.gzip_module().window_cases())
+        self.assertFalse({row["id"] for row in corpus} & {row["id"] for row in other})
+        self.assertTrue(all(set(row) == {"id", "input"} and set(row["input"]) == {"op", "data"}
+                            for row in corpus))
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-numeric-pin-test-") as temporary:
+            changed = Path(temporary) / "inputs.jsonl"
+            changed.write_bytes(module.NUMERIC_INPUTS.read_bytes() + b"\n")
+            with mock.patch.object(module, "NUMERIC_INPUTS", changed):
+                with self.assertRaisesRegex(RuntimeError, "input bytes differ"):
+                    module.numeric_cases()
+
     def test_yaml_review_records_real_python_transport_twice_without_source_expectations(self):
         """Actual Python replies prove capture plumbing, never Go/Rust behavior."""
         module = qualify.yaml_module()
@@ -193,6 +212,23 @@ class FixtureContracts(unittest.TestCase):
                 self.assertEqual(receipt["exit"], 0)
                 self.assertEqual(receipt["cleanup_errors"], [])
 
+            numeric = root / "numeric-replay"
+            summary = module.record(numeric, build, [str(program)], vars(qualify), numeric=True)
+            self.assertEqual(summary, {"cases": 28, "differences": [], "unstable_originals": [], "ordering_waivers": []})
+            self.assertEqual((numeric / "inputs.jsonl").read_bytes(), module.NUMERIC_INPUTS.read_bytes())
+            original = (numeric / "original-1.jsonl").read_bytes()
+            self.assertEqual(original, (numeric / "original-2.jsonl").read_bytes())
+            self.assertEqual(original, (numeric / "candidate.jsonl").read_bytes())
+            observed = [json.loads(line) for line in original.decode().split("\n") if line]
+            self.assertEqual([row["id"] for row in observed], [row["id"] for row in module.numeric_cases()])
+            self.assertEqual([row["reply"]["value"] for row in observed],
+                             [{"data": row["input"]["data"], "tz": "UTC"} for row in module.numeric_cases()])
+            proof = json.loads((numeric / "provenance.json").read_text())
+            self.assertEqual(proof["go"], build["receipt"])
+            self.assertEqual(proof["candidate_sha256"], qualify.sha(program))
+            self.assertEqual(proof["qualify_sha256"], qualify.sha(Path(qualify.__file__)))
+            self.assertEqual(proof["inputs_sha256"], module.NUMERIC_INPUT_SHA256)
+
     def test_yaml_review_preserves_real_failed_transport_and_partial_output(self):
         """No recovery can convert an actual process failure into an original."""
         module = qualify.yaml_module()
@@ -222,6 +258,16 @@ class FixtureContracts(unittest.TestCase):
             self.assertEqual(receipt["observations"], 1)
             self.assertIsNotNone(receipt["exit"])
             self.assertEqual(receipt["cleanup_errors"], [])
+
+            numeric = root / "numeric-replay"
+            with self.assertRaisesRegex(RuntimeError, "transport ended during"):
+                module.record(numeric, build, [str(program)], vars(qualify), numeric=True)
+            self.assertFalse((numeric / "diff.json").exists())
+            transport = numeric / "original-1-transport"
+            partial = [json.loads(line) for line in (transport / "observations.partial.jsonl").read_text().split("\n") if line]
+            self.assertEqual(partial[0]["id"], module.numeric_cases()[0]["id"])
+            self.assertEqual(partial[0]["reply"]["error"], "actual partial reply")
+            self.assertIn(b"actual transport failure", (transport / "stderr.raw").read_bytes())
 
     def test_proxy_wire_capture_and_actual_short_body_are_retained(self):
         routes = {"__observe_wire": True, "/short": {"body": qualify.encoded(b"partial"), "declared_length": 99}}

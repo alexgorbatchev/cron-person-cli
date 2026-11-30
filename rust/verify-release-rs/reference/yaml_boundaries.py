@@ -10,6 +10,8 @@ from pathlib import Path
 INPUTS = Path(__file__).resolve().parents[1] / "tests/yaml_boundaries.inputs.jsonl"
 REVIEW_INPUTS = INPUTS.with_name("yaml_review_boundaries.inputs.jsonl")
 REVIEW_INPUT_SHA256 = "301d2763d3491c782bc0023b6750a0d09b5bc318aba37a51140bd334d18c7313"
+NUMERIC_INPUTS = INPUTS.with_name("yaml_numeric_review.inputs.jsonl")
+NUMERIC_INPUT_SHA256 = "c2da34b49b38827c60592874bb8a1f7b7a762bba1236dd468a00d4a080000e1c"
 
 
 def generate_cases():
@@ -99,20 +101,29 @@ def review_cases():
     return [json.loads(line) for line in data.decode("utf-8").split("\n") if line]
 
 
-def record(output, build, candidate, q, *, review=False):
+def numeric_cases():
+    data = NUMERIC_INPUTS.read_bytes()
+    if hashlib.sha256(data).hexdigest() != NUMERIC_INPUT_SHA256:
+        raise RuntimeError("YAML numeric input bytes differ from the retained probes")
+    return [json.loads(line) for line in data.decode("utf-8").split("\n") if line]
+
+
+def record(output, build, candidate, q, *, review=False, numeric=False):
+    if review and numeric:
+        raise ValueError("select one independent YAML cohort")
     output.mkdir(parents=True, exist_ok=False)
-    path = REVIEW_INPUTS if review else INPUTS
-    corpus = review_cases() if review else cases()
+    path = NUMERIC_INPUTS if numeric else REVIEW_INPUTS if review else INPUTS
+    corpus = numeric_cases() if numeric else review_cases() if review else cases()
     def write(name, rows):
         (output / name).write_text("".join(json.dumps(row, ensure_ascii=True, sort_keys=True,
                                                    separators=(",", ":")) + "\n" for row in rows), encoding="utf-8")
-    if review:
+    if review or numeric:
         (output / "inputs.jsonl").write_bytes(path.read_bytes())
     else:
         write("inputs.jsonl", corpus)
     provenance = {"go": build["receipt"], "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                   "inputs_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    if review:
+    if review or numeric:
         provenance.update(candidate_sha256=hashlib.sha256(Path(candidate[0]).read_bytes()).hexdigest(),
                           qualify_sha256=hashlib.sha256(Path(q["__file__"]).read_bytes()).hexdigest())
     (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")

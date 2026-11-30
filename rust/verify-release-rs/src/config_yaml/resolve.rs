@@ -10,6 +10,13 @@ use time::{Date, Month};
 pub(super) struct Scalar {
     pub tag: String,
     pub bytes: Vec<u8>,
+    pub number: Option<Number>,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Number {
+    Int(i64),
+    Uint(u64),
+    Float(f64),
 }
 fn timestamp(text: &str) -> bool {
     let (date, clock) = text
@@ -84,9 +91,9 @@ fn timestamp(text: &str) -> bool {
         && rest[1..3].parse::<u32>().is_ok_and(|v| v <= 24)
         && rest[4..6].parse::<u32>().is_ok_and(|v| v <= 60)
 }
-// Return whether an integer is representable as signed int64. yaml.v3 permits
-// uint64 literals, but explicit !!float promotes only signed integers.
-fn integer(text: &str) -> Option<bool> {
+// Keep the actual resolve.go result. ParseUint rejects either sign, and an
+// explicit !!float promotes only a successfully resolved signed integer.
+fn integer(text: &str) -> Option<Number> {
     let negative = text.starts_with('-');
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (digits, radix) = if let Some(s) = unsigned
@@ -114,14 +121,18 @@ fn integer(text: &str) -> Option<bool> {
     }
     let value = u64::from_str_radix(digits, radix).ok()?;
     if negative {
-        (value <= (i64::MAX as u64 + 1)).then_some(true)
+        if value == i64::MAX as u64 + 1 {
+            Some(Number::Int(i64::MIN))
+        } else {
+            i64::try_from(value).ok().map(|n| Number::Int(-n))
+        }
     } else if text.starts_with('+') && value > i64::MAX as u64 {
         None
     } else {
-        Some(value <= i64::MAX as u64)
+        Some(i64::try_from(value).map_or(Number::Uint(value), Number::Int))
     }
 }
-fn prefixed_integer(text: &str) -> Option<bool> {
+fn prefixed_integer(text: &str) -> Option<Number> {
     for (prefix, radix) in [("0b", 2), ("0o", 8)] {
         let tail = text.strip_prefix(prefix).map(str::to_owned).or_else(|| {
             text.strip_prefix('-')
@@ -129,23 +140,28 @@ fn prefixed_integer(text: &str) -> Option<bool> {
                 .map(|s| format!("-{s}"))
         });
         if let Some(tail) = tail {
-            if i64::from_str_radix(&tail, radix).is_ok() {
-                return Some(true);
+            if let Ok(value) = i64::from_str_radix(&tail, radix) {
+                return Some(Number::Int(value));
             }
-            if !tail.starts_with(['+', '-']) && u64::from_str_radix(&tail, radix).is_ok() {
-                return Some(false);
+            if !tail.starts_with(['+', '-'])
+                && let Ok(value) = u64::from_str_radix(&tail, radix)
+            {
+                return Some(Number::Uint(value));
             }
         }
     }
     None
 }
-fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, bool) {
+fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, Option<Number>) {
     match text {
-        "" | "~" | "null" | "Null" | "NULL" => return ("!!null", false),
-        "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => return ("!!bool", false),
-        ".nan" | ".NaN" | ".NAN" | ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF"
-        | "-.inf" | "-.Inf" | "-.INF" => return ("!!float", false),
-        "<<" => return ("!!merge", false),
+        "" | "~" | "null" | "Null" | "NULL" => return ("!!null", None),
+        "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => return ("!!bool", None),
+        ".nan" | ".NaN" | ".NAN" => return ("!!float", Some(Number::Float(f64::NAN))),
+        ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF" => {
+            return ("!!float", Some(Number::Float(f64::INFINITY)));
+        }
+        "-.inf" | "-.Inf" | "-.INF" => return ("!!float", Some(Number::Float(f64::NEG_INFINITY))),
+        "<<" => return ("!!merge", None),
         _ => (),
     }
     if !text
@@ -153,10 +169,10 @@ fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, bool) {
         .first()
         .is_some_and(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
     {
-        return ("!!str", false);
+        return ("!!str", None);
     }
     if allow_timestamp && timestamp(text) {
-        return ("!!timestamp", false);
+        return ("!!timestamp", None);
     }
     let dot = text.starts_with('.');
     // Go's leading-dot path calls ParseFloat on the original spelling. Only
@@ -169,11 +185,11 @@ fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, bool) {
                     || !text.as_bytes().get(i + 1).is_some_and(u8::is_ascii_digit))
         })
     {
-        return ("!!str", false);
+        return ("!!str", None);
     }
     let plain = text.replace('_', "");
-    if let Some(signed) = integer(&plain) {
-        return ("!!int", signed);
+    if let Some(number) = integer(&plain) {
+        return ("!!int", Some(number));
     }
     // ParseFloat accepts Inf and hexadecimal syntax that YAML's decimal float
     // regexp excludes. The character set below retains only that regexp's
@@ -181,14 +197,15 @@ fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, bool) {
     if plain
         .bytes()
         .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E'))
-        && plain.parse::<f64>().is_ok_and(f64::is_finite)
+        && let Ok(value) = plain.parse::<f64>()
+        && value.is_finite()
     {
-        return ("!!float", false);
+        return ("!!float", Some(Number::Float(value)));
     }
-    if !dot && let Some(signed) = prefixed_integer(&plain) {
-        return ("!!int", signed);
+    if !dot && let Some(number) = prefixed_integer(&plain) {
+        return ("!!int", Some(number));
     }
-    ("!!str", false)
+    ("!!str", None)
 }
 pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
     let tag = node.tag.as_str();
@@ -196,6 +213,7 @@ pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
         return Ok(Scalar {
             tag: "!!str".into(),
             bytes: node.value.as_bytes().to_vec(),
+            number: None,
         });
     }
     if tag == "!!binary" {
@@ -214,6 +232,7 @@ pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
         return Ok(Scalar {
             tag: tag.into(),
             bytes,
+            number: None,
         });
     }
     let resolvable = matches!(
@@ -224,12 +243,13 @@ pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
         return Ok(Scalar {
             tag: tag.into(),
             bytes: node.value.as_bytes().to_vec(),
+            number: None,
         });
     }
-    let (resolved, signed) = implicit(&node.value, matches!(tag, "" | "!" | "!!timestamp"));
+    let (resolved, number) = implicit(&node.value, matches!(tag, "" | "!" | "!!timestamp"));
     if !matches!(tag, "" | "!")
         && tag != resolved
-        && !(tag == "!!float" && resolved == "!!int" && signed)
+        && !(tag == "!!float" && matches!(number, Some(Number::Int(_))))
     {
         return Err(Diagnostic::parts([
             b"cannot decode ".as_slice(),
@@ -249,5 +269,9 @@ pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
             tag.into()
         },
         bytes: node.value.as_bytes().to_vec(),
+        number: match (tag, number) {
+            ("!!float", Some(Number::Int(value))) => Some(Number::Float(value as f64)),
+            _ => number,
+        },
     })
 }
