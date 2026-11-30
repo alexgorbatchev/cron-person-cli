@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-30 10:05
+last_modified: 2026-11-30 10:47
 status: current
 ---
 
@@ -8,7 +8,7 @@ status: current
 
 Read [MAP](MAP.md), [accepted decisions](DECISIONS.md), the [validation plan](research/migration-plan.md) and the rust-anything whole-app skill. The private tracker owns claims and execution identity; source records do not transfer ownership.
 
-The complete rewrite remains authorized and unfinished. Default builds, installed application and `main` remain Go. Do not cut over, publish a tagged release or change the installed development override before the accepted checks pass. The latest verified published candidate is `fix/4613-native-platform-parity` at `624037b0f0da1b8ad6aaf719af5e6c63b6e7f316`; newer local implementation work is not accepted by that revision's evidence.
+The complete rewrite remains authorized and unfinished. Default builds, installed application and `main` remain Go. Do not cut over, publish a tagged release or change the installed development override before the accepted checks pass. Candidate source is published on `fix/4613-native-platform-parity`; execution receipts below qualify only their stated revisions.
 
 ## Executed evidence
 
@@ -25,7 +25,7 @@ The complete rewrite remains authorized and unfinished. Default builds, installe
 
 The actual results above supersede older pending-run statements and repaired coverage-accounting failures. Preserve those historical failed reports. Coverage success remains distinct from passing the full application suite.
 
-History must preserve the original custom-TZif and local-time behavior, including Windows local-source lookup, before its fallback can be removed. This is an internal compatibility implementation choice under ADR-015; no unanswered user decision blocks it. Direct-description timezone-library approval does not cover history formatting. The enabled regression remains authoritative until repaired and executed on affected hosts.
+The history candidate preserves the original custom-TZif and local-time behavior through licensed source-derived timezone handling and routes Windows history/log/follow natively. The timezone source, pinned compiler/source identity, audited Linux coverage scope and five qualification integrations passed independent source review and 60 Python controller tests. Rust/Go compilation, actual timezone comparisons, six-host execution, final coverage and terminal acceptance remain outstanding. Direct-description timezone-library approval does not cover history formatting. Keep the enabled regression and exact comparisons; the source review grants no behavior exception. Build identity and supported flags are documented in [the history reference contract](reference/history-timezone/BUILD-IDENTITY.md).
 
 Windows system-crontab production changes remain held until the implementation meets the unchanged three-times-plus-fifty size allowance and genuine gates. No increased allowance was approved. Simplify the implementation while preserving tests and source attribution, then execute both Windows hosts. Earlier library or slice coverage does not establish complete application acceptance.
 

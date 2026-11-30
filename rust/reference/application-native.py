@@ -6,17 +6,19 @@ commands are offline. The POSIX recorded CLI replay remains a separate Linux lan
 import argparse
 import importlib.util
 import json
-import os
-from pathlib import Path
 import re
 import signal
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "release_qualification", Path(__file__).with_name("release-qualification.py"))
 RELEASE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RELEASE)
+HISTORY_SPEC = importlib.util.spec_from_file_location(
+    "history_build", Path(__file__).with_name("history-build.py"))
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 SUMMARY = re.compile(
     r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;",
     re.MULTILINE)
@@ -98,9 +100,9 @@ def native_identity(run, target):
             raise ValueError("the original absolute Windows PowerShell executable is absent")
         output = run.command("windows-powershell-identity", [
             powershell, "-NoProfile", "-NonInteractive", "-Command",
-            "[ordered]@{Path=(Get-Process -Id $PID).Path;"
+            ("[ordered]@{Path=(Get-Process -Id $PID).Path;"
             "Version=$PSVersionTable.PSVersion.ToString();"
-            "Is64BitProcess=[Environment]::Is64BitProcess}|ConvertTo-Json -Compress",
+            "Is64BitProcess=[Environment]::Is64BitProcess}|ConvertTo-Json -Compress"),
         ])
         observed = json.loads(output.decode("utf-8-sig"))
         if Path(observed["Path"]) != powershell or not observed["Is64BitProcess"]:
@@ -129,6 +131,7 @@ def qualify(evidence, target_key):
         result["sources"] = source_snapshot(run)
         # A failed identity stops dependent execution; foreign builds are not native proof.
         result["identity"] = native_identity(run, target)
+        result["history_build"] = HISTORY.capture(run.command, run.env)
         reference.parent.mkdir(exist_ok=True)
         run.command("build-native-go-reference", [
             "go", "build", "-o", reference, "./cmd/cron-person",
@@ -139,6 +142,7 @@ def qualify(evidence, target_key):
                 "go", "version", "-m", reference,
             ]).decode("utf-8"),
         }
+        result["timezone_oracle"] = HISTORY.oracle(run.command, run.env, reference.parent)
         run.check("app-format", ["cargo", "fmt", "--manifest-path",
                   "rust/app/Cargo.toml", "--all", "--", "--check"])
         run.check("app-build", cargo("build", target.triple), 1200)

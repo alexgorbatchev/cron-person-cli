@@ -107,7 +107,10 @@ jobs:
           cargo fetch --locked --manifest-path rust/app/Cargo.toml
 
       - name: Check controller rejection of empty and foreign evidence
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_native.py
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_history_build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_native.py
 
       - name: Run the actual native application suite and fresh Go matrices
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-native.py --target '${{ matrix.target }}' --evidence "$env:APPLICATION_NATIVE_EVIDENCE"

@@ -10,21 +10,22 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import signal
 import tempfile
-from types import SimpleNamespace
 import uuid
-
+from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("daemon_native_ci", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(NATIVE)
+HISTORY_SPEC = importlib.util.spec_from_file_location("history_build", ROOT / "rust/reference/history-build.py")
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 VERSIONS = (("INITIAL", "0.0.0-daemon"), ("UPGRADED", "0.0.1-daemon"))
 STAGES = (
     "setup", "first-fire", "changed-refused", "revoked-refused",
@@ -142,6 +143,7 @@ def qualify(evidence):
         host = run.command("go-host", ["go", "env", "GOHOSTOS", "GOHOSTARCH"]).splitlines()
         if host != [b"linux", b"amd64"]:
             raise RuntimeError(f"Go host is not native Linux x64: {host!r}")
+        history_build = HISTORY.capture(run.command, run.env)
         tracked = run.command("source-paths", ["git", "ls-files", "-z"])
         sources = {name.decode(): digest(ROOT / name.decode())
                    for name in tracked.split(b"\0") if name and (ROOT / name.decode()).is_file()}
@@ -177,6 +179,7 @@ def qualify(evidence):
                 provenance[implementation] = identities
         (run.state / "source-identity.json").write_text(json.dumps({
             "revision": revision, "sources": sources, "binaries": provenance,
+            "history_build": history_build,
             "owner": owner, "scope": "native Linux x64 with real Debian cron; no cross-platform assertion",
         }, indent=2) + "\n", encoding="utf-8")
         run.command("real-debian-cron", ["cargo", "test", "--locked", "--offline",
@@ -194,7 +197,7 @@ def qualify(evidence):
     finally:
         try:
             cleanup_containers(run, owner)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- report cleanup failure without losing the original stage failure.
             failures.append({"stage": "container-cleanup", "error": str(error)})
         # Both versions have finished their last consumer. Hash receipts survive cleanup.
         for binary in binary_directory.iterdir():

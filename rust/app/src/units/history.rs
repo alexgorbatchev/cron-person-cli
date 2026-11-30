@@ -12,6 +12,9 @@ use crate::{cli, output};
 use clap::ArgMatches;
 use history_rs::history::{self, Filter, Run, Time};
 
+#[path = "history_timezone/mod.rs"]
+mod timezone;
+
 fn append(out: &mut Vec<u8>, parts: &[&[u8]]) {
     for part in parts {
         out.extend_from_slice(part);
@@ -82,84 +85,11 @@ fn started(time: &Time) -> String {
     format!("{}{zone}", &text[..19])
 }
 
-#[cfg(unix)]
-fn local_zone() -> jiff::tz::TimeZone {
-    use jiff::tz::TimeZone;
-    use std::{fs, path::PathBuf};
-    let tz = std::env::var_os("TZ");
-    let name = tz.as_deref().map(|s| s.as_encoded_bytes());
-    let name = name.map(|s| s.strip_prefix(b":").unwrap_or(s));
-    let paths = match name {
-        None => vec![PathBuf::from("/etc/localtime")],
-        Some(b"" | b"UTC") => return TimeZone::UTC,
-        Some(name) => {
-            use std::os::unix::ffi::OsStrExt;
-            let path = Path::new(std::ffi::OsStr::from_bytes(name));
-            if path.is_absolute() {
-                vec![path.to_owned()]
-            } else if name.windows(2).any(|p| p == b"..") {
-                return TimeZone::UTC;
-            } else {
-                [
-                    "/usr/share/zoneinfo",
-                    "/usr/share/lib/zoneinfo",
-                    "/usr/lib/locale/TZ",
-                    "/etc/zoneinfo",
-                ]
-                .iter()
-                .map(|root| Path::new(root).join(path))
-                .collect()
-            }
-        }
-    };
-    for path in paths {
-        if let Ok(data) = fs::read(path)
-            && let Ok(zone) = TimeZone::tzif("Local", &data)
-        {
-            return zone;
-        }
-    }
-    TimeZone::UTC
+fn human_time(time: &Time) -> Vec<u8> {
+    timezone::format(time, timezone::local())
 }
 
-fn human_time(time: &Time, zone: &jiff::tz::TimeZone) -> String {
-    use chrono::{Datelike, Timelike};
-    let text = time.format();
-    // Time's public formatter is a validated calendar value, including Go's
-    // accepted offsets beyond 24 hours. Chrono's RFC3339 parser rejects those.
-    let civil = chrono::NaiveDateTime::parse_from_str(&text[..19], "%Y-%m-%dT%H:%M:%S")
-        .expect("history Time has a valid calendar");
-    let offset = if text.ends_with('Z') {
-        0
-    } else {
-        let suffix = &text[text.len() - 6..];
-        let h: i64 = suffix[1..3].parse().expect("Time offset hours");
-        let m: i64 = suffix[4..6].parse().expect("Time offset minutes");
-        (h * 3600 + m * 60) * if suffix.starts_with('-') { -1 } else { 1 }
-    };
-    let seconds = civil.and_utc().timestamp() - offset;
-    let ts = jiff::Timestamp::from_second(seconds.clamp(
-        jiff::Timestamp::MIN.as_second(),
-        jiff::Timestamp::MAX.as_second(),
-    ))
-    .expect("clamped timestamp");
-    let info = zone.to_offset_info(ts);
-    let local = chrono::DateTime::from_timestamp(seconds + i64::from(info.offset().seconds()), 0)
-        .expect("history calendar and local offset fit chrono");
-    format!(
-        "{}{:04}-{:02}-{:02} {:02}:{:02}:{:02} {}",
-        if local.year() < 0 { "-" } else { "" },
-        local.year().unsigned_abs(),
-        local.month(),
-        local.day(),
-        local.hour(),
-        local.minute(),
-        local.second(),
-        info.abbreviation()
-    )
-}
-
-fn header(run: &Run, agent: bool, zone: &jiff::tz::TimeZone) -> Vec<u8> {
+fn header(run: &Run, agent: bool) -> Vec<u8> {
     let mut out = Vec::new();
     if agent {
         append(
@@ -245,24 +175,19 @@ fn header(run: &Run, agent: bool, zone: &jiff::tz::TimeZone) -> Vec<u8> {
     if agent {
         out.extend_from_slice(b"output:\n");
     } else {
-        out.extend_from_slice(
-            format!(
-                "Started:    {}\nDuration:   {}\n\nOutput:\n",
-                human_time(&run.started_at, zone),
-                duration(run)
-            )
-            .as_bytes(),
+        append(
+            &mut out,
+            &[
+                b"Started:    ",
+                &human_time(&run.started_at),
+                format!("\nDuration:   {}\n\nOutput:\n", duration(run)).as_bytes(),
+            ],
         );
     }
     out
 }
 
-fn list(
-    matches: &ArgMatches,
-    log: &history::Log,
-    agent: bool,
-    zone: &jiff::tz::TimeZone,
-) -> Result<Vec<u8>, Vec<u8>> {
+fn list(matches: &ArgMatches, log: &history::Log, agent: bool) -> Result<Vec<u8>, Vec<u8>> {
     let mut filter = Filter {
         limit: *matches.get_one::<i64>("limit").expect("default limit"),
         ..Filter::default()
@@ -343,12 +268,9 @@ fn list(
             append(
                 &mut out,
                 &[
-                    format!(
-                        "     Started: {}  Duration: {}  Trigger: ",
-                        human_time(&run.started_at, zone),
-                        duration(&run)
-                    )
-                    .as_bytes(),
+                    b"     Started: ",
+                    &human_time(&run.started_at),
+                    format!("  Duration: {}  Trigger: ", duration(&run)).as_bytes(),
                     &run.trigger.0,
                 ],
             );
@@ -374,12 +296,7 @@ fn list(
     Ok(out)
 }
 
-fn show(
-    matches: &ArgMatches,
-    log: &history::Log,
-    agent: bool,
-    zone: &jiff::tz::TimeZone,
-) -> Result<Vec<u8>, Vec<u8>> {
+fn show(matches: &ArgMatches, log: &history::Log, agent: bool) -> Result<Vec<u8>, Vec<u8>> {
     let tail = *matches.get_one::<i64>("tail").expect("default tail");
     if tail < 0 {
         return Err(format!("--tail must be zero or greater, got {tail}").into_bytes());
@@ -396,7 +313,7 @@ fn show(
             e.error_bytes().to_vec()
         }
     })?;
-    let mut out = header(&run, agent, zone);
+    let mut out = header(&run, agent);
     if *matches.get_one::<bool>("follow").expect("default follow") {
         io::stdout()
             .lock()
@@ -458,21 +375,17 @@ fn show(
 }
 
 pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
-    if matches.get_count("help") != 0 || !cfg!(unix) {
+    if matches.get_count("help") != 0 {
         return crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>());
     }
-    #[cfg(unix)]
-    let zone = local_zone();
-    #[cfg(not(unix))]
-    let zone = jiff::tz::TimeZone::UTC;
     let result = cli::get_store(matches)
         .map_err(|e| e.error_bytes())
         .and_then(|store| {
             let log = history::new(history::dir_for_store(store.path()));
             if command == "history" {
-                list(matches, &log, output::agent_mode(), &zone)
+                list(matches, &log, output::agent_mode())
             } else {
-                show(matches, &log, output::agent_mode(), &zone)
+                show(matches, &log, output::agent_mode())
             }
         });
     match result {

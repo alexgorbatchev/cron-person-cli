@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-30 10:05
+last_modified: 2026-11-30 10:47
 status: current
 ---
 
@@ -11,7 +11,7 @@ Goal: a standalone Rust cron-person preserving the CLI, persisted state, platfor
 | Order | Unit | State | Evidence / coverage ledger |
 | --- | --- | --- | --- |
 | 0 | Full CLI/HTTP baseline | recorded; current frontend recaptured | [Ledger](units/application-baseline.md): 556 original CLI and 337 HTTP cases. Fresh Go/Rust dashboard CRUD, 34 matching screenshots, four matching help texts and blind review pass at `0d1865d`. |
-| 1 | Rust front door | assembled; cross-platform acceptance incomplete | [Application run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319943181) at `0d1865d`: fresh Go 556/556; Rust 538 exact plus 18 exact approved differences, zero unexpected differences and zero CLI-case fallbacks. Custom-TZif history remains a failing regression; Windows history still falls back. |
+| 1 | Rust front door | assembled; cross-platform acceptance incomplete | [Application run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319943181) at `0d1865d`: fresh Go 556/556; Rust 538 exact plus 18 exact approved differences, zero unexpected differences and zero CLI-case fallbacks. Source-derived history timezone handling and native Windows history routing are independently reviewed candidates awaiting fresh hosted compilation and acceptance. |
 | 2 | display | library published as 8bb6179; six-host native checks pass | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; full application acceptance pending |
 | 3 | cronrc | library integrated; approved timezone-library behavior validated on Linux | [Ledger](units/cronrc.md): 12/12 gates, 878 cases with thirteen exact approved differences; original 777/830 prefixes retained; 138 native loader observations, 16 tests and 96.02% line / 94.74% function coverage |
 | 3 | filelock | library published as db231f9; six-host repairs in c3b1ee8 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons; native contention checks pass on all six hosts; full application acceptance pending |

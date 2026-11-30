@@ -7,19 +7,23 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
-from pathlib import Path
 import platform
 import sys
 import tarfile
 import time
 import zipfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-import rust_release as RELEASE  # noqa: E402
+import rust_release as RELEASE
+
+HISTORY_SPEC = importlib.util.spec_from_file_location("history_build", ROOT / "rust/reference/history-build.py")
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 
 TOOLCHAIN = "1.100.0"
 PROFILE = {"strip": "symbols", "lto": "thin", "codegen_units": 1}
@@ -36,7 +40,7 @@ LIMITS = ("Candidate build identity, notices, native version and packaging only;
           "the existing Go release verifier require separate acceptance.")
 REQUIRED_COMMANDS = frozenset(("controller-tests", "notice-tests", "notice-freshness",
     "normal-build-metadata", "release-build", "release-helper-tests", "native-release-version",
-    "package-aliases", "source-clean"))
+    "package-aliases", "source-clean", HISTORY.CAPTURE_NAME))
 MUSL_FLAGS = ("-Clinker-flavor=ld.lld -Clink-self-contained=yes -Ctarget-feature=+crt-static "
               "-Clink-arg=--fix-cortex-a53-843419")
 MUSL_OBJECTS = frozenset(("libc.a", "crt1.o", "Scrt1.o", "rcrt1.o", "crti.o", "crtn.o",
@@ -70,7 +74,7 @@ class Run:
     def attempt(self, name, operation):
         try:
             return operation()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- retain unexpected stage failures and continue independent checks.
             message = RELEASE.failure_message(error)
             self.failures.append({"name": name, "error": message})
             (self.reports / (name + "-failure.log")).write_text(message + "\n", encoding="utf-8")
@@ -184,6 +188,10 @@ def native(evidence, target_key):
         version = qualification_version(revision)
         result.update(revision=revision, version=version, sources=source_snapshot(run))
         result["identity"] = run.attempt("native-identity", lambda: identity(run, target))
+        # Use the already provisioned compiler. A stale launcher must fail the
+        # pinned identity check instead of fetching or switching toolchains.
+        run.env["GOTOOLCHAIN"] = "local"
+        result["history_build"] = HISTORY.capture(run.command, run.env)
         helper = [sys.executable, "-B", "scripts/rust_release.py"]
         run.check("controller-tests", [sys.executable, "-B", "-W", "error::ResourceWarning",
                   "rust/reference/test_release_qualification.py"])
@@ -225,7 +233,7 @@ def native(evidence, target_key):
         if result["sources"] != source_snapshot(run):
             raise RELEASE.ReleaseError("release input bytes changed during qualification")
         result["complete"] = True
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 -- retain native evidence before cleanup on any failed qualification.
         run.failures.append({"name": "native-qualification", "error": RELEASE.failure_message(error)})
     finally:
         result.update(failures=run.failures, commands=run.commands)
@@ -246,6 +254,7 @@ def host_reports(directory, revision, version):
             reports[target.key] = value
             if not all(isinstance(value.get(key), dict) for key in ("identity", "binary", "sources", "notices", "archives")):
                 raise RELEASE.ReleaseError("native host proof contains malformed metadata")
+            HISTORY.validate_identity(value.get("history_build"))
             if (not value.get("complete") or value.get("failures") != []
                     or value.get("revision") != revision or value.get("version") != version
                     or value.get("triple") != target.triple or value.get("profile") != PROFILE
@@ -269,8 +278,11 @@ def host_reports(directory, revision, version):
             commands = value.get("commands")
             if (not isinstance(commands, list) or not all(isinstance(entry, dict) for entry in commands)
                     or not REQUIRED_COMMANDS.issubset({entry.get("name") for entry in commands})
-                    or any(entry.get("status") != 0 for entry in commands)):
+                    or any(type(entry.get("status")) is not int or entry["status"] != 0 for entry in commands)):
                 raise RELEASE.ReleaseError("native host proof is missing a successful mandatory command")
+            captures = [entry for entry in commands if entry.get("name") == HISTORY.CAPTURE_NAME]
+            if len(captures) != 1 or captures[0].get("argv") != list(HISTORY.CAPTURE_ARGV):
+                raise RELEASE.ReleaseError("native host proof lacks the exact Go timezone environment capture command")
         except (OSError, ValueError, KeyError, TypeError) as error:
             failures.append(f"{path.name} ({path.parent.name}): {error}")
     if set(reports) != set(HOSTS):
@@ -313,7 +325,7 @@ def aggregate(evidence, assets, reports):
                     if not (assets / name).is_file() or digest(assets / name) != expected:
                         run.failures.append({"name": "archive-provenance", "error": f"{target}: {name} differs from native host bytes"})
         result["complete"] = True
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 -- retain aggregate evidence before cleanup on any failed qualification.
         run.failures.append({"name": "aggregate-qualification", "error": RELEASE.failure_message(error)})
     finally:
         result.update(failures=run.failures, commands=run.commands)

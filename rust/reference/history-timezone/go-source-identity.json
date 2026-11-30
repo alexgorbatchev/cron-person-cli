@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "go_version": "go1.26.11",
+  "sources": {
+    "src/time/zoneinfo.go": "03bc9ba0ed7f4657121992620a83621f2ac7c5a6eb8b559d46600829e618211c",
+    "src/time/zoneinfo_read.go": "47e6cc315fbf5ba3eea95043fe7ec5e982d14b98574e60da22ac9b4f774f254b",
+    "src/time/zoneinfo_unix.go": "d2001a2351a080f1a47ebb3999be74f99caceb4a8f1ea6369a3c843fa0442f08",
+    "src/time/zoneinfo_windows.go": "831f1d99fc109507783841c65f0e196f063a1ce6490354869bf6df68aa626434",
+    "src/time/zoneinfo_abbrs_windows.go": "fdabcbf35b6e9613c7e12bc44a10701cabf08c1760aef7be07f58609dfb89ead",
+    "src/time/format.go": "f288c56858ab25828551681778f006b591ed140fc12e60122b6a9a7e35b07eb7",
+    "src/internal/syscall/windows/registry/key.go": "226a71e70db92c0ba30bfb46c703366d25993957b01313c0953b64c20e9f4e1a",
+    "src/internal/syscall/windows/registry/value.go": "0ce0bf86a9d5cc78dfb72254a728f0d1daf3972bca9e52719849e827d6ff6da3",
+    "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+  }
+}

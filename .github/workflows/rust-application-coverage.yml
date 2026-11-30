@@ -12,6 +12,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  go-reference:
+    name: Original Go tests, vet and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GO_REFERENCE_EVIDENCE: .state/go-reference-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: extractions/setup-just@v4
+
+      - name: Create invocation evidence directory
+        id: evidence
+        run: mkdir -p "$GO_REFERENCE_EVIDENCE"
+
+      - name: Run original Go tests
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        shell: bash
+        run: just test 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
+
+      - name: Run original Go vet
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        shell: bash
+        run: just vet 2>&1 | tee "$GO_REFERENCE_EVIDENCE/vet.log"
+
+      - name: Run original Go race and package coverage gate
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        shell: bash
+        run: just coverage 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
+
+      - name: Retain original Go validation results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: original-go-validation-${{ github.run_attempt }}
+          path: ${{ env.GO_REFERENCE_EVIDENCE }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
   replay-tool:
     uses: ./.github/workflows/rust-replay-tool.yml
   coverage:
@@ -75,7 +121,9 @@ jobs:
 
       - name: Check accounting, failure retention and real signal cleanup
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_coverage.py
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_history_build.py
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_coverage.py
 
       - name: Measure every compiled application production source
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

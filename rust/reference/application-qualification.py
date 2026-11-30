@@ -7,10 +7,9 @@ import argparse
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import signal
+from pathlib import Path
 from types import SimpleNamespace
-
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("native_ci", ROOT / "rust/reference/native-ci.py")
@@ -22,6 +21,9 @@ REPLAY_SPEC.loader.exec_module(REPLAY)
 CAPACITY_SPEC = importlib.util.spec_from_file_location("application_capacity", ROOT / "rust/reference/application-capacity.py")
 CAPACITY = importlib.util.module_from_spec(CAPACITY_SPEC)
 CAPACITY_SPEC.loader.exec_module(CAPACITY)
+HISTORY_SPEC = importlib.util.spec_from_file_location("history_build", ROOT / "rust/reference/history-build.py")
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 
 
 def digest(path):
@@ -44,7 +46,7 @@ def qualify(evidence, tool):
     def attempt(name, operation):
         try:
             return operation()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- retain unexpected stage failures and continue independent checks.
             (run.state / (name + "-failure.log")).write_text(str(error) + "\n")
             failures.append({"name": name, "error": str(error)})
             return None
@@ -67,11 +69,14 @@ def qualify(evidence, tool):
         before = {name: digest(ROOT / name) for name in sources}
         reference = ROOT / "bin/cron-person-go-reference"
         reference.parent.mkdir(exist_ok=True)
+        history_build = HISTORY.capture(run.command, run.env)
+        timezone_oracle = HISTORY.oracle(run.command, run.env, reference.parent)
         built = check("build-current-go-reference", ["go", "build", "-o", reference,
                                                      "./cmd/cron-person"])
         if built is None:
             return failures
         provenance = {"sources": before, "binary_sha256": digest(reference),
+                      "history_build": history_build, "timezone_oracle": timezone_oracle,
                       "go_build_info": run.command("go-build-info", ["go", "version", "-m", reference]).decode()}
         (run.state / "go-reference.json").write_text(json.dumps(provenance, indent=2) + "\n")
         for key in ("CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE", "EXECUTION_GO_REFERENCE"):

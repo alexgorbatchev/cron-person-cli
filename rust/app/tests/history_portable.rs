@@ -1,5 +1,5 @@
 //! Native history application contracts shared by every supported host.
-//! Local timezone compatibility remains in the separate Unix history suite.
+//! Compare the actual Go CLI on every host, including Windows Local rendering.
 
 use history_rs::history::{self, Recording, Run, StartOptions, TaskError, Time};
 use std::{
@@ -337,6 +337,40 @@ fn empty_history_and_invalid_selection_match_the_actual_go_cli() -> io::Result<(
         ] {
             assert!(!fixture.compare(&args(&values), agent)?.status.success());
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn human_local_history_and_log_match_go_at_calendar_and_dst_boundaries() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    let run = fixture.persist(0, &fixture.home, "blocked")?;
+    let id = run.id.text();
+    let meta = fixture
+        .log()
+        .output_path(&run)
+        .parent()
+        .unwrap()
+        .join("meta.json");
+    let mut wire: serde_json::Value = serde_json::from_slice(&fs::read(&meta)?)?;
+    for date in [
+        "0000-01-01T00:00:00Z",
+        "1800-07-01T00:00:00Z",
+        "2020-03-08T06:59:59Z",
+        "2020-03-08T07:00:00Z",
+        "2020-11-01T06:00:00Z",
+        "9999-12-31T23:59:59-24:60",
+    ] {
+        wire["started_at"] = date.into();
+        wire["finished_at"] = "0001-01-01T00:00:00Z".into();
+        let before = serde_json::to_vec(&wire)?;
+        fs::write(&meta, &before)?;
+        for agent in ["0", "1"] {
+            for argv in [vec!["task", "history"], vec!["task", "log", &id]] {
+                assert!(fixture.compare(&args(&argv), agent)?.status.success());
+            }
+        }
+        assert_eq!(fs::read(&meta)?, before);
     }
     Ok(())
 }

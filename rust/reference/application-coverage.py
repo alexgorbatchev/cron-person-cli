@@ -9,14 +9,13 @@ import argparse
 import gzip
 import importlib.util
 import json
-from pathlib import Path
 import re
 import shlex
 import shutil
 import signal
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -33,21 +32,50 @@ LIMITS = {
     "libraries": "dependency libraries retain their separate unchanged coverage and migration gates",
     "other_acceptance": "six-host application behavior, exact custom TZif, managed SDK provenance, real cron and UI evidence remain separate; no waiver is added",
 }
+# Audited module reachability on native Linux. Do not infer omissions from a
+# filename, a cfg string elsewhere in a file, or the absence of LLVM mappings.
+LINUX_CFG_SOURCES = {
+    "rust/app/src/units/history_timezone/mod.rs": "b53d84b843112d72e7eafde95db16ce08683da31300eca1a1337ef2f8dec393d",
+    "rust/app/src/units/history_timezone/windows.rs": "aff01375ffe413cf60b9232277e8460a02ba27df8946b11e1630d3b636efa2fd",
+}
+LINUX_PLATFORM_EXCLUSIONS = {
+    "rust/app/src/units/history_timezone/windows.rs": {
+        "reason": "The history_timezone windows module is gated by #[cfg(windows)].",
+        "cfg_sources": ("rust/app/src/units/history_timezone/mod.rs",),
+    },
+    "rust/app/src/units/history_timezone/windows_abbreviations.rs": {
+        "reason": "The abbreviations module is reachable only through the #[cfg(windows)] windows module.",
+        "cfg_sources": ("rust/app/src/units/history_timezone/mod.rs",
+                        "rust/app/src/units/history_timezone/windows.rs"),
+    },
+}
 
 
-def source_scope(root=ROOT):
+def source_inventory(root=ROOT):
     directory = root / "rust/app/src"
     if any(path.is_symlink() for path in directory.rglob("*")):
         raise ValueError("application source escapes its inventory through a symlink")
-    sources = []
+    sources, excluded = [], []
     for path in sorted(directory.rglob("*.rs")):
         resolved = path.resolve(strict=True)
         if path.is_symlink() or not resolved.is_relative_to(directory.resolve()):
             raise ValueError(f"application source escapes its inventory: {path}")
-        sources.append(resolved)
+        name = path.relative_to(root).as_posix()
+        if audit := LINUX_PLATFORM_EXCLUSIONS.get(name):
+            cfg_sources = {source: DASHBOARD.digest(root / source) for source in audit["cfg_sources"]}
+            if any(value != LINUX_CFG_SOURCES[source] for source, value in cfg_sources.items()):
+                raise ValueError(f"Linux platform exclusion requires a fresh module reachability audit: {name}")
+            excluded.append({"path": name, "sha256": DASHBOARD.digest(resolved),
+                "reason": audit["reason"], "cfg_sources": cfg_sources})
+        else:
+            sources.append(resolved)
     if not sources or len(set(sources)) != len(sources):
         raise ValueError("application production source inventory is empty or duplicated")
-    return sources
+    return sources, excluded
+
+
+def source_scope(root=ROOT):
+    return source_inventory(root)[0]
 
 
 def source_identity(filename, root):
@@ -316,7 +344,10 @@ class Qualification(DASHBOARD.Qualification):
 
     def fresh_go(self):
         self.reference.parent.mkdir(exist_ok=True)
+        self.write("history-build.json", NATIVE_APP.HISTORY.capture(self.command, self.run.env))
         reference = super().fresh_go(self.reference.parent)
+        self.write("history-timezone-oracle.json", NATIVE_APP.HISTORY.oracle(
+            self.command, self.run.env, self.reference.parent))
         receipt = json.loads((self.run.state / "go-reference.json").read_text())
         receipt["limits"] = LIMITS
         self.write("go-reference.json", receipt)
@@ -507,11 +538,11 @@ class Qualification(DASHBOARD.Qualification):
 
     def coverage(self, reference):
         (ROOT / ".tmp").mkdir(exist_ok=True)
-        sources = source_scope()
-        self.write("coverage-source-scope.json", {"threshold": 90,
+        sources, excluded = source_inventory()
+        self.write("coverage-source-scope.json", {"platform": "linux", "threshold": 90,
             "sources": {str(path.relative_to(ROOT)): DASHBOARD.digest(path) for path in sources},
             "build_tool_source": ["rust/app/build.rs", "rust/app/build_version.rs"],
-            "omitted_application_files": []})
+            "omitted_application_files": excluded})
         with LINUX.coverage_profile_directory(self.run.state, ROOT / ".tmp") as scratch:
             before = self.run.env
             self.run.env = dict(before, CARGO_INCREMENTAL="0",

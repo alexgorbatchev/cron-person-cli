@@ -472,6 +472,58 @@ class ApplicationCoverageContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "escapes its inventory"):
                 COVERAGE.source_scope(root)
 
+    def timezone_inventory_fixture(self, root):
+        names = set(COVERAGE.LINUX_PLATFORM_EXCLUSIONS) | set(COVERAGE.LINUX_CFG_SOURCES)
+        names.add("rust/app/src/main.rs")
+        for name in names:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((COVERAGE.ROOT / name).read_bytes())
+
+    def test_linux_inventory_accounts_for_only_the_two_audited_windows_exclusions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.timezone_inventory_fixture(root)
+            # A Windows-looking name and a cfg inside a file confer no exemption.
+            unknown = root / "rust/app/src/units/other_windows.rs"
+            unknown.write_text("#[cfg(windows)] fn optional() {}\nfn production() {}\n")
+            sources, excluded = COVERAGE.source_inventory(root)
+            omitted = {item["path"]: item for item in excluded}
+            self.assertEqual(set(omitted), {
+                "rust/app/src/units/history_timezone/windows.rs",
+                "rust/app/src/units/history_timezone/windows_abbreviations.rs"})
+            self.assertIn(unknown, sources)
+            included = {path.relative_to(root).as_posix() for path in sources}
+            all_files = {path.relative_to(root).as_posix() for path in (root / "rust/app/src").rglob("*.rs")}
+            self.assertEqual(included | set(omitted), all_files)
+            self.assertFalse(included & set(omitted))
+            for name, item in omitted.items():
+                self.assertEqual(item["sha256"], COVERAGE.DASHBOARD.digest(root / name))
+                self.assertTrue(item["reason"])
+                self.assertEqual(item["cfg_sources"], {name: COVERAGE.LINUX_CFG_SOURCES[name]
+                    for name in COVERAGE.LINUX_PLATFORM_EXCLUSIONS[name]["cfg_sources"]})
+            report, details = llvm_fixture([(path, 1, 1) for path in sources if path != unknown])
+            with self.assertRaisesRegex(ValueError, "missing production mappings.*other_windows.rs"):
+                COVERAGE.application_summary(report, details, sources, root)
+            report, details = llvm_fixture([(path, 1, 1) for path in sources])
+            summary = COVERAGE.application_summary(report, details, sources, root)
+            self.assertEqual(summary["groups"]["first_party"]["lines"]["count"], len(sources))
+
+    def test_linux_exclusions_fail_closed_when_audited_module_boundaries_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.timezone_inventory_fixture(root)
+            for name in COVERAGE.LINUX_CFG_SOURCES:
+                path = root / name
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b"#[cfg(windows)]", b"#[cfg(unix)]")
+                    if name.endswith("mod.rs") else original + b"\nmod another_module;\n")
+                try:
+                    with self.subTest(source=name), self.assertRaisesRegex(ValueError, "fresh module reachability audit"):
+                        COVERAGE.source_inventory(root)
+                finally:
+                    path.write_bytes(original)
+
     def test_all_raw_profiles_survive_including_empty_and_corrupt_children(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -508,6 +560,13 @@ class ApplicationCoverageContracts(unittest.TestCase):
             qualification.coverage(None)
             result = json.loads((qualification.run.state / "coverage-summary.json").read_text())
             self.assertTrue(result["fixture_denominator_exported"])
+            scope = json.loads((qualification.run.state / "coverage-source-scope.json").read_text())
+            self.assertEqual(scope["platform"], "linux")
+            self.assertEqual({item["path"] for item in scope["omitted_application_files"]},
+                             set(COVERAGE.LINUX_PLATFORM_EXCLUSIONS))
+            self.assertTrue(all(item["sha256"] and item["cfg_sources"]
+                                for item in scope["omitted_application_files"]))
+            self.assertFalse(set(scope["sources"]) & set(COVERAGE.LINUX_PLATFORM_EXCLUSIONS))
             self.assertEqual([item["name"] for item in qualification.failures], ["fixture-suite"])
             self.assertEqual(qualification.run.results[0]["exit"], 7)
 

@@ -28,14 +28,13 @@ tokio = { version = "=1.54.1", features = ["rt", "process", "io-util", "io-std",
 tempfile = "3.27.0"
 unicode-width = "=0.2.3"
 terminal_size = "=0.4.4"
-jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always", "tzdb-zoneinfo"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_System_Time", "Win32_System_Registry", "Win32_System_Environment"] }
 
 [dev-dependencies]
 serde_json = "=1.0.154"

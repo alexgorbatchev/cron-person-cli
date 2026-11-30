@@ -31,13 +31,22 @@ class ControllerContracts(unittest.TestCase):
         host, arch = QUALIFY.HOSTS[target.key]
         linker = {"sha256": "linker-sha256", "target_rustflags": QUALIFY.MUSL_FLAGS,
                   "self_contained_objects": dict.fromkeys(QUALIFY.MUSL_OBJECTS, "crt-sha256")}
+        expected = QUALIFY.HISTORY.expected_identity()
+        root = r"C:\host\Go" if target.goos == "windows" else "/host/" + target.key + "/go"
+        history = {"schema": 1, "installed_goroot": root, "compiled_goroot": root,
+                   "GOVERSION": expected["go_version"], "sources": expected["sources"],
+                   "GOFLAGS": "", "GOEXPERIMENT": "", "GOENV": "off", "GOTOOLCHAIN": "local",
+                   "zoneinfo_zip_sha256": None if target.goos == "windows" else "a" * 64}
         return {"target": target.key, "triple": target.triple, "profile": QUALIFY.PROFILE,
                 "complete": True, "failures": [], "revision": REVISION, "version": VERSION,
                 "sources": {"build-input": "sha256"}, "notices": {"notice": "sha256"},
                 "identity": {"host_triple": host, "release_triple": target.triple, "runner_arch": arch,
                              "bundled_musl_linker": linker if target.static_elf else None},
                 "binary": {"target": target.triple, "version": VERSION, "native_version_executed": True},
-                "commands": [{"name": name, "status": 0} for name in QUALIFY.REQUIRED_COMMANDS],
+                "history_build": history,
+                "commands": [{"name": name, "status": 0,
+                              "argv": list(QUALIFY.HISTORY.CAPTURE_ARGV) if name == QUALIFY.HISTORY.CAPTURE_NAME else []}
+                             for name in QUALIFY.REQUIRED_COMMANDS],
                 "archives": dict.fromkeys(target.archives(VERSION), "archive-sha256")}
 
     def write_proofs(self):
@@ -146,6 +155,82 @@ class ControllerContracts(unittest.TestCase):
         paths[-1].unlink()
         with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "missing=.*windows/arm64"):
             QUALIFY.host_reports(self.root, REVISION, VERSION)
+
+    def test_aggregate_requires_pinned_history_schema_version_sources_and_supported_flags(self):
+        paths = self.write_proofs()
+        original = json.loads(paths[0].read_text())
+        variants = [{key: value for key, value in original.items() if key != "history_build"}]
+        for value in (None, [], {}, {"GOROOT": None, "GOVERSION": "not a Go build", "sources": {}}):
+            variants.append(dict(original, history_build=value))
+        for key, value in (("schema", True), ("schema", 2), ("GOVERSION", "go1.26.2"),
+                           ("GOFLAGS", "-trimpath"), ("GOEXPERIMENT", "rangefunc"), ("GOTOOLCHAIN", "auto"),
+                           ("sources", {}), ("compiled_goroot", ""), ("zoneinfo_zip_sha256", "bad-hash")):
+            variant = copy.deepcopy(original)
+            variant["history_build"][key] = value
+            variants.append(variant)
+        for name in QUALIFY.HISTORY.SOURCES:
+            variant = copy.deepcopy(original)
+            variant["history_build"]["sources"][name] = "0" * 64
+            variants.append(variant)
+        for variant in variants:
+            with self.subTest(history=variant.get("history_build")):
+                QUALIFY.write_json(paths[0], variant)
+                with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "Go timezone"):
+                    QUALIFY.host_reports(self.root, REVISION, VERSION)
+        QUALIFY.write_json(paths[0], original)
+        reports = QUALIFY.host_reports(self.root, REVISION, VERSION)
+        # Foreign roots are opaque host paths; archive availability may differ.
+        roots = {value["history_build"]["installed_goroot"] for value in reports.values()}
+        self.assertGreater(len(roots), 1)
+        self.assertEqual({value["history_build"]["zoneinfo_zip_sha256"] for value in reports.values()},
+                         {None, "a" * 64})
+
+    def test_aggregate_requires_one_successful_exact_environment_capture_command(self):
+        paths = self.write_proofs()
+        original = json.loads(paths[0].read_text())
+        name = QUALIFY.HISTORY.CAPTURE_NAME
+        variants = [{**original, "commands": [item for item in original["commands"] if item["name"] != name]}]
+        for field, value in (("status", 1), ("status", None), ("status", False),
+                             ("argv", None), ("argv", ["go", "env", "-json", "GOROOT", "GOVERSION"])):
+            variant = copy.deepcopy(original)
+            capture = next(item for item in variant["commands"] if item["name"] == name)
+            capture[field] = value
+            variants.append(variant)
+        duplicate = copy.deepcopy(original)
+        duplicate["commands"].append(next(item for item in duplicate["commands"] if item["name"] == name))
+        variants.append(duplicate)
+        for variant in variants:
+            with self.subTest(commands=variant["commands"]):
+                QUALIFY.write_json(paths[0], variant)
+                with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "command"):
+                    QUALIFY.host_reports(self.root, REVISION, VERSION)
+
+    def test_native_wrong_launcher_fails_before_build_without_auto_selection(self):
+        run = QUALIFY.Run(self.root / "native-evidence")
+        run.env["GOTOOLCHAIN"] = "auto"
+        calls = []
+
+        def command(name, argv, **_kwargs):
+            calls.append((name, argv))
+            if name == "source-revision":
+                return REVISION.encode()
+            self.assertEqual(name, QUALIFY.HISTORY.CAPTURE_NAME)
+            self.assertEqual(argv, list(QUALIFY.HISTORY.CAPTURE_ARGV))
+            self.assertEqual(run.env["GOTOOLCHAIN"], "local")
+            return json.dumps({"GOROOT": "/stale-launcher/go", "GOVERSION": "go1.26.2", "GOFLAGS": "",
+                               "GOENV": "off", "GOTOOLCHAIN": "local", "GOEXPERIMENT": ""}).encode()
+
+        run.command = command
+        with mock.patch.object(QUALIFY, "Run", return_value=run), \
+                mock.patch.object(QUALIFY, "source_snapshot", return_value={"fixture": "bytes"}), \
+                mock.patch.object(QUALIFY, "identity", return_value={"fixture": "native"}):
+            failures = QUALIFY.native(run.state, "linux/amd64")
+        self.assertEqual([name for name, _argv in calls], ["source-revision", QUALIFY.HISTORY.CAPTURE_NAME])
+        self.assertEqual(len(failures), 1)
+        self.assertIn("requires go1.26.11", failures[0]["error"])
+        receipt = json.loads((run.reports / "native-result.json").read_text())
+        self.assertFalse(receipt["complete"])
+        self.assertNotIn("history_build", receipt)
 
     def test_proof_rejects_skipped_linked_checks_wrong_inputs_and_native_failure(self):
         paths = self.write_proofs()

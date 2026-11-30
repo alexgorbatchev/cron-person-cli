@@ -1,12 +1,12 @@
 ---
 created_on: 2026-11-29 08:30
-last_modified: 2026-11-29 15:55
+last_modified: 2026-11-30 09:43
 status: current
 ---
 
 # Native history CLI application ledger
 
-Native Unix `task history`, `task log` and live follow are integrated and published in the assembled application. The late stdout-copy diagnostic and obsolete inspection fallback assertion are repaired. Actual Linux and macOS tests retain the exact custom-TZif failure; Windows history still uses the original and fails positive native-route requirements. The history timezone decision remains pending. Native platform acceptance and final lift are incomplete; the default build remains Go.
+The current source implements native `task history`, `task log` and live follow on Unix and Windows. History preserves the existing Go local timezone contract; that technical decision is settled, with no Jiff behavior waiver. The narrow source-derived implementation and new comparison fixtures remain uncompiled and unexecuted under the source-only allocation restriction. Actual R5 evidence covers the preceding source: all four Unix hosts fail custom TZif and both Windows hosts fail native history routing. Native platform acceptance and final lift remain incomplete; the default build remains Go.
 
 ## Original behavior and native boundary
 
@@ -16,7 +16,7 @@ The original application loads the authorization store, resolves an optional dir
 
 Human output preserves statuses, warnings, exit codes, home abbreviation, historical local zone labels and signed millisecond rounding. Agent output preserves tabs/newlines, persisted timestamp offsets and integer milliseconds. Arbitrary argument and output bytes stay byte preserving. The application does not create recordings, modify authorization or configuration, or launch tasks. Interrupted status is inferred from the recording lock.
 
-The application consumes `history-rs` with `default-features=false`: `history::{new,dir_for_store}`, `Log::{list,get,write_output,follow_file}`, `Filter`, `Run::duration`, `Time::format`, `Error::{error_bytes,is_not_found,is_broken_pipe}` and `Context::new`. Store and display dependencies own their existing paths and diagnostics. Chrono 0.4.45 supplies civil arithmetic; Jiff 1.0.3 supplies the candidate local timezone lookup. No supported native case may use the Go fallback unnoticed.
+The application consumes `history-rs` with `default-features=false`: `history::{new,dir_for_store}`, `Log::{list,get,write_output,follow_file}`, `Filter`, `Run::duration`, `Time::format`, `Error::{error_bytes,is_not_found,is_broken_pipe}` and `Context::new`. Store and display dependencies own their existing paths and diagnostics. Chrono 0.4.45 supplies calendar arithmetic. The private `history_timezone` module translates Go 1.26.11 UTC-instant lookup, permissive TZif/POSIX decoding and platform Local source selection; it supplies neither scheduling nor reverse civil-time lookup. The application no longer directly depends on Jiff; other crates retain their existing dependency. Attribution and the complete Go BSD license are in `rust/app/NOTICES.md`. No supported native case may use the Go fallback unnoticed.
 
 Follow now owns a cloned stdout `File` and passes it to the library. On Linux, the library uses genuine `copy_file_range` where applicable, retries interruption, preserves syscall errors after copying starts, and falls back for append mode or unsupported transfers. Typed broken-pipe errors preserve SIGPIPE behavior. The application does not fabricate syscall context.
 
@@ -25,7 +25,11 @@ Follow now owns a cloned stdout `File` and passes it to the library. On Linux, t
 | Path | Responsibility |
 | --- | --- |
 | `rust/app/src/units/history.rs` | Native history/log rendering, filters, durations, candidate local timezone loading and actual history calls. |
+| `rust/app/src/units/history_timezone/` | Private source-derived Go timezone compatibility and Windows abbreviation table. |
 | `rust/app/tests/history.rs` | Actual Go/Rust CLI comparisons, live record/follow fixtures, late output failures and bounded process cleanup. |
+| `rust/app/tests/history_timezone.rs`, `rust/app/tests/support/history_tzif.rs` | Fresh-process actual Go time comparisons, byte fixtures, malformed inputs, local source selection and initialization caching. |
+| `rust/app/tests/history_portable.rs` | Human and agent history/log comparisons on every host, with fallback unavailable and persisted bytes unchanged. |
+| `rust/reference/history-timezone/` | Test-only standard-library Go oracle and hermetic protocol tests. |
 | `rust/app/src/cli.rs` | Decimal count parsing and nested history/log arguments. |
 | `rust/app/src/units/mod.rs` | History dispatch and independent unit kill switch. |
 | `rust/app/tests/inspection.rs` | Removes the obsolete history-fallback requirement and honors the fresh Go reference override. |
@@ -36,11 +40,13 @@ The library's file-copy, typed-error and source-size repairs are inventoried sep
 
 ## Native forms and platform limits
 
-Unix native forms are `task history [dir] [--task ID] [--limit N]` and `task log ID [--tail N] [--follow[=true|false]]`, including `-f`, repeated flags with the last value winning, raw bytes and global store/config flags. Configuration flags do not cause a configuration read. Tail defaults to zero.
+Native forms are `task history [dir] [--task ID] [--limit N]` and `task log ID [--tail N] [--follow[=true|false]]`, including `-f`, repeated flags with the last value winning, raw bytes and global store/config flags. Configuration flags do not cause a configuration read. Tail defaults to zero.
 
-The native metadata front door handles help and argument/flag diagnostics. The subsequent operational parser canonicalizes nondecimal count forms, alternate boolean spellings, separately passed hyphen-leading values and parent-level count flags for native dispatch. The history CLI regression now requires these forms to avoid fallback; fresh hosted application qualification remains pending. `RUST_ANYTHING_UNIT_HISTORY=original` independently disables the native unit. Non-Unix history commands still explicitly use the original; this is not a standalone cross-platform application yet.
+The native metadata front door handles help and argument/flag diagnostics. The subsequent operational parser canonicalizes nondecimal count forms, alternate boolean spellings, separately passed hyphen-leading values and parent-level count flags for native dispatch. The history CLI regression requires these forms to avoid fallback; fresh hosted application qualification remains pending. `RUST_ANYTHING_UNIT_HISTORY=original` independently disables the native unit. The previous unconditional Windows fallback is removed from ordinary history/log execution in the current source. The inspection regression explicitly requires native history/log on every host even when the fallback executable is absent.
 
-Current six-host qualification executes macOS and Windows tests as well as Linux. Native application R2 fails its enabled custom-TZif regression on Unix and its required native history route on Windows; it establishes no cross-platform acceptance. The candidate Unix loader lacks Go's GOROOT archive fallback. Neither the schedule-description timezone exception nor the authorization-data exception applies to history.
+Six-host qualification executes macOS and Windows tests as well as Linux. Actual native application R5 fails custom TZif on all four Unix hosts and native history routing on both Windows hosts; it establishes no acceptance of the new source. Unix Local loading includes Go's ordered directories, absolute file lookup, 10 MiB file limit and stored GOROOT ZIP fallback; it ignores ZONEINFO and honors Go's exact TZ handling. The reference imports no embedded time/tzdata. Windows uses GetTimeZoneInformation, current rules over Go's finite 400-transition range, all 139 source abbreviations, registry MUI/English-name matching and capital-letter fallback; TZ is ignored. Neither the schedule-description timezone exception nor the authorization-data exception applies to history.
+
+Unix compilation requires build-time `GOROOT` set to the reference Go build's effective `go env GOROOT`; a nonempty runtime GOROOT overrides that captured value, while an empty runtime value retains it. This is reference build identity, not a new user-facing runtime setting. Qualification must build the actual Go oracle and provide `HISTORY_TIMEZONE_GO_REFERENCE` (or its documented test default path). Workflow integration belongs to the parent; no workflow is changed by this source-only implementation.
 
 ## Historical parent validation
 
@@ -78,8 +84,8 @@ LLVM's diagnostic pass identified duplicate function-map records for generated b
 
 [Independent application coverage R1](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46324738578) at `a239bec` executes the full unfiltered history target and retains its custom-TZif failure. Other history tests and the genuine stdin/environment/persisted-history consumer pass. The earlier filtered coverage is not a complete assembled application result. Current coverage accounting also requires exact compiler-alias reconstruction before its unchanged gate can be evaluated.
 
-A real version-one TZif with one type, offset +3600, abbreviation `ONE` and two UTC/local indicators renders `2020-01-01 01:00:00 ONE` in Go and UTC in the candidate. Zero/one indicators match. The preserved regression remains active; accepting library behavior or implementing the narrow Go compatibility layer requires the submitted history timezone decision. Missing-host-zone-data/GOROOT fallback and Windows local time are also unqualified.
+A real version-one TZif with one type, offset +3600, abbreviation `ONE` and two UTC/local indicators renders `2020-01-01 01:00:00 ONE` in Go and UTC in the preceding Jiff candidate. Zero/one indicators match there. The preserved regression remains active. The current source implements the narrow Go compatibility layer, without a semantic waiver; fresh execution must validate that regression, GOROOT fallback and Windows Local behavior.
 
 The earlier late-write failure is repaired: actual file-to-file follow now preserves `copy_file_range: file too large`, while append fallback preserves the generic write diagnostic. The obsolete inspection assertion is corrected. The initial worker result of 40 passing/three failing tests is historical and superseded by the executed results above.
 
-Before application acceptance, resolve the timezone boundary, rerun its regression, reconcile generated dispatch/dependency metadata and public skill/catalog documentation, complete full application replay, then qualify all six native targets. No installed override, default-build cutover or release has occurred.
+Before application acceptance, supply the reference build identity and Go oracle in hosted qualification, rerun the preserved regression and new real-Go fixtures, reconcile generated dispatch/dependency/license metadata, complete full unfiltered tests, coverage and application replay, then qualify all six native targets. The source preserves public command, flag, output and stored-data contracts; no public skill/catalog behavior changes. No installed override, default-build cutover or release has occurred.

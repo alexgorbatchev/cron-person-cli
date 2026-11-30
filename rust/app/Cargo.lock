@@ -263,7 +263,6 @@ dependencies = [
  "history-rs",
  "hook-export-rs",
  "hook-rs",
- "jiff",
  "libc",
  "runner-rs",
  "serde_json",

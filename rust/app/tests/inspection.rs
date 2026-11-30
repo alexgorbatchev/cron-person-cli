@@ -210,6 +210,32 @@ fn empty_stores_metadata_errors_and_kill_switch_are_explicit() -> io::Result<()>
 }
 
 #[test]
+fn history_and_log_require_native_execution_on_every_host() -> io::Result<()> {
+    let f = Fixture::new()?;
+    for agent in ["0", "1"] {
+        for values in [vec!["task", "history"], vec!["task", "log", "missing"]] {
+            fs::write(&f.log, "")?;
+            let expected = f.command(false, &args(&values), agent).output()?;
+            let actual = f
+                .command(true, &args(&values), agent)
+                .env(
+                    "CRON_PERSON_GO_REFERENCE",
+                    f._root.path().join("absent-reference"),
+                )
+                .output()?;
+            assert_eq!(actual.status, expected.status);
+            assert_eq!(actual.stdout, expected.stdout);
+            assert_eq!(actual.stderr, expected.stderr);
+            assert!(
+                fs::read(&f.log)?.is_empty(),
+                "history/log must stay native on Windows too"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn inherited_month_question_mark_crash_returns_the_approved_description_error() -> io::Result<()> {
     let f = Fixture::new()?;
     let dir = f.approve("question", b"0 9 * ? * echo question\n")?;

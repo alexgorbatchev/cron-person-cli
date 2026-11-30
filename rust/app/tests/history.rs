@@ -1,6 +1,8 @@
 #![cfg(unix)]
 
 use history_rs::history::{self, Run, StartOptions, Time};
+#[path = "support/history_tzif.rs"]
+mod tzif;
 use std::{
     ffi::{OsStr, OsString},
     fs,
@@ -226,6 +228,77 @@ fn custom_tzif_local_zone_preserves_original_acceptance() -> io::Result<()> {
         let path = f.root.path().join(format!("zone-{indicators}"));
         fs::write(&path, data)?;
         f.compare_tz(&args(&["task", "history"]), "0", Some(path.as_os_str()))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn decoder_edge_cases_reach_history_and_log_without_changing_persisted_bytes() -> io::Result<()> {
+    let f = Fixture::new()?;
+    let mut paths = Vec::new();
+    for (i, date) in tzif::dates().into_iter().enumerate() {
+        let id = format!("20200101T000000.{i:06}Z-zone-fixture");
+        let run = f.record(&id, "blocked", date, None)?;
+        let path = f
+            .log()
+            .output_path(&run)
+            .parent()
+            .unwrap()
+            .join("meta.json");
+        paths.push((id, path.clone(), fs::read(path)?));
+    }
+    // Decoder comparisons exhaust the byte fixtures separately. These selected
+    // cases carry raw labels, extreme offsets, transition selection and footer
+    // acceptance through the actual CLI, including its agent-mode invariance.
+    for (index, (label, bytes)) in tzif::cases().into_iter().enumerate() {
+        if index % 7 != 0 && !label.contains("first") && !label.contains("header") {
+            continue;
+        }
+        let zone = f.root.path().join("local-zone");
+        fs::write(&zone, bytes)?;
+        for mode in ["0", "1"] {
+            f.compare_tz(
+                &args(&["task", "history", "--limit=0"]),
+                mode,
+                Some(zone.as_os_str()),
+            )?;
+            f.compare_tz(
+                &args(&["task", "log", &paths[0].0]),
+                mode,
+                Some(zone.as_os_str()),
+            )?;
+        }
+    }
+    let archive_dir = f.root.path().join("lib/time");
+    fs::create_dir_all(&archive_dir)?;
+    let zone_name = "cron-person-fixture/history";
+    fs::write(
+        archive_dir.join("zoneinfo.zip"),
+        tzif::zip(zone_name.as_bytes(), &tzif::fixed(3601, b"ZIP\0", 2), 0),
+    )?;
+    for mode in ["0", "1"] {
+        for argv in [
+            vec!["task", "history", "--limit=0"],
+            vec!["task", "log", &paths[0].0],
+        ] {
+            let expected = f
+                .command(false, &args(&argv), mode)
+                .env("GOROOT", f.root.path())
+                .env("TZ", zone_name)
+                .output()?;
+            let actual = f
+                .command(true, &args(&argv), mode)
+                .env("GOROOT", f.root.path())
+                .env("TZ", zone_name)
+                .output()?;
+            assert_eq!(actual.status, expected.status);
+            assert_eq!(actual.stdout, expected.stdout);
+            assert_eq!(actual.stderr, expected.stderr);
+            assert!(fs::read(&f.fallback)?.is_empty());
+        }
+    }
+    for (_, path, before) in paths {
+        assert_eq!(fs::read(path)?, before);
     }
     Ok(())
 }

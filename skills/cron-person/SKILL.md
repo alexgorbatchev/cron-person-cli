@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-30 10:30
+  last_modified: 2026-11-30 10:47
   status: current
 ---
 
@@ -202,7 +202,7 @@ Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. M
 
 ### Rust migration testing
 
-The default build remains Go. For migration checks, build the reference with `go build -o bin/cron-person-go-reference ./cmd/cron-person`, then run `cargo build --manifest-path rust/app/Cargo.toml --locked`. The temporary entry point is `rust/app/target/debug/cron-person`. It performs hook generation/export, directory allow/deny/check/status (including root aliases), overall status, task listing and crontab preview through native libraries; crontab sync/uninstall are native on Unix. Candidate application routes also implement help/skill metadata, version, shell completion scripts and protocols, operational flag normalization, the bundled dashboard, `exec`, Unix history/log/follow and attached `task run`; these routes require assembled-application qualification.
+The default build remains Go. For migration checks, build the reference with `go build -o bin/cron-person-go-reference ./cmd/cron-person`, then run `cargo build --manifest-path rust/app/Cargo.toml --locked`. The temporary entry point is `rust/app/target/debug/cron-person`. It performs hook generation/export, directory allow/deny/check/status (including root aliases), overall status, task listing and crontab preview through native libraries; crontab sync/uninstall are native on Unix. Candidate application routes also implement help/skill metadata, version, shell completion scripts and protocols, operational flag normalization, the bundled dashboard, `exec`, history/log/follow on Unix and Windows, and attached `task run`; these routes require assembled-application qualification. Human history timestamps preserve Go's local timezone behavior, including custom Unix timezone files and Windows local settings; agent timestamps remain RFC 3339 in UTC. These history repairs require fresh native validation before acceptance.
 
 Unported implementations delegate to the Go reference; `CRON_PERSON_GO_REFERENCE` selects an explicit reference executable. `RUST_ANYTHING_UNIT_HOOK=original` forces both hook operations back to Go; `RUST_ANYTHING_UNIT_STORE=original` does the same for directory operations; `RUST_ANYTHING_UNIT_INSPECTION=original` restores Go for overall status and task listing; `RUST_ANYTHING_UNIT_CRONTAB=original` restores Go for crontab operations. The candidate routes use `RUST_ANYTHING_UNIT_HELP=original`, `RUST_ANYTHING_UNIT_EXECUTION=original`, `RUST_ANYTHING_UNIT_HISTORY=original`, `RUST_ANYTHING_UNIT_ATTACHMENT=original` and `RUST_ANYTHING_UNIT_DASHBOARD=original` for the corresponding fallback switches. `RUST_ANYTHING_FALLBACK_LOG=<path>` appends one line per fallback invocation.
 
