@@ -16,6 +16,8 @@ const DEADLINE: Duration = Duration::from_secs(30);
 
 struct Fixture {
     root: tempfile::TempDir,
+    #[cfg(unix)]
+    retain: std::cell::Cell<bool>,
     dir: PathBuf,
     store: PathBuf,
     config: PathBuf,
@@ -50,6 +52,8 @@ impl Fixture {
             config: root.path().join("config.json"),
             fallback: root.path().join("fallback.log"),
             root,
+            #[cfg(unix)]
+            retain: std::cell::Cell::new(false),
             dir,
             #[cfg(windows)]
             go_reference,
@@ -124,6 +128,7 @@ impl Fixture {
             self.root.path().join("task.pid"),
             self.root.path().join("task.pid.break"),
             self.root.path().join("recorder.pid"),
+            self.root.path().join("pty-echo"),
         ] {
             let result = if path.is_dir() {
                 fs::remove_dir_all(path)
@@ -164,6 +169,16 @@ impl Fixture {
 }
 
 #[cfg(unix)]
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        if self.retain.get() {
+            self.root.disable_cleanup(true);
+            eprintln!("retained Unix attachment evidence: {:?}", self.root.path());
+        }
+    }
+}
+
+#[cfg(unix)]
 fn shell() -> OsString {
     "/bin/sh".into()
 }
@@ -195,8 +210,11 @@ struct Process<'a> {
     fixture: &'a Fixture,
     out: PathBuf,
     err: PathBuf,
+    phase: &'static str,
     #[cfg(unix)]
     cleanup: bool,
+    #[cfg(unix)]
+    pty: Option<terminal::Output>,
     #[cfg(windows)]
     job: windows::Job,
 }
@@ -270,28 +288,61 @@ impl<'a> Process<'a> {
             windows::Job::new()?
         };
         let program = command.get_program().to_owned();
-        let implementation = if program == Fixture::binary(true).as_os_str() {
+        let implementation = if program == fixture.program(true).as_os_str() {
             "native Rust"
-        } else {
+        } else if program == fixture.program(false).as_os_str() {
             "current Go"
+        } else {
+            "fixture command"
         };
-        let process = Self {
-            child: Some(command.spawn()?),
+        let mut process = Self {
+            child: None,
             implementation,
             program,
             fixture,
             out,
             err,
+            phase: "spawn",
             #[cfg(unix)]
             cleanup: true,
+            #[cfg(unix)]
+            pty: None,
             #[cfg(windows)]
             job,
         };
+        process.note("spawn")?;
+        process.child = Some(command.spawn()?);
         #[cfg(windows)]
         process
             .job
             .start(process.child.as_ref().expect("owned suspended child"))?;
+        process.note("spawned")?;
         Ok(process)
+    }
+
+    fn note(&mut self, phase: &'static str) -> io::Result<()> {
+        self.phase = phase;
+        // Direct writes bypass libtest's per-test print capture, so a hung test
+        // still identifies its last phase in the hosted harness's raw stderr.
+        let mut stderr = io::stderr().lock();
+        writeln!(
+            stderr,
+            "attachment test={:?} phase={phase} implementation={} pid={:?} program={:?} fixture={:?}",
+            thread::current().name(),
+            self.implementation,
+            self.child.as_ref().map(Child::id),
+            self.program,
+            self.fixture.root.path(),
+        )?;
+        stderr.flush()
+    }
+
+    fn drain_terminal(&mut self) -> io::Result<()> {
+        #[cfg(unix)]
+        if let Some(pty) = &mut self.pty {
+            pty.drain()?;
+        }
+        Ok(())
     }
 
     fn wait(&mut self) -> io::Result<Observation> {
@@ -299,19 +350,27 @@ impl<'a> Process<'a> {
     }
 
     fn wait_until(&mut self, deadline: Instant) -> io::Result<Observation> {
+        self.note("wait exit")?;
         let status = loop {
+            self.drain_terminal()?;
             if let Some(status) = self.child.as_mut().expect("owned child").try_wait()? {
                 break status;
             }
             if Instant::now() >= deadline {
+                #[cfg(unix)]
+                self.fixture.retain.set(true);
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "foreground attachment did not return",
+                    self.wait_context(b"foreground exit", None)?,
                 ));
             }
             thread::sleep(Duration::from_millis(5));
         };
-        self.child.take().expect("owned child").wait()?;
+        // try_wait has already reaped the foreground; never introduce an
+        // unbounded second wait, including during destructor cleanup.
+        let _ = self.child.take();
+        self.drain_terminal()?;
+        self.note("exited")?;
         Ok(Observation {
             status,
             stdout: fs::read(&self.out)?,
@@ -320,10 +379,16 @@ impl<'a> Process<'a> {
     }
 
     fn wait_bytes(&mut self, stderr: bool, expected: &[u8]) -> io::Result<()> {
-        let path = if stderr { &self.err } else { &self.out };
+        self.note(if stderr { "wait stderr" } else { "wait stdout" })?;
+        let path = if stderr {
+            self.err.clone()
+        } else {
+            self.out.clone()
+        };
         let deadline = Instant::now() + DEADLINE;
         loop {
-            if fs::read(path)?
+            self.drain_terminal()?;
+            if fs::read(&path)?
                 .windows(expected.len())
                 .any(|bytes| bytes == expected)
             {
@@ -333,6 +398,8 @@ impl<'a> Process<'a> {
                 return Err(io::Error::other(self.wait_context(expected, Some(status))?));
             }
             if Instant::now() >= deadline {
+                #[cfg(unix)]
+                self.fixture.retain.set(true);
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     self.wait_context(expected, None)?,
@@ -345,21 +412,33 @@ impl<'a> Process<'a> {
     fn wait_context(&self, expected: &[u8], status: Option<ExitStatus>) -> io::Result<String> {
         let stdout = fs::read(&self.out)?;
         let stderr = fs::read(&self.err)?;
+        let echo = match fs::read(self.fixture.root.path().join("pty-echo")) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error),
+        };
         Ok(format!(
-            "{} attachment {:?}, pid={}, status={status:?}: missing output {:?}; stdout={} bytes {:?}; stderr={} bytes {:?}",
+            "{} attachment {:?}, test={:?}, phase={}, fixture={:?}, pid={:?}, status={status:?}: missing output {:?}; stdout={} bytes {:?}; stderr={} bytes {:?}; pty echo={} bytes {:?}",
             self.implementation,
             self.program,
-            self.child.as_ref().expect("owned child").id(),
+            thread::current().name(),
+            self.phase,
+            self.fixture.root.path(),
+            self.child.as_ref().map(Child::id),
             String::from_utf8_lossy(expected),
             stdout.len(),
             &stdout[..stdout.len().min(4096)],
             stderr.len(),
             &stderr[..stderr.len().min(4096)],
+            echo.len(),
+            &echo[..echo.len().min(4096)],
         ))
     }
 
     fn finished(&mut self) -> io::Result<Run> {
+        self.note("wait history")?;
         let run = self.fixture.final_run()?;
+        self.note("history finalized")?;
         #[cfg(unix)]
         reap_owned(self.fixture)?;
         #[cfg(unix)]
@@ -367,6 +446,103 @@ impl<'a> Process<'a> {
             self.cleanup = false;
         }
         Ok(run)
+    }
+
+    #[cfg(unix)]
+    fn stop_unix(&mut self) -> io::Result<()> {
+        let mut failures = Vec::new();
+        if let Err(error) = self.note("cleanup") {
+            failures.push(format!("cleanup diagnostic: {error}"));
+        }
+        let mut targets = Vec::new();
+        if self.cleanup {
+            for file in ["task.pid", "recorder.pid"] {
+                match read_pid(&self.fixture.root.path().join(file)) {
+                    Ok(pid) => targets.extend([-pid, pid]),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => failures.push(format!("read {file}: {error}")),
+                }
+            }
+        }
+        if let Some(child) = &mut self.child {
+            match child.try_wait() {
+                Ok(Some(_)) => {}
+                Ok(None) => targets.extend([-(child.id() as i32), child.id() as i32]),
+                Err(error) => failures.push(format!("foreground status: {error}")),
+            }
+        }
+        targets.sort_unstable();
+        targets.dedup();
+        // Preserve queued echo before a killed leader can revoke/flush its
+        // controlling terminal, and keep draining while exit is in progress.
+        let mut drain_failed = false;
+        if let Err(error) = self.drain_terminal() {
+            failures.push(format!("drain terminal before cleanup: {error}"));
+            drain_failed = true;
+        }
+        for target in &targets {
+            // SAFETY: only this fixture's validated IDs and its foreground
+            // process group are signaled; no harness or user-shell group.
+            if unsafe { libc::kill(*target, libc::SIGKILL) } != 0 {
+                let error = io::Error::last_os_error();
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    failures.push(format!("kill owned {target}: {error}"));
+                }
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.child.is_some() {
+            if !drain_failed && let Err(error) = self.drain_terminal() {
+                failures.push(format!("drain terminal during cleanup: {error}"));
+                drain_failed = true;
+            }
+            match self.child.as_mut().expect("owned child").try_wait() {
+                Ok(Some(_)) => {
+                    let _ = self.child.take();
+                }
+                Ok(None) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Ok(None) => {
+                    failures.push(
+                        self.wait_context(b"foreground cleanup exit", None)
+                            .unwrap_or_else(|error| format!("cleanup diagnostic failed: {error}")),
+                    );
+                    break;
+                }
+                Err(error) => {
+                    failures.push(format!("reap foreground: {error}"));
+                    break;
+                }
+            }
+        }
+        if self.cleanup
+            && let Err(error) = reap_owned_until(self.fixture, deadline)
+        {
+            failures.push(format!("reap descendants: {error}"));
+        }
+        for target in targets {
+            loop {
+                // SAFETY: signal zero only observes the same owned IDs/groups.
+                if unsafe { libc::kill(target, 0) } != 0 {
+                    let error = io::Error::last_os_error();
+                    if error.raw_os_error() != Some(libc::ESRCH) {
+                        failures.push(format!("observe owned {target}: {error}"));
+                    }
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    failures.push(format!("owned process/group {target} survived cleanup"));
+                    break;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+        if failures.is_empty() {
+            self.note("cleanup complete")
+        } else {
+            Err(io::Error::other(failures.join("; ")))
+        }
     }
 }
 
@@ -388,25 +564,17 @@ impl Drop for Process<'_> {
             }
         }
         #[cfg(unix)]
-        if self.cleanup {
-            for file in ["task.pid", "recorder.pid"] {
-                if let Ok(pid) = read_pid(&self.fixture.root.path().join(file)) {
-                    // SAFETY: IDs were written by this fixture's actual shell.
-                    unsafe {
-                        libc::kill(-pid, libc::SIGKILL);
-                        libc::kill(pid, libc::SIGKILL);
-                    }
-                }
+        if let Err(error) = self.stop_unix() {
+            self.fixture.retain.set(true);
+            let message = format!(
+                "owned Unix attachment cleanup failed; retained {:?}: {error}",
+                self.fixture.root.path(),
+            );
+            if thread::panicking() {
+                eprintln!("{message}");
+            } else {
+                panic!("{message}");
             }
-        }
-        #[cfg(unix)]
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        #[cfg(unix)]
-        if self.cleanup {
-            let _ = reap_owned(self.fixture);
         }
     }
 }
@@ -425,6 +593,11 @@ fn read_pid(path: &Path) -> io::Result<i32> {
 
 #[cfg(unix)]
 fn reap_owned(fixture: &Fixture) -> io::Result<()> {
+    reap_owned_until(fixture, Instant::now() + DEADLINE)
+}
+
+#[cfg(unix)]
+fn reap_owned_until(fixture: &Fixture, deadline: Instant) -> io::Result<()> {
     #[cfg(target_os = "linux")]
     for file in ["task.pid", "recorder.pid"] {
         let pid = match read_pid(&fixture.root.path().join(file)) {
@@ -433,7 +606,6 @@ fn reap_owned(fixture: &Fixture) -> io::Result<()> {
             Err(error) => return Err(error),
         };
         for target in [-pid, pid] {
-            let deadline = Instant::now() + DEADLINE;
             loop {
                 // SAFETY: wait only this fixture's adopted child or task group.
                 let result = unsafe { libc::waitpid(target, std::ptr::null_mut(), libc::WNOHANG) };
@@ -458,7 +630,7 @@ fn reap_owned(fixture: &Fixture) -> io::Result<()> {
         }
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = fixture;
+    let _ = (fixture, deadline);
     Ok(())
 }
 
@@ -1478,7 +1650,9 @@ while (-not [IO.File]::Exists($env:RELEASE)) { Start-Sleep -Milliseconds 20 }
 #[cfg(unix)]
 mod terminal {
     use super::*;
+    use std::io::Read;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::fs::FileTypeExt;
 
     const HELD: &str = "printf '%s' $$ > \"$TASK_PID\"; printf '%s' \"$PPID\" > \"$RECORDER_PID\"; printf ready; while [ ! -f \"$RELEASE\" ]; do :; done; printf finished";
 
@@ -1486,6 +1660,46 @@ mod terminal {
         master: File,
         slave: File,
     }
+
+    pub(super) struct Output {
+        master: File,
+        transcript: File,
+    }
+
+    impl Output {
+        pub(super) fn drain(&mut self) -> io::Result<()> {
+            // The PTY master is nonblocking. Bound each pass so terminal output
+            // cannot starve foreground-exit/deadline checks.
+            let mut bytes = [0; 1024];
+            for _ in 0..16 {
+                match self.master.read(&mut bytes) {
+                    Ok(0) => return Ok(()),
+                    Ok(count) => self.transcript.write_all(&bytes[..count])?,
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) if error.raw_os_error() == Some(libc::EIO) => {
+                        let mut poll = libc::pollfd {
+                            fd: self.master.as_raw_fd(),
+                            events: libc::POLLIN,
+                            revents: 0,
+                        };
+                        // SAFETY: poll observes one owned, still-live master.
+                        // Linux reports EIO for a PTY whose slave has hung up.
+                        if unsafe { libc::poll(&mut poll, 1, 0) } == -1 {
+                            return Err(io::Error::last_os_error());
+                        }
+                        if poll.revents & libc::POLLHUP != 0 {
+                            return Ok(());
+                        }
+                        return Err(error);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(())
+        }
+    }
+
     impl Pty {
         fn new() -> io::Result<Self> {
             let (mut master, mut slave) = (-1, -1);
@@ -1514,10 +1728,57 @@ mod terminal {
                     return Err(io::Error::last_os_error());
                 }
             }
+            // SAFETY: only the master and its drain duplicate become
+            // nonblocking. The slave retains canonical input and echo behavior.
+            let flags = unsafe { libc::fcntl(pty.master.as_raw_fd(), libc::F_GETFL) };
+            if flags == -1
+                || unsafe {
+                    libc::fcntl(
+                        pty.master.as_raw_fd(),
+                        libc::F_SETFL,
+                        flags | libc::O_NONBLOCK,
+                    )
+                } == -1
+            {
+                return Err(io::Error::last_os_error());
+            }
             Ok(pty)
         }
-        fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
-            self.master.write_all(bytes)
+
+        fn spawn<'a>(&self, fixture: &'a Fixture, command: Command) -> io::Result<Process<'a>> {
+            let output = Output {
+                master: self.master.try_clone()?,
+                transcript: File::create(fixture.root.path().join("pty-echo"))?,
+            };
+            let mut process = Process::spawn(fixture, command, self.stdin()?, true)?;
+            process.pty = Some(output);
+            process.note("PTY drain attached")?;
+            Ok(process)
+        }
+
+        fn send(&mut self, process: &mut Process<'_>, mut bytes: &[u8]) -> io::Result<()> {
+            process.note("send terminal input")?;
+            let deadline = Instant::now() + DEADLINE;
+            while !bytes.is_empty() {
+                process.drain_terminal()?;
+                match self.master.write(bytes) {
+                    Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                    Ok(count) => bytes = &bytes[count..],
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) => return Err(error),
+                }
+                if !bytes.is_empty() && Instant::now() >= deadline {
+                    process.fixture.retain.set(true);
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        process.wait_context(b"terminal input accepted", None)?,
+                    ));
+                }
+            }
+            Ok(())
         }
         fn stdin(&self) -> io::Result<Stdio> {
             Ok(self.slave.try_clone()?.into())
@@ -1545,6 +1806,89 @@ mod terminal {
             }
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn held_echo_session<'a>(fixture: &'a Fixture, pty: &mut Pty) -> io::Result<Process<'a>> {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args([
+                "-c",
+                "printf echo-ready; IFS= read -r line; printf 'accepted:%s' \"$line\"; while [ ! -f \"$RELEASE\" ]; do :; done",
+            ])
+            .current_dir(fixture.root.path())
+            .env("RELEASE", fixture.root.path().join("release"));
+        let mut process = pty.spawn(fixture, command)?;
+        process.wait_bytes(false, b"echo-ready")?;
+        let pid = process.child.as_ref().expect("owned session leader").id() as i32;
+        // SAFETY: query only this fixture's directly owned live foreground.
+        assert_eq!(unsafe { libc::getsid(pid) }, pid);
+        pty.send(&mut process, b"queued-echo-exit\n")?;
+        process.note("wait queued terminal echo")?;
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            let mut queued: libc::c_int = 0;
+            // SAFETY: FIONREAD initializes one int for the still-owned master.
+            if unsafe { libc::ioctl(pty.master.as_raw_fd(), libc::FIONREAD, &mut queued) } == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            if queued > 0 {
+                break;
+            }
+            if Instant::now() >= deadline {
+                fixture.retain.set(true);
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    process.wait_context(b"real queued terminal echo", None)?,
+                ));
+            }
+            // Do not drain here: prove echo really reached the master queue
+            // before allowing the fixture's normal polling to consume it.
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(process)
+    }
+
+    fn retained_echo(fixture: &Fixture, pty: &Pty) -> io::Result<()> {
+        assert!(pty.master.metadata()?.file_type().is_char_device());
+        assert!(
+            fs::read(fixture.root.path().join("pty-echo"))?
+                .windows(b"queued-echo-exit".len())
+                .any(|bytes| bytes == b"queued-echo-exit"),
+            "session leader exited without retaining its real echoed input",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn queued_terminal_echo_is_drained_before_session_leader_exit() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let mut pty = Pty::new()?;
+        let mut process = held_echo_session(&fixture, &mut pty)?;
+        process.wait_bytes(false, b"accepted:queued-echo-exit")?;
+        fs::write(fixture.root.path().join("release"), "exit")?;
+        let output = process.wait()?;
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"echo-readyaccepted:queued-echo-exit");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        retained_echo(&fixture, &pty)
+    }
+
+    #[test]
+    fn queued_terminal_echo_is_drained_during_owned_failure_cleanup() -> io::Result<()> {
+        let fixture = Fixture::new()?;
+        let mut pty = Pty::new()?;
+        let process = held_echo_session(&fixture, &mut pty)?;
+        let pid = process.child.as_ref().expect("owned session leader").id() as i32;
+        let cleanup = Instant::now();
+        // Model an assertion/timeout before release: the destructor must kill,
+        // drain and reap the owned session without depending on closing the PTY.
+        drop(process);
+        assert!(cleanup.elapsed() < Duration::from_secs(12));
+        assert!(!fixture.root.path().join("release").exists());
+        // SAFETY: observe only the directly owned, already-reaped foreground.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        retained_echo(&fixture, &pty)
     }
 
     #[test]
@@ -1609,21 +1953,17 @@ mod terminal {
             for native in [false, true] {
                 fixture.reset()?;
                 let mut pty = Pty::new()?;
-                let mut process = Process::spawn(
-                    &fixture,
-                    fixture.command(native, &[OsStr::new(HELD)], "1"),
-                    pty.stdin()?,
-                    true,
-                )?;
+                let mut process =
+                    pty.spawn(&fixture, fixture.command(native, &[OsStr::new(HELD)], "1"))?;
                 process.wait_bytes(false, b"ready")?;
                 let (_, recorder) = owned_ids(&fixture)?;
                 let foreground = process.child.as_ref().expect("owned child").id() as i32;
                 // SAFETY: these are this fixture's live process IDs.
                 assert_eq!(unsafe { libc::getsid(recorder) }, recorder);
                 assert_ne!(unsafe { libc::getsid(foreground) }, recorder);
-                pty.send(b"\x03")?;
+                pty.send(&mut process, b"\x03")?;
                 process.wait_bytes(true, b"\nAlso terminate the task? [y/N] ")?;
-                pty.send(answer)?;
+                pty.send(&mut process, answer)?;
                 let output = process.wait()?;
                 let run = process.finished()?;
                 assert_eq!(output.status.code(), Some(143));
@@ -1651,17 +1991,15 @@ mod terminal {
                 for native in [false, true] {
                     fixture.reset()?;
                     let mut pty = Pty::new()?;
-                    let mut process = Process::spawn(
+                    let mut process = pty.spawn(
                         &fixture,
                         fixture.command(native, &[OsStr::new(HELD)], agent),
-                        pty.stdin()?,
-                        true,
                     )?;
                     process.wait_bytes(false, b"ready")?;
                     owned_ids(&fixture)?;
-                    pty.send(b"\x03")?;
+                    pty.send(&mut process, b"\x03")?;
                     process.wait_bytes(true, b"\nAlso terminate the task? [y/N] ")?;
-                    pty.send(answer)?;
+                    pty.send(&mut process, answer)?;
                     let mut output = process.wait()?;
                     assert!(output.status.success(), "{output:?}");
                     let runs = fixture.runs()?;
@@ -1719,23 +2057,21 @@ mod terminal {
         for native in [false, true] {
             fixture.reset()?;
             let mut pty = Pty::new()?;
-            let mut process = Process::spawn(
+            let mut process = pty.spawn(
                 &fixture,
                 fixture.command(native, &[OsStr::new(command)], "1"),
-                pty.stdin()?,
-                true,
             )?;
             // Redirection creates PID files before printf fills them. Wait for
             // the task to publish both IDs before reading or sending input.
             process.wait_bytes(false, b"ready")?;
             owned_ids(&fixture)?;
-            pty.send(b"hello\n")?;
+            pty.send(&mut process, b"hello\n")?;
             process.wait_bytes(false, b"got:hello")?;
-            pty.send(b"\x04")?;
+            pty.send(&mut process, b"\x04")?;
             process.wait_bytes(false, b"eof")?;
-            pty.send(b"\x03")?;
+            pty.send(&mut process, b"\x03")?;
             process.wait_bytes(true, b"Also terminate the task?")?;
-            pty.send(b"n\n")?;
+            pty.send(&mut process, b"n\n")?;
             assert!(process.wait()?.status.success());
             fs::write(fixture.root.path().join("release"), "finish")?;
             assert_eq!(process.finished()?.status.as_bytes(), b"succeeded");
@@ -1755,17 +2091,12 @@ mod terminal {
             for native in [false, true] {
                 fixture.reset()?;
                 let pty = Pty::new()?;
-                let stdin = if terminal {
-                    pty.stdin()?
+                let command = fixture.command(native, &[OsStr::new(HELD)], "1");
+                let mut process = if terminal {
+                    pty.spawn(&fixture, command)?
                 } else {
-                    Stdio::null()
+                    Process::spawn(&fixture, command, Stdio::null(), false)?
                 };
-                let mut process = Process::spawn(
-                    &fixture,
-                    fixture.command(native, &[OsStr::new(HELD)], "1"),
-                    stdin,
-                    terminal,
-                )?;
                 process.wait_bytes(false, b"ready")?;
                 let pid = process.child.as_ref().expect("owned child").id() as i32;
                 // SAFETY: send only to this test's foreground attachment.
@@ -1828,15 +2159,11 @@ mod terminal {
         for native in [false, true] {
             fixture.reset()?;
             let mut pty = Pty::new()?;
-            let mut process = Process::spawn(
-                &fixture,
-                fixture.command(native, &[OsStr::new(HELD)], "1"),
-                pty.stdin()?,
-                true,
-            )?;
+            let mut process =
+                pty.spawn(&fixture, fixture.command(native, &[OsStr::new(HELD)], "1"))?;
             process.wait_bytes(false, b"ready")?;
             owned_ids(&fixture)?;
-            pty.send(b"\x03")?;
+            pty.send(&mut process, b"\x03")?;
             process.wait_bytes(true, b"Also terminate the task?")?;
             fs::write(fixture.root.path().join("release"), "finish")?;
             let output = process.wait()?;
@@ -1859,17 +2186,13 @@ mod terminal {
             fs::create_dir_all(fixture.log().root().parent().expect("history parent"))?;
             fs::write(fixture.log().root(), "unavailable history")?;
             let mut pty = Pty::new()?;
-            let mut process = Process::spawn(
-                &fixture,
-                fixture.command(native, &[OsStr::new(HELD)], "0"),
-                pty.stdin()?,
-                true,
-            )?;
+            let mut process =
+                pty.spawn(&fixture, fixture.command(native, &[OsStr::new(HELD)], "0"))?;
             process.wait_bytes(false, b"ready")?;
             let (_, recorder) = owned_ids(&fixture)?;
-            pty.send(b"\x03")?;
+            pty.send(&mut process, b"\x03")?;
             process.wait_bytes(true, b"Also terminate the task?")?;
-            pty.send(b"n\n")?;
+            pty.send(&mut process, b"n\n")?;
             let output = process.wait()?;
             assert!(output.status.success());
             assert_eq!(output.stderr, b"\nAlso terminate the task? [y/N] [INFO] The task keeps running in the background. Find it with: cron-person task history\n");
