@@ -507,7 +507,7 @@ fn terminal_help(binary: &Path, width: u16, agent: &str, log: &Path) -> io::Resu
             &mut slave,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            &mut dimensions,
+            std::ptr::addr_of_mut!(dimensions),
         )
     } != 0
     {
