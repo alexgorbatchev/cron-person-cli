@@ -16,6 +16,11 @@ on:
         description: Compile and compare the standalone release verifier against two fresh Go originals
         type: boolean
         default: false
+      verifier_phase:
+        description: Select focused verifier regressions or complete paired replay
+        type: choice
+        options: [focused, full]
+        default: full
       application_coverage_only:
         description: Measure all assembled application production source with genuine Go and Rust consumers
         type: boolean
@@ -62,6 +67,8 @@ jobs:
   verifier-qualification:
     if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only }}
     uses: ./.github/workflows/rust-verifier-qualification.yml
+    with:
+      phase: ${{ inputs.verifier_phase || 'full' }}
   application-coverage:
     if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && inputs.application_coverage_only }}
     uses: ./.github/workflows/rust-application-coverage.yml
