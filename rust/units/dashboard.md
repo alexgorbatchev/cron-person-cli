@@ -1,10 +1,18 @@
 ---
 created_on: 2026-11-28 11:30
-last_modified: 2026-11-30 10:30
+last_modified: 2026-11-30 11:04
 status: current
 ---
 
 # Native dashboard HTTP boundary
+
+This ledger is for maintainers integrating the native dashboard server. The [managed qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46484106733) at `271c9bb` passes the complete 140-case bridge, all twelve gates and 140 actual shadow calls with zero mismatches. Both fresh originals match ordinary cgo-enabled Go byte for byte; all six old/shadow/new/reference observations share SHA-256 `523a1dfa21808e43538cd5c0175e27289b752a7542012ab55dd2356ee86f686f`. Original recording takes 143.488 and 135.203 seconds; the gate takes 82.097 seconds. Size accounting measures 859 Rust and 355 actual Go lines under the unchanged limit.
+
+Default and bridge-disabled native tests and strict Clippy pass. Four independent HTTP controls each pass all 337 requests with no skips: ordinary Go, managed Go, default Rust and plain Rust. These example-server reports do not measure application fallbacks. Separately, [assembled application coverage R5](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46488959751) at `daee15e` passes 337/337 HTTP requests with zero application fallbacks. The fixture benchmark measures Go 3,955,579.6 ns and Rust 469,275.93 ns; this is a fixture/process measurement, not a whole-application speed result.
+
+Qualification covers a pure-Go managed reference on Linux after exact ordinary-Go comparison. Managed cgo builds are explicitly rejected; native SDK provenance is not qualified. Installed tooling, default builds and canonical historical 75-case observations remain unchanged. Final application lift must refresh its own genuine recordings and complete native platform, release and final-source acceptance. The preserved earlier failures below are evidence for their stated revisions, not current blockers of the passing managed run.
+
+## Earlier qualification evidence
 
 The first [managed-reference qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46480541878) builds and tests the reviewed replay tool successfully. Two fresh managed recordings agree byte-for-byte on all 140 inputs, and every observation matches a fresh ordinary cgo-enabled Go executable. Both references independently pass all 337 original HTTP requests. The genuine Rust bridge matches 139/140: POST with `Range: bytes=0-1` and a nonmatching `If-Range` returns 200/full content instead of Go's 206/two bytes. The native repair now applies `If-Range` only to GET and HEAD, following Go's `checkIfRange`; a regression covers GET, HEAD, POST, PUT and DELETE status, headers and actual body bytes. Original inputs and observations are unchanged. Formatting and source inspection are the only checks for this repair so far; its fresh hosted build, replay, feature modes, coverage and final visual acceptance remain required. This is not unit acceptance or installed-tool activation.
 
