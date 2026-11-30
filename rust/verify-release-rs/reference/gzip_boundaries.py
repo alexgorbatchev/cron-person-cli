@@ -61,7 +61,7 @@ def record(output, build, candidate, q, *, window=False):
                            ("original-2", [build["binary"]]), ("candidate", candidate)):
         observed = []
         for case in corpus:
-            observed.extend(q["invoke"](command, [case], environment=environment,
+            observed.extend(q["invoke"](command, [case], base_environment=environment,
                                          evidence=output / (label + "-" + case["id"])))
             (output / (label + ".jsonl")).write_text("".join(
                 json.dumps(row, ensure_ascii=True, sort_keys=True) + "\n" for row in observed), encoding="utf-8")

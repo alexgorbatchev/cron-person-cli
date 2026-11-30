@@ -231,7 +231,7 @@ def record(output, build, candidate, q):
     for label,command in [("original-1",[build["binary"]]),("original-2",[build["binary"]]),("candidate",candidate)]:
         observed=[]
         for case in corpus:
-            observed.extend(q["invoke"](command,[case],environment=environment,evidence=output/(label+"-"+case["id"])))
+            observed.extend(q["invoke"](command,[case],base_environment=environment,evidence=output/(label+"-"+case["id"])))
             write(label+".jsonl",observed)
         outputs.append(observed)
     unstable=[case["id"] for case,a,b in zip(corpus,outputs[0],outputs[1],strict=True) if a!=b]
@@ -482,7 +482,7 @@ def record_network(output, build, candidate, q, *, tls_fixture=None):
     for label, command in [("original-1", [build["binary"]]), ("original-2", [build["binary"]]), ("candidate", candidate)]:
         observed = []
         for case in corpus:
-            observed.extend(q["invoke"](command, [case], environment=environment, evidence=output / (label + "-" + case["id"])))
+            observed.extend(q["invoke"](command, [case], base_environment=environment, evidence=output / (label + "-" + case["id"])))
             write(label + ".jsonl", observed)
         outputs.append(observed)
     unstable = [case["id"] for case, a, b in zip(corpus, outputs[0], outputs[1], strict=True) if a != b]

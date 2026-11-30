@@ -539,7 +539,10 @@ def serving(routes: dict, *, tls_context=None, network=False):
 
 
 def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
-           evidence: Path | None = None, environment: dict | None = None) -> list[dict]:
+           evidence: Path | None = None, base_environment: dict | None = None) -> list[dict]:
+    case_environment = any("environment" in case for case in corpus)
+    if case_environment and len(corpus) != 1:
+        raise ValueError("review environment requires one fresh process per case")
     observations = []
     # One server and one process per full recording; EOF is allowed to finish.
     routes = {}
@@ -612,12 +615,11 @@ def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
             return resources.enter_context((evidence / name).open("wb")) if evidence is not None else io.BytesIO()
         raw_stdout, raw_stderr = output("stdout.raw"), output("stderr.raw")
         partial = output("observations.partial.jsonl")
-        process_env = None
-        if environment is not None:
-            process_env = dict(environment)
-            if len(corpus) != 1:
-                raise ValueError("review environment requires one fresh process per case")
-            process_env.update(expanded(corpus[0].get("environment", {})))
+        process_env = dict(base_environment) if base_environment is not None else None
+        if case_environment:
+            if process_env is None:
+                process_env = dict(os.environ)
+            process_env.update(expanded(corpus[0]["environment"]))
         process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, env=process_env, start_new_session=os.name != "nt")
         lines = queue.Queue()
@@ -835,13 +837,13 @@ def record(output: Path, *, candidate: list[str] | None = None):
         (output / "provenance.json").write_text(json.dumps(build["receipt"], indent=2) + "\n")
         originals = []
         for index in [1, 2]:
-            observations = invoke([build["binary"]], corpus, environment=build.get("environment"), evidence=output / f"original-{index}-transport")
+            observations = invoke([build["binary"]], corpus, base_environment=build.get("environment"), evidence=output / f"original-{index}-transport")
             originals.append(observations)
             (output / f"original-{index}.jsonl").write_text("".join(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n" for value in observations))
         unstable = [case["id"] for case, first, second in zip(corpus, *originals, strict=True) if not equivalent(case, first, second)]
         (output / "stability.json").write_text(json.dumps({"cases": len(corpus), "unstable": unstable, "ordering_waivers": []}, indent=2) + "\n")
         if candidate:
-            actual = invoke(candidate, corpus, environment=build.get("environment"), evidence=output / "candidate-transport")
+            actual = invoke(candidate, corpus, base_environment=build.get("environment"), evidence=output / "candidate-transport")
             (output / "candidate.jsonl").write_text("".join(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n" for value in actual))
             differences = [case["id"] for case, old, new in zip(corpus, originals[0], actual, strict=True) if not equivalent(case, old, new)]
             (output / "diff.json").write_text(json.dumps({"cases": len(corpus), "differences": differences, "unstable_originals": unstable}, indent=2) + "\n")

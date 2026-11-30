@@ -21,6 +21,37 @@ spec.loader.exec_module(qualify)
 
 
 class FixtureContracts(unittest.TestCase):
+    def test_recording_environment_applies_to_every_case_without_mutating_capture(self):
+        command = [sys.executable, "-B", "-u", "-c", "import sys,json,os\nfor line in sys.stdin:\n json.loads(line);print(json.dumps({'error':'','stdout':'','value':{'root':os.environ.get('GOROOT'),'tz':os.environ.get('TZ')}}),flush=True)"]
+        environment = dict(qualify.os.environ, GOROOT="/captured-reference-root", TZ="UTC")
+        captured = environment.copy()
+        corpus = [{"id": name, "input": {"op": "unused"}} for name in ("first", "second")]
+        observed = qualify.invoke(command, corpus, base_environment=environment)
+        self.assertEqual([row["reply"]["value"] for row in observed],
+                         [{"root": "/captured-reference-root", "tz": "UTC"}] * 2)
+        self.assertEqual(environment, captured)
+
+    def test_case_environment_overrides_capture_and_expands_fixture_addresses(self):
+        command = [sys.executable, "-B", "-u", "-c", "import sys,json,os\nfor line in sys.stdin:\n json.loads(line);print(json.dumps({'error':'','stdout':'','value':{'root':os.environ.get('GOROOT'),'tz':os.environ.get('TZ'),'endpoint':os.environ.get('VERIFIER_TEST_ENDPOINT')}}),flush=True)"]
+        environment = dict(qualify.os.environ, GOROOT="/captured-reference-root", TZ="UTC")
+        case = {"id": "isolated", "input": {"op": "unused"},
+                "environment": {"TZ": "America/Los_Angeles", "VERIFIER_TEST_ENDPOINT": "<api>"}}
+        observed = qualify.invoke(command, [case], base_environment=environment)
+        value = observed[0]["reply"]["value"]
+        self.assertEqual(value["root"], "/captured-reference-root")
+        self.assertEqual(value["tz"], "America/Los_Angeles")
+        self.assertRegex(value["endpoint"], r"^http://127\.0\.0\.1:[0-9]+$")
+        self.assertEqual(environment["TZ"], "UTC")
+        self.assertNotIn("VERIFIER_TEST_ENDPOINT", environment)
+
+    def test_case_environment_requires_a_fresh_process_even_without_capture(self):
+        corpus = [{"id": "first", "input": {}, "environment": {"TZ": "UTC"}},
+                  {"id": "second", "input": {}}]
+        with mock.patch.object(qualify.subprocess, "Popen") as start:
+            with self.assertRaisesRegex(ValueError, "one fresh process per case"):
+                qualify.invoke([sys.executable], corpus)
+        start.assert_not_called()
+
     def test_reference_capture_precedes_build_and_pins_returned_environment(self):
         calls = []
         identity = {"synthetic": "capture plumbing only"}

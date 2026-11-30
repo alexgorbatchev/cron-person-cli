@@ -53,7 +53,7 @@ class InputContracts(unittest.TestCase):
         calls = []
         def invoke(command, cases, **options):
             calls.append(cases[0]["id"])
-            self.assertEqual(options["environment"]["TZ"], "UTC")
+            self.assertEqual(options["base_environment"]["TZ"], "UTC")
             if len(calls) == 2:
                 raise RuntimeError("synthetic transport failure")
             return [{"id": cases[0]["id"], "reply": {"value": "synthetic guard observation"}}]

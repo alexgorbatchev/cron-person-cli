@@ -99,7 +99,7 @@ def record(output, build, candidate, q):
     write("inputs.jsonl", corpus)
     outputs = []
     for label, command in [("original-1", [build["binary"]]), ("original-2", [build["binary"]]), ("candidate", candidate)]:
-        outputs.append(q["invoke"](command, corpus, environment=build.get("environment"), evidence=output / (label + "-transport")))
+        outputs.append(q["invoke"](command, corpus, base_environment=build.get("environment"), evidence=output / (label + "-transport")))
         write(label + ".jsonl", outputs[-1])
     summary = {"cases": len(corpus), "differences": [case["id"] for case, a, b in zip(corpus, outputs[0], outputs[2], strict=True) if a != b],
                "unstable_originals": [case["id"] for case, a, b in zip(corpus, outputs[0], outputs[1], strict=True) if a != b], "ordering_waivers": []}

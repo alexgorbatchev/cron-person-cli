@@ -1164,7 +1164,7 @@ fn retarget_error(mut error: BoxError, uri: &Uri, proxy: &Uri) -> BoxError {
     }
     error
 }
-fn connection_trace(connection: Connected) -> Option<Trace> {
+fn connection_trace(connection: &Connected) -> Option<Trace> {
     let mut extensions = http::Extensions::new();
     connection.get_extras(&mut extensions);
     extensions.get::<Trace>().cloned()
@@ -1252,7 +1252,7 @@ impl Service<Uri> for Route {
             .await
             .map_err(|e| retarget_error(e, &uri, &proxy.uri))?;
             let trace =
-                connection_trace(socket.connected()).ok_or("missing connection metadata")?;
+                connection_trace(&socket.connected()).ok_or("missing connection metadata")?;
             trace.retarget(&uri, &proxy.uri);
             trace.tls_epoch(); // proxy TLS has completed
             if uri.scheme_str() != Some("https") {
@@ -1365,7 +1365,7 @@ impl Service<Uri> for ObservedConnector {
                 })?;
             let connected = socket.connected();
             let proxy = connected.is_proxied();
-            let trace = connection_trace(connected).ok_or("missing connection metadata")?;
+            let trace = connection_trace(&connected).ok_or("missing connection metadata")?;
             trace.tls_epoch(); // destination TLS has completed
             Ok(Stream::wrap(socket, proxy, trace, Capture::Http))
         })
@@ -1514,7 +1514,7 @@ impl Client {
         let trace = captured
             .connection_metadata()
             .as_ref()
-            .and_then(|c| connection_trace(c.clone()));
+            .and_then(connection_trace);
         let result = result.map_err(|error| {
             let context = trace
                 .as_ref()
