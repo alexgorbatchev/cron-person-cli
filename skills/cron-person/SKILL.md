@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-29 14:12
+  last_modified: 2026-11-30 10:30
   status: current
 ---
 
@@ -213,6 +213,8 @@ Candidate Rust builds accept `CRON_PERSON_BUILD_VERSION` only at build time, as 
 The Rust authorization store uses Serde/Chrono JSON and timestamp semantics. Malformed authorization JSON therefore has Rust diagnostics. Authorizing a Unix directory whose name contains invalid UTF-8 fails serialization without persisting approval; byte-oriented syntax checking, status output, revocation and filesystem diagnostics retain raw bytes. This authorization-data exception does not apply to configuration or run history.
 
 The candidate task runner flushes live default stdout and stderr, including partial lines before a task exits. The dashboard handles Ctrl-C and Windows Ctrl-Break and keeps process shutdown bounded even while a mutation is waiting for another process's authorization-store lock. These candidate paths require hosted application validation before standalone cutover.
+
+Static dashboard responses preserve byte ranges for every HTTP method. `If-Range` restricts range delivery only for GET and HEAD; other methods ignore that precondition, matching the Go server.
 
 Candidate native directory operations accept dash-prefixed paths after `--`, including `allow -- -dir` and `dir check -- -dir`. Dynamic completion preserves the original directive when an unfinished value flag follows `--`; it does not suggest command names in place of that flag's value. Hidden completion requests retain inherited flags and their initialized help flag; nested request aliases control whether descriptions appear. Fresh hosted completion tests pass; standalone acceptance still requires full application qualification.
 

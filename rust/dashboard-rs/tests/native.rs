@@ -270,6 +270,44 @@ async fn json_queries_limits_and_security() {
 }
 
 #[tokio::test]
+async fn static_if_range_only_restricts_get_and_head() {
+    let (_, dashboard) = setup();
+    let index = include_bytes!("../../../cmd/cron-person/dashboard-assets/index.html");
+    for method in ["GET", "HEAD", "POST", "PUT", "DELETE"] {
+        let request = Request::builder()
+            .method(method)
+            .uri("/")
+            .header("range", "bytes=0-1")
+            .header("if-range", "\"different\"")
+            .body(Body::empty())
+            .unwrap();
+        let reply = dashboard.clone().router().oneshot(request).await.unwrap();
+        let restricted = matches!(method, "GET" | "HEAD");
+        assert_eq!(
+            reply.status(),
+            if restricted { 200 } else { 206 },
+            "{method}"
+        );
+        assert_eq!(reply.headers()["accept-ranges"], "bytes");
+        if restricted {
+            assert!(!reply.headers().contains_key("content-range"));
+        } else {
+            assert_eq!(
+                reply.headers()["content-range"],
+                format!("bytes 0-1/{}", index.len())
+            );
+        }
+        let body = to_bytes(reply.into_body(), usize::MAX).await.unwrap();
+        let expected = match method {
+            "HEAD" => &[][..],
+            "GET" => &index[..],
+            _ => &index[..2],
+        };
+        assert_eq!(&body[..], expected, "{method}");
+    }
+}
+
+#[tokio::test]
 async fn static_headers_ranges_and_paths() {
     let (_, d) = setup();
     for (path, want) in [

@@ -1,10 +1,12 @@
 ---
 created_on: 2026-11-28 11:30
-last_modified: 2026-11-29 14:08
+last_modified: 2026-11-30 10:30
 status: current
 ---
 
 # Native dashboard HTTP boundary
+
+The first [managed-reference qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46480541878) builds and tests the reviewed replay tool successfully. Two fresh managed recordings agree byte-for-byte on all 140 inputs, and every observation matches a fresh ordinary cgo-enabled Go executable. Both references independently pass all 337 original HTTP requests. The genuine Rust bridge matches 139/140: POST with `Range: bytes=0-1` and a nonmatching `If-Range` returns 200/full content instead of Go's 206/two bytes. The native repair now applies `If-Range` only to GET and HEAD, following Go's `checkIfRange`; a regression covers GET, HEAD, POST, PUT and DELETE status, headers and actual body bytes. Original inputs and observations are unchanged. Formatting and source inspection are the only checks for this repair so far; its fresh hosted build, replay, feature modes, coverage and final visual acceptance remain required. This is not unit acceptance or installed-tool activation.
 
 This ledger is for maintainers integrating the native dashboard server. The hosted native Linux qualification at `0034e2cb6c1243333eee4c6f5cde73a46251affc` passes all 337 requests against fresh Go, default Rust, plain Rust and instrumented Rust, including the updated embedded frontend. Plain tests, both strict Clippy modes and formatting pass. Default and instrumented tests fail the preserved 75-case SDK recording's old JavaScript filename; no golden output is edited or failure waived. First-party coverage is 638/676 lines (94.38%) and 65/71 functions (91.55%); native coverage is 556/592 lines (93.92%) and 59/65 functions (90.77%). [The complete hosted run](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46314379827) retains the exact source identities and command results. The complete migration gate, extended original recording, shadow replay, benchmark and other native hosts remain pending. The unit is not accepted for standalone cutover.
 

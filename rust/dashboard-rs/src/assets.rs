@@ -109,7 +109,9 @@ pub(crate) fn serve(request: &Request<Body>) -> Reply {
         let mut r = response(code, "", Vec::new());
         r.headers_mut().remove("content-type");
         r
-    } else if !get("range").is_empty() && get("if-range").is_empty() {
+    } else if !get("range").is_empty()
+        && (get("if-range").is_empty() || !matches!(request.method().as_str(), "GET" | "HEAD"))
+    {
         match ranges(get("range"), data.len()) {
             Ok(values) if values.len() == 1 => {
                 let (start, end) = values[0];
