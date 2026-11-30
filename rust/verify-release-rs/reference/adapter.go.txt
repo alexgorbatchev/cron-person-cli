@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -39,6 +40,9 @@ type input struct {
 	Assets         []asset          `json:"assets"`
 	Code           int              `json:"code"`
 	FixtureAddress string           `json:"fixture_address"`
+	FixtureProduction bool          `json:"fixture_production"`
+	TimeoutMS      int64             `json:"timeout_ms"`
+	RawToken       *[]byte           `json:"raw_token"`
 }
 
 type output struct {
@@ -71,7 +75,29 @@ func fixtureClient(address string) *http.Client {
 	return client
 }
 
+// Test-only configuration: keep ProxyFromEnvironment and change only DNS
+// routing for owned names. Every proxy/CONNECT/SOCKS decision remains net/http's.
+func configuredClient(in input) *http.Client {
+	client := fixtureClient(in.FixtureAddress)
+	if in.FixtureProduction {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = http.ProxyFromEnvironment
+		if in.FixtureAddress != "" {
+			transport.DialContext = func(ctx context.Context, network, destination string) (net.Conn, error) {
+				host, _, err := net.SplitHostPort(destination)
+				if err != nil { return nil, err }
+				if strings.HasSuffix(host, ".verifier.test") { destination = in.FixtureAddress }
+				return (&net.Dialer{}).DialContext(ctx, network, destination)
+			}
+		}
+		client.Transport = transport
+	}
+	if in.TimeoutMS > 0 { client.Timeout = time.Duration(in.TimeoutMS)*time.Millisecond }
+	return client
+}
+
 func observe(in input) (result output) {
+	if in.RawToken != nil { in.Token = string(*in.RawToken) }
 	dir, err := os.MkdirTemp("", "verify-release-characterization-*")
 	if err != nil {
 		result.Error = err.Error()
@@ -86,6 +112,16 @@ func observe(in input) (result output) {
 		return err == nil
 	}
 	switch in.Op {
+	case "http-read":
+		v := &verifier{api: in.API, client: configuredClient(in), token: in.Token, config: path, out: &stdout}
+		var response *http.Response
+		response, err = v.get(in.API, true)
+		if err == nil {
+			var data []byte
+			data, err = io.ReadAll(response.Body)
+			response.Body.Close()
+			value = base64.StdEncoding.EncodeToString(data)
+		}
 	case "errno":
 		err = syscall.Errno(in.Code)
 	case "module-raw":
@@ -106,7 +142,7 @@ func observe(in input) (result output) {
 	case "path-raw":
 		err = checkBinary(filepath.Join(dir, string(in.RawPath)), in.Version, in.GOOS, in.GOARCH)
 	case "workflow-raw":
-		v := &verifier{api: in.API, client: fixtureClient(in.FixtureAddress), token: in.Token, config: path, out: &stdout}
+		v := &verifier{api: in.API, client: configuredClient(in), token: in.Token, config: path, out: &stdout}
 		err = v.checkWorkflow(string(in.RawText))
 	case "run-raw":
 		var previous string
@@ -140,7 +176,11 @@ func observe(in input) (result output) {
 			value, err = readChecksums(path)
 		}
 	case "config":
-		if write([]byte(in.Text)) {
+		configBytes := []byte(in.Text)
+		if in.Data != nil {
+			configBytes = in.Data
+		}
+		if write(configBytes) {
 			var cfg goreleaserConfig
 			cfg, err = loadConfig(path)
 			if err == nil {
@@ -172,7 +212,7 @@ func observe(in input) (result output) {
 			}
 		}
 	case "workflow", "verify", "assets":
-		v := &verifier{api: in.API, client: fixtureClient(in.FixtureAddress), token: in.Token, config: path, out: &stdout}
+		v := &verifier{api: in.API, client: configuredClient(in), token: in.Token, config: path, out: &stdout}
 		if in.Op == "workflow" {
 			err = v.checkWorkflow(in.Text)
 		} else if in.Op == "assets" {

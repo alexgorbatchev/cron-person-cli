@@ -1,0 +1,140 @@
+[
+  {
+    "id": "config-02",
+    "input": {
+      "op": "config",
+      "text": "[]"
+    },
+    "expected": {
+      "error": "parsing <fixture>/input: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into main.goreleaserConfig",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "config-08",
+    "input": {
+      "op": "config",
+      "text": "project_name: demo\nproject_name: duplicate\nbuilds: [{}]\n"
+    },
+    "expected": {
+      "error": "parsing <fixture>/input: yaml: unmarshal errors:\n  line 2: mapping key \"project_name\" already defined at line 1",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "config-10",
+    "input": {
+      "op": "config",
+      "text": "project_name: [demo]\nbuilds: [{}]\n"
+    },
+    "expected": {
+      "error": "parsing <fixture>/input: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into string",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "config-11",
+    "input": {
+      "op": "config",
+      "text": "project_name: demo\nbuilds: [\n"
+    },
+    "expected": {
+      "error": "parsing <fixture>/input: yaml: line 2: did not find expected node content",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "elf-class",
+    "input": {
+      "op": "native",
+      "data": "f0VMRgEBAQAAAAAAAAAAAAIAPgABAAAAeABAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAEAAOAABAAAAAAAAAAEAAAAFAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY3Jvbi1wZXJzb24tbmF0aXZlLWJ1aWxkLXYxADEuMi4zK2J1aWxkLjEAeDg2XzY0LXVua25vd24tbGludXgtZ251AGVuZC1jcm9uLXBlcnNvbi1uYXRpdmUtYnVpbGQA",
+      "version": "1.2.3+build.1",
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: invalid type of the initial section 'SHT_HASH' in record at byte 0x40",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "elf-endian",
+    "input": {
+      "op": "native",
+      "data": "f0VMRgICAQAAAAAAAAAAAAIAPgABAAAAeABAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAEAAOAABAAAAAAAAAAEAAAAFAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY3Jvbi1wZXJzb24tbmF0aXZlLWJ1aWxkLXYxADEuMi4zK2J1aWxkLjEAeDg2XzY0LXVua25vd24tbGludXgtZ251AGVuZC1jcm9uLXBlcnNvbi1uYXRpdmUtYnVpbGQA",
+      "version": "1.2.3+build.1",
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: mismatched ELF version 'EV_NONE' in record at byte 0x0",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "elf-program-size",
+    "input": {
+      "op": "native",
+      "data": "f0VMRgIBAQAAAAAAAAAAAAIAPgABAAAAeABAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAEAANwABAAAAAAAAAAEAAAAFAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY3Jvbi1wZXJzb24tbmF0aXZlLWJ1aWxkLXYxADEuMi4zK2J1aWxkLjEAeDg2XzY0LXVua25vd24tbGludXgtZ251AGVuZC1jcm9uLXBlcnNvbi1uYXRpdmUtYnVpbGQA",
+      "version": "1.2.3+build.1",
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: invalid ELF phentsize '55' in record at byte 0x0",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "pe-32-bit",
+    "input": {
+      "op": "native",
+      "data": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQRQAAZIYAAAAAAAAAAAAAAAAAAPAAAgALAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY3Jvbi1wZXJzb24tbmF0aXZlLWJ1aWxkLXYxADEuMi4zK2J1aWxkLjEAeDg2XzY0LXBjLXdpbmRvd3MtbXN2YwBlbmQtY3Jvbi1wZXJzb24tbmF0aXZlLWJ1aWxkAA==",
+      "version": "1.2.3+build.1",
+      "os": "windows",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: size of data directories(144) is inconsistent with number of data directories(0)",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "truncated-linux",
+    "input": {
+      "op": "native",
+      "data": "f0VMRgIBAQAAAAAAAAAAAAIAPgABAAAAeABAAAAA",
+      "version": "1.2.3+build.1",
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: EOF",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "truncated-windows",
+    "input": {
+      "op": "native",
+      "data": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAA==",
+      "version": "1.2.3+build.1",
+      "os": "windows",
+      "arch": "amd64"
+    },
+    "expected": {
+      "error": "reading native executable: EOF",
+      "stdout": "",
+      "value": null
+    }
+  }
+]

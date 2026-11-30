@@ -45,6 +45,40 @@ fn data(fixture: &Value) -> Vec<u8> {
 }
 
 #[test]
+fn retained_r3_yaml_and_object_errors_keep_exact_bytes() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("r3_mismatches.json")).unwrap();
+    assert_eq!(cases.len(), 10);
+    for case in cases {
+        let input = &case["input"];
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("input");
+        let error = match input["op"].as_str().unwrap() {
+            "config" => {
+                std::fs::write(&path, input["text"].as_str().unwrap()).unwrap();
+                verifier::load_config(&path).unwrap_err()
+            }
+            "native" => native::inspect(
+                &data(&case),
+                input["version"].as_str().unwrap(),
+                input["os"].as_str().unwrap(),
+                input["arch"].as_str().unwrap(),
+            )
+            .unwrap_err(),
+            operation => panic!("unexpected retained operation {operation}"),
+        };
+        let actual = error
+            .to_string()
+            .replace(scratch.path().to_str().unwrap(), "<fixture>");
+        assert_eq!(
+            actual.as_bytes(),
+            case["expected"]["error"].as_str().unwrap().as_bytes(),
+            "{}",
+            case["id"]
+        );
+    }
+}
+
+#[test]
 fn all_native_objects_require_matching_architecture_and_identity() {
     for fixture in fixtures()
         .into_iter()
@@ -343,15 +377,37 @@ fn raw_paths_and_nested_diagnostics_keep_original_bytes() {
 
 #[test]
 fn api_authorization_preserves_header_bytes_and_loopback_is_reaped() {
-    assert_loopback_api_authorization(b"raw-\xff");
+    assert_loopback_api_authorization(b"raw-\xff", "");
 }
 
 #[test]
 fn ascii_api_authorization_reaches_loopback_and_is_reaped() {
-    assert_loopback_api_authorization(b"ascii-fixture-token");
+    assert_loopback_api_authorization(b"ascii-fixture-token", "");
 }
 
-fn assert_loopback_api_authorization(token: &[u8]) {
+#[test]
+fn raw_authorization_and_escaped_dot_paths_survive_together() {
+    assert_loopback_api_authorization(b"raw-\xff", "/%2e%2e/next%5Cpart");
+}
+
+#[test]
+fn header_serialization_trims_edges_after_raw_byte_validation() {
+    for (token, wire) in [
+        (b"token \t".as_slice(), b"Bearer token".as_slice()),
+        (b" \t", b"Bearer"),
+        (b"\tinside\ttoken\t", b"Bearer \tinside\ttoken"),
+        (b"raw\xff \t", b"Bearer raw\xff"),
+    ] {
+        assert_loopback_api_authorization_as(token, "", wire);
+    }
+}
+
+fn assert_loopback_api_authorization(token: &[u8], base_path: &str) {
+    let wire = [b"Bearer ".as_slice(), token].concat();
+    assert_loopback_api_authorization_as(token, base_path, &wire);
+}
+
+fn assert_loopback_api_authorization_as(token: &[u8], base_path: &str, wire: &[u8]) {
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
     use std::time::{Duration, Instant};
@@ -401,14 +457,11 @@ fn assert_loopback_api_authorization(token: &[u8]) {
         Ok(request)
     });
     let mut stdout = Vec::new();
-    let mut checker = verifier::Verifier::production(&mut stdout);
-    checker.client = ureq::Agent::config_builder()
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(2)))
-        .http_status_as_error(false)
-        .build()
-        .into();
-    checker.api = format!("http://{address}");
+    let mut checker = verifier::Verifier::production(&mut stdout).unwrap();
+    checker.client =
+        cron_person_verify_release::transport::Client::fixture(None, Duration::from_secs(2))
+            .unwrap();
+    checker.api = format!("http://{address}{base_path}");
     checker.token = token.to_vec();
     let result = checker.check_workflow("v1.2.3");
     let request = server.join().expect("API fixture thread panicked");
@@ -418,8 +471,9 @@ fn assert_loopback_api_authorization(token: &[u8]) {
         "joined API fixture result: {request:?}"
     );
     let request = request.expect("API request was not fully received");
+    assert!(request.starts_with(format!("GET {base_path}/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3 HTTP/1.1\r\n").as_bytes()));
     let header_name = b"authorization: ";
-    let expected = [header_name.as_slice(), b"Bearer ", token, b"\r\n"].concat();
+    let expected = [header_name.as_slice(), wire, b"\r\n"].concat();
     assert!(request.windows(expected.len()).any(|part| {
         part[..header_name.len()].eq_ignore_ascii_case(header_name)
             && part[header_name.len()..] == expected[header_name.len()..]

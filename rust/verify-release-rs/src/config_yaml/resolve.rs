@@ -1,0 +1,253 @@
+//! Scalar resolution from yaml.v3 resolve.go (LICENSE-YAML).
+use super::tree::Node;
+use crate::compat::Diagnostic;
+use base64::{
+    Engine,
+    engine::{GeneralPurpose, GeneralPurposeConfig},
+};
+use time::{Date, Month};
+
+pub(super) struct Scalar {
+    pub tag: String,
+    pub bytes: Vec<u8>,
+}
+fn timestamp(text: &str) -> bool {
+    let (date, clock) = text
+        .split_once(['T', 't', ' '])
+        .map_or((text, None), |(a, b)| (a, Some(b)));
+    let mut parts = date.split('-');
+    let Some(year) = parts
+        .next()
+        .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse::<i32>().ok())
+    else {
+        return false;
+    };
+    let component =
+        |s: &str| !s.is_empty() && s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit());
+    let Some(month) = parts
+        .next()
+        .filter(|s| component(s))
+        .and_then(|s| s.parse::<u8>().ok())
+        .and_then(|n| Month::try_from(n).ok())
+    else {
+        return false;
+    };
+    let Some(day) = parts
+        .next()
+        .filter(|s| component(s))
+        .and_then(|s| s.parse::<u8>().ok())
+    else {
+        return false;
+    };
+    if parts.next().is_some() || Date::from_calendar_date(year, month, day).is_err() {
+        return false;
+    }
+    let Some(clock) = clock else {
+        return true;
+    };
+    // The space-separated layout has no zone; T/t layouts require one.
+    let spaced = text.as_bytes().get(date.len()) == Some(&b' ');
+    let mut rest = clock;
+    for (index, limit) in [24, 60, 60].into_iter().enumerate() {
+        let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if n == 0 || n > 2 || rest[..n].parse::<u32>().map_or(true, |v| v >= limit) {
+            return false;
+        }
+        rest = &rest[n..];
+        if index < 2 {
+            let Some(tail) = rest.strip_prefix(':') else {
+                return false;
+            };
+            rest = tail;
+        }
+    }
+    if rest.starts_with(['.', ',']) && rest.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
+        rest = &rest[1..];
+        let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+        rest = &rest[n..];
+    }
+    if spaced {
+        return rest.is_empty();
+    }
+    if rest == "Z" {
+        return true;
+    }
+    let bytes = rest.as_bytes();
+    bytes.len() == 6
+        && matches!(bytes[0], b'+' | b'-')
+        && bytes[3] == b':'
+        && bytes[1..3]
+            .iter()
+            .chain(&bytes[4..6])
+            .all(u8::is_ascii_digit)
+        && rest[1..3].parse::<u32>().is_ok_and(|v| v <= 24)
+        && rest[4..6].parse::<u32>().is_ok_and(|v| v <= 60)
+}
+// Return whether an integer is representable as signed int64. yaml.v3 permits
+// uint64 literals, but explicit !!float promotes only signed integers.
+fn integer(text: &str) -> Option<bool> {
+    let negative = text.starts_with('-');
+    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let (digits, radix) = if let Some(s) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        (s, 16)
+    } else if let Some(s) = unsigned
+        .strip_prefix("0b")
+        .or_else(|| unsigned.strip_prefix("0B"))
+    {
+        (s, 2)
+    } else if let Some(s) = unsigned
+        .strip_prefix("0o")
+        .or_else(|| unsigned.strip_prefix("0O"))
+    {
+        (s, 8)
+    } else if unsigned.len() > 1 && unsigned.starts_with('0') {
+        (&unsigned[1..], 8)
+    } else {
+        (unsigned, 10)
+    };
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    let value = u64::from_str_radix(digits, radix).ok()?;
+    if negative {
+        (value <= (i64::MAX as u64 + 1)).then_some(true)
+    } else if text.starts_with('+') && value > i64::MAX as u64 {
+        None
+    } else {
+        Some(value <= i64::MAX as u64)
+    }
+}
+fn prefixed_integer(text: &str) -> Option<bool> {
+    for (prefix, radix) in [("0b", 2), ("0o", 8)] {
+        let tail = text.strip_prefix(prefix).map(str::to_owned).or_else(|| {
+            text.strip_prefix('-')
+                .and_then(|s| s.strip_prefix(prefix))
+                .map(|s| format!("-{s}"))
+        });
+        if let Some(tail) = tail {
+            if i64::from_str_radix(&tail, radix).is_ok() {
+                return Some(true);
+            }
+            if !tail.starts_with(['+', '-']) && u64::from_str_radix(&tail, radix).is_ok() {
+                return Some(false);
+            }
+        }
+    }
+    None
+}
+fn implicit(text: &str, allow_timestamp: bool) -> (&'static str, bool) {
+    match text {
+        "" | "~" | "null" | "Null" | "NULL" => return ("!!null", false),
+        "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => return ("!!bool", false),
+        ".nan" | ".NaN" | ".NAN" | ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF"
+        | "-.inf" | "-.Inf" | "-.INF" => return ("!!float", false),
+        "<<" => return ("!!merge", false),
+        _ => (),
+    }
+    if !text
+        .as_bytes()
+        .first()
+        .is_some_and(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return ("!!str", false);
+    }
+    if allow_timestamp && timestamp(text) {
+        return ("!!timestamp", false);
+    }
+    let dot = text.starts_with('.');
+    // Go's leading-dot path calls ParseFloat on the original spelling. Only
+    // its digit/sign path removes every underscore before numeric parsing.
+    if dot
+        && text.as_bytes().iter().enumerate().any(|(i, &b)| {
+            b == b'_'
+                && (i == 0
+                    || !text.as_bytes()[i - 1].is_ascii_digit()
+                    || !text.as_bytes().get(i + 1).is_some_and(u8::is_ascii_digit))
+        })
+    {
+        return ("!!str", false);
+    }
+    let plain = text.replace('_', "");
+    if let Some(signed) = integer(&plain) {
+        return ("!!int", signed);
+    }
+    // ParseFloat accepts Inf and hexadecimal syntax that YAML's decimal float
+    // regexp excludes. The character set below retains only that regexp's
+    // language; Rust's parser then verifies exponent and decimal placement.
+    if plain
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E'))
+        && plain.parse::<f64>().is_ok_and(f64::is_finite)
+    {
+        return ("!!float", false);
+    }
+    if !dot && let Some(signed) = prefixed_integer(&plain) {
+        return ("!!int", signed);
+    }
+    ("!!str", false)
+}
+pub(super) fn scalar(node: &Node) -> Result<Scalar, Diagnostic> {
+    let tag = node.tag.as_str();
+    if tag == "!!str" || node.quoted && matches!(tag, "" | "!") {
+        return Ok(Scalar {
+            tag: "!!str".into(),
+            bytes: node.value.as_bytes().to_vec(),
+        });
+    }
+    if tag == "!!binary" {
+        let input: Vec<u8> = node
+            .value
+            .bytes()
+            .filter(|&b| !matches!(b, b'\r' | b'\n'))
+            .collect();
+        let engine = GeneralPurpose::new(
+            &base64::alphabet::STANDARD,
+            GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
+        );
+        let bytes = engine
+            .decode(input)
+            .map_err(|_| Diagnostic::from("!!binary value contains invalid base64 data"))?;
+        return Ok(Scalar {
+            tag: tag.into(),
+            bytes,
+        });
+    }
+    let resolvable = matches!(
+        tag,
+        "" | "!" | "!!null" | "!!bool" | "!!int" | "!!float" | "!!timestamp"
+    );
+    if !resolvable {
+        return Ok(Scalar {
+            tag: tag.into(),
+            bytes: node.value.as_bytes().to_vec(),
+        });
+    }
+    let (resolved, signed) = implicit(&node.value, matches!(tag, "" | "!" | "!!timestamp"));
+    if !matches!(tag, "" | "!")
+        && tag != resolved
+        && !(tag == "!!float" && resolved == "!!int" && signed)
+    {
+        return Err(Diagnostic::parts([
+            b"cannot decode ".as_slice(),
+            resolved.as_bytes(),
+            b" ",
+            &[96],
+            node.value.as_bytes(),
+            &[96],
+            b" as a ",
+            tag.as_bytes(),
+        ]));
+    }
+    Ok(Scalar {
+        tag: if matches!(tag, "" | "!") {
+            resolved.into()
+        } else {
+            tag.into()
+        },
+        bytes: node.value.as_bytes().to_vec(),
+    })
+}

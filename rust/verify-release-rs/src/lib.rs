@@ -1,8 +1,16 @@
 //! Read-only verification of published release workflows, assets and executables.
+mod api_json;
 pub mod archive;
 pub mod buildinfo;
 pub mod compat;
+pub mod config_string;
+mod config_yaml;
+mod gzip_diagnostic;
+mod json_wire;
 pub mod native;
+mod proxy;
+mod timestamp;
+pub mod transport;
 pub mod verifier;
 
 use std::ffi::OsString;
@@ -41,8 +49,9 @@ pub fn run(
         let _ = writeln!(err, "usage: verify-release <tag>");
         return 2;
     };
-    let mut verifier = verifier::Verifier::production(out);
-    match verifier.verify(compat::os_bytes(tag)) {
+    let result = verifier::Verifier::production(out)
+        .and_then(|mut verifier| verifier.verify(compat::os_bytes(tag)));
+    match result {
         Ok(()) => 0,
         Err(error) => {
             let _ = err.write_all(b"FAIL: ");

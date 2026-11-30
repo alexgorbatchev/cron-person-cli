@@ -1,0 +1,275 @@
+[
+  {
+    "id": "workflow-unselected-bad-time",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "json": {
+          "workflow_runs": [
+            {
+              "id": 42,
+              "head_branch": "v1.2.3+build.1",
+              "event": "push",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            },
+            {
+              "name": "irrelevant",
+              "started_at": "bad"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "decoding /repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs: parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-missing-selected-bad-time",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "json": {
+          "workflow_runs": [
+            {
+              "id": 42,
+              "head_branch": "v1.2.3+build.1",
+              "event": "push",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "irrelevant",
+              "started_at": "bad"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "decoding /repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs: parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-json-0",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "body": "",
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "decoding /repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1: EOF",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-json-2",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "body": "bnVsbA==",
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "no release.yml run for tag v1.2.3+build.1",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-json-3",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "body": "W10=",
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "decoding /repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1: json: cannot unmarshal array into Go value of type struct { Runs []main.workflowRun \"json:\\\"workflow_runs\\\"\" }",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-json-4",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "body": "eyJ3b3JrZmxvd19ydW5zIjpudWxsfQ==",
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "no release.yml run for tag v1.2.3+build.1",
+      "stdout": "",
+      "value": null
+    }
+  },
+  {
+    "id": "workflow-json-6",
+    "input": {
+      "op": "workflow",
+      "text": "v1.2.3+build.1",
+      "token": "fixture-token"
+    },
+    "routes": {
+      "/repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1": {
+        "body": "eyJ3b3JrZmxvd19ydW5zIjpbeyJpZCI6ImJhZCJ9XX0=",
+        "status": 200
+      },
+      "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs": {
+        "json": {
+          "jobs": [
+            {
+              "name": "verify",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:01:00Z"
+            },
+            {
+              "name": "release",
+              "conclusion": "success",
+              "started_at": "2026-01-01T00:01:00Z",
+              "completed_at": "2026-01-01T00:02:00Z"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "error": "decoding /repos/alexgorbatchev/cron-person-cli/actions/workflows/release.yml/runs?branch=v1.2.3%2Bbuild.1: json: cannot unmarshal string into Go struct field workflowRun.workflow_runs.id of type int64",
+      "stdout": "",
+      "value": null
+    }
+  }
+]

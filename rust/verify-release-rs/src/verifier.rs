@@ -1,13 +1,14 @@
 //! Published-release checks in the same phases as the original verifier.
 use crate::compat::Diagnostic;
-use crate::{archive, compat, native};
+use crate::config_string::ConfigString;
+use crate::{api_json, archive, compat, native, transport};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use std::time::Instant;
+use time::OffsetDateTime;
 
 const REPO: &str = "alexgorbatchev/cron-person-cli";
 const WORKFLOW: &str = "release.yml";
@@ -15,15 +16,15 @@ const WORKFLOW: &str = "release.yml";
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Config {
-    pub project_name: String,
+    pub project_name: ConfigString,
     pub builds: Vec<Build>,
 }
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Build {
-    pub binary: String,
-    pub goos: Option<Vec<String>>,
-    pub goarch: Option<Vec<String>>,
+    pub binary: ConfigString,
+    pub goos: Option<Vec<ConfigString>>,
+    pub goarch: Option<Vec<ConfigString>>,
 }
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -35,6 +36,7 @@ pub struct Asset {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Release {
+    tag_name: String,
     assets: Vec<Asset>,
 }
 #[derive(Default, Deserialize)]
@@ -55,13 +57,210 @@ struct Runs {
 struct Job {
     name: String,
     conclusion: String,
-    started_at: Option<String>,
-    completed_at: Option<String>,
+    started_at: Option<Vec<u8>>,
+    completed_at: Option<Vec<u8>>,
 }
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Jobs {
     jobs: Vec<Job>,
+}
+
+impl api_json::Response for WorkflowRun {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let fields = match node.object(context, "main.workflowRun") {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            let name = api_json::field(&name);
+            let field = context.field("workflowRun", &name);
+            let decoded = match name.as_str() {
+                "id" => value.integer(&mut result.id, &field),
+                "head_branch" => value.string(&mut result.head_branch, &field),
+                "event" => value.string(&mut result.event, &field),
+                "conclusion" => value.string(&mut result.conclusion, &field),
+                _ => {
+                    value.discard();
+                    Ok(())
+                }
+            };
+            api_json::record(first, decoded)?;
+        }
+        Ok(())
+    }
+}
+impl api_json::Response for Asset {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let fields = match node.object(context, "main.asset") {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            let name = api_json::field(&name);
+            let field = context.field("asset", &name);
+            let decoded = match name.as_str() {
+                "name" => value.string(&mut result.name, &field),
+                "browser_download_url" => value.string(&mut result.url, &field),
+                _ => {
+                    value.discard();
+                    Ok(())
+                }
+            };
+            api_json::record(first, decoded)?;
+        }
+        Ok(())
+    }
+}
+const JOB_TYPE: &str = r#"struct { Name string "json:\"name\""; Conclusion string "json:\"conclusion\""; StartedAt time.Time "json:\"started_at\""; CompletedAt time.Time "json:\"completed_at\"" }"#;
+impl api_json::Response for Job {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let fields = match node.object(context, JOB_TYPE) {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            let name = api_json::field(&name);
+            let field = context.field("", &name);
+            let decoded = match name.as_str() {
+                "name" => value.string(&mut result.name, &field),
+                "conclusion" => value.string(&mut result.conclusion, &field),
+                "started_at" => value.timestamp(&mut result.started_at),
+                "completed_at" => value.timestamp(&mut result.completed_at),
+                _ => {
+                    value.discard();
+                    Ok(())
+                }
+            };
+            api_json::record(first, decoded)?;
+        }
+        Ok(())
+    }
+}
+fn response_list<T: api_json::Response>(
+    node: api_json::Node,
+    context: &api_json::Context,
+    ty: &str,
+    result: &mut Vec<T>,
+    first: &mut Option<Diagnostic>,
+) -> Result<(), Diagnostic> {
+    if matches!(&node, api_json::Node::Null) {
+        result.clear();
+        return Ok(());
+    }
+    let values = match node.array(context, ty) {
+        Ok(values) => values,
+        Err(error) => return api_json::record(first, Err(error)),
+    };
+    let length = values.len();
+    for (index, value) in values.enumerate() {
+        if index == result.len() {
+            result.push(T::default());
+        }
+        // Keep successful assignments even when an element saves a type error.
+        T::project(value, &mut result[index], context, first)?;
+    }
+    result.truncate(length);
+    Ok(())
+}
+impl api_json::Response for Runs {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let fields = match node.object(
+            context,
+            r#"struct { Runs []main.workflowRun "json:\"workflow_runs\"" }"#,
+        ) {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            if api_json::field(&name) == "workflow_runs" {
+                response_list(
+                    value,
+                    &context.field("", "workflow_runs"),
+                    "[]main.workflowRun",
+                    &mut result.workflow_runs,
+                    first,
+                )?;
+            } else {
+                value.discard();
+            }
+        }
+        Ok(())
+    }
+}
+impl api_json::Response for Release {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let fields = match node.object(context, "main.release") {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            let name = api_json::field(&name);
+            let field = context.field("release", &name);
+            match name.as_str() {
+                "tag_name" => api_json::record(first, value.string(&mut result.tag_name, &field))?,
+                "assets" => {
+                    response_list(value, &field, "[]main.asset", &mut result.assets, first)?
+                }
+                _ => value.discard(),
+            }
+        }
+        Ok(())
+    }
+}
+impl api_json::Response for Jobs {
+    fn project(
+        node: api_json::Node,
+        result: &mut Self,
+        context: &api_json::Context,
+        first: &mut Option<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let slice_type = format!("[]{JOB_TYPE}");
+        let root_type = format!("struct {{ Jobs {slice_type} \"json:\\\"jobs\\\"\" }}");
+        let fields = match node.object(context, &root_type) {
+            Ok(fields) => fields,
+            Err(error) => return api_json::record(first, Err(error)),
+        };
+        for (name, value) in fields {
+            if api_json::field(&name) == "jobs" {
+                response_list(
+                    value,
+                    &context.field("", "jobs"),
+                    &slice_type,
+                    &mut result.jobs,
+                    first,
+                )?;
+            } else {
+                value.discard();
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn load_config(path: &Path) -> Result<Config, Diagnostic> {
@@ -74,19 +273,13 @@ pub fn load_config(path: &Path) -> Result<Config, Diagnostic> {
     })?;
     // The original consumes one YAML document and ignores subsequent documents.
     // Null/empty input reaches configuration validation with a zero value.
-    let mut documents = serde_norway::Deserializer::from_slice(&data);
-    let first = documents
-        .next()
-        .map(Option::<Config>::deserialize)
-        .transpose()
-        .map_err(|error| {
-            Diagnostic::parts([
-                b"parsing ".as_slice(),
-                &compat::os_bytes(path.as_os_str()),
-                format!(": yaml: {error}").as_bytes(),
-            ])
-        })?;
-    let config = first.flatten().unwrap_or_default();
+    let config = crate::config_yaml::decode(&data).map_err(|error| {
+        Diagnostic::parts([
+            b"parsing ".as_slice(),
+            &compat::os_bytes(path.as_os_str()),
+            format!(": {error}").as_bytes(),
+        ])
+    })?;
     if config.project_name.is_empty() || config.builds.len() != 1 {
         return Err(Diagnostic::parts([
             compat::os_bytes(path.as_os_str()).as_slice(),
@@ -98,25 +291,16 @@ pub fn load_config(path: &Path) -> Result<Config, Diagnostic> {
 
 pub struct Verifier<'a> {
     pub api: String,
-    pub client: ureq::Agent,
+    pub client: transport::Client,
     pub token: Vec<u8>,
     pub config: PathBuf,
     pub out: &'a mut dyn Write,
 }
 
 impl<'a> Verifier<'a> {
-    pub fn production(out: &'a mut dyn Write) -> Self {
-        let tls = ureq::tls::TlsConfig::builder()
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .build();
-        let client = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(Duration::from_secs(300)))
-            .http_status_as_error(false)
-            .max_redirects(10)
-            .build()
-            .into();
-        Self {
+    pub fn production(out: &'a mut dyn Write) -> Result<Self, Diagnostic> {
+        let client = transport::Client::production()?;
+        Ok(Self {
             api: "https://api.github.com".into(),
             client,
             token: std::env::var_os("GITHUB_TOKEN")
@@ -124,7 +308,7 @@ impl<'a> Verifier<'a> {
                 .unwrap_or_default(),
             config: PathBuf::from(".goreleaser.yml"),
             out,
-        }
+        })
     }
 
     fn report(&mut self, message: impl AsRef<[u8]>) {
@@ -193,11 +377,6 @@ impl<'a> Verifier<'a> {
             .into());
         }
         let jobs: Jobs = self.get_json(&format!("/repos/{REPO}/actions/runs/{}/jobs", run.id))?;
-        // Go decodes every job timestamp before selecting either required job.
-        for job in &jobs.jobs {
-            parse_time(job.started_at.as_deref())?;
-            parse_time(job.completed_at.as_deref())?;
-        }
         let mut by_name = HashMap::new();
         for job in &jobs.jobs {
             by_name.insert(job.name.as_str(), job);
@@ -219,13 +398,15 @@ impl<'a> Verifier<'a> {
         let release_start = parse_time(release.started_at.as_deref())?;
         let release_end = parse_time(release.completed_at.as_deref())?;
         if release_start < verify_end {
-            return Err(format!(
-                "run {}: release started {}, before verify completed {}",
-                run.id,
-                time_string(release_start),
-                time_string(verify_end)
-            )
-            .into());
+            let prefix = format!("run {}: release started ", run.id);
+            let started = time_string(release_start, release.started_at.as_deref());
+            let completed = time_string(verify_end, verify.completed_at.as_deref());
+            return Err(Diagnostic::parts([
+                prefix.as_bytes(),
+                started.as_bytes(),
+                b", before verify completed ",
+                completed.as_bytes(),
+            ]));
         }
         self.report(format!(
             "workflow run {}: verify succeeded {}-{}, then release succeeded {}-{}",
@@ -247,23 +428,23 @@ impl<'a> Verifier<'a> {
     ) -> Result<(), Diagnostic> {
         let version = version.as_ref();
         let build = config.builds.first().ok_or("configuration has no build")?;
-        let mut archives = HashMap::new();
+        let mut archives = std::collections::BTreeMap::new();
         for os in build.goos.iter().flatten() {
             for arch in build.goarch.iter().flatten() {
-                let ext = if os == "windows" { ".zip" } else { ".tar.gz" };
+                let ext = if os == "windows" {
+                    b".zip".as_slice()
+                } else {
+                    b".tar.gz".as_slice()
+                };
+                let suffix = [b"_".as_slice(), os.as_bytes(), b"_", arch.as_bytes(), ext].concat();
                 archives.insert(
-                    Diagnostic::parts([
-                        config.project_name.as_bytes(),
-                        b"_",
-                        version,
-                        format!("_{os}_{arch}{ext}").as_bytes(),
-                    ])
-                    .as_bytes()
-                    .to_vec(),
+                    Diagnostic::parts([config.project_name.as_bytes(), b"_", version, &suffix])
+                        .as_bytes()
+                        .to_vec(),
                     (os, arch),
                 );
                 archives.insert(
-                    format!("{}_{os}_{arch}{ext}", config.project_name).into_bytes(),
+                    [config.project_name.as_bytes(), &suffix].concat(),
                     (os, arch),
                 );
             }
@@ -343,19 +524,21 @@ impl<'a> Verifier<'a> {
             let Some(path) = published.get(name) else {
                 continue;
             };
-            let binary = if *os == "windows" {
-                format!("{}.exe", build.binary)
+            let binary = if os.as_bytes() == b"windows" {
+                [build.binary.as_bytes(), b".exe"].concat()
             } else {
-                build.binary.clone()
+                build.binary.as_bytes().to_vec()
             };
             let extracted = go_join(
                 &go_join(&dir.join("extracted"), compat::os_string(name)),
-                &binary,
+                compat::os_string(&binary),
             );
             let check = archive::extract(path, &binary, &extracted)
                 .and_then(|()| native::check_binary(&extracted, version, os, arch))
                 .and_then(|()| {
-                    if (*os).as_str() == host_os() && (*arch).as_str() == host_arch() {
+                    if os.as_bytes() == host_os().as_bytes()
+                        && arch.as_bytes() == host_arch().as_bytes()
+                    {
                         check_running_version(&extracted, version)
                     } else {
                         Ok(())
@@ -371,54 +554,51 @@ impl<'a> Verifier<'a> {
         }
         if failures.len() == checked {
             self.report(Diagnostic::parts([
-                format!(
-                    "binaries: every archive holds {} built for its target with version ",
-                    build.binary
-                )
-                .as_bytes(),
+                b"binaries: every archive holds ".as_slice(),
+                build.binary.as_bytes(),
+                b" built for its target with version ",
                 version,
             ]));
         }
         compat::joined(failures)
     }
 
-    fn get(&self, url: &str, api: bool) -> Result<ureq::http::Response<ureq::Body>, Diagnostic> {
+    fn get(&self, url: &str, api: bool) -> Result<transport::Response, Diagnostic> {
         let authorization = if api && !self.token.is_empty() {
             let bytes = [b"Bearer ".as_slice(), &self.token].concat();
-            let value = ureq::http::HeaderValue::from_bytes(&bytes).map_err(|_| {
+            http::HeaderValue::from_bytes(&bytes).map_err(|_| {
                 format!(
                     "Get {}: net/http: invalid header field value for \"Authorization\"",
                     compat::quote(url.as_bytes())
                 )
             })?;
-            Some(value)
+            // net/http validates before textproto trims the value for the wire.
+            // Only SP/HTAB can survive validation at either edge.
+            let bytes = bytes.trim_ascii_start().trim_ascii_end();
+            Some(http::HeaderValue::from_bytes(bytes).map_err(|e| e.to_string())?)
         } else {
             None
         };
         let started = Instant::now();
-        let timeout = self.client.config().timeouts().global;
+        let timeout = self.client.timeout;
         let mut current = url.to_owned();
         let mut referer: Option<String> = None;
         let mut stripped = false;
         for sent in 1..=10 {
-            // ureq's automatic authorization policy differs from net/http's.
-            // Follow GET redirects here, retaining the original timeout budget.
-            let remaining = timeout.map(|budget| budget.saturating_sub(started.elapsed()));
-            let mut request = self
+            // Follow Go's GET redirect policy with one timeout budget.
+            let remaining = timeout.saturating_sub(started.elapsed());
+            let mut response = self
                 .client
-                .get(&current)
-                .config()
-                .max_redirects(0)
-                .timeout_global(remaining)
-                .build();
-            if !stripped && let Some(value) = &authorization {
-                request = request.header("Authorization", value.clone());
-            }
-            if let Some(value) = &referer {
-                request = request.header("Referer", value.as_str());
-            }
-            let mut response = request
-                .call()
+                .get(
+                    &current,
+                    if stripped {
+                        None
+                    } else {
+                        authorization.as_ref()
+                    },
+                    referer.as_deref(),
+                    remaining,
+                )
                 .map_err(|error| format!("Get {}: {error}", compat::quote(current.as_bytes())))?;
             if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308)
                 && let Some(location) = response.headers().get("Location")
@@ -454,33 +634,35 @@ impl<'a> Verifier<'a> {
                     .and_then(|value| value.parse::<u64>().ok())
                     .is_none_or(|length| length <= 2048)
                 {
-                    let _ = std::io::copy(
-                        &mut response.body_mut().as_reader().take(2048),
-                        &mut std::io::sink(),
-                    );
+                    let _ = std::io::copy(&mut response.by_ref().take(2048), &mut std::io::sink());
                 }
                 current = next;
                 continue;
             }
-            if response.status() != ureq::http::StatusCode::OK {
-                return Err(format!("GET {url}: {}", response.status()).into());
+            if response.status() != http::StatusCode::OK {
+                return Err(Diagnostic::parts([
+                    format!("GET {url}: ").as_bytes(),
+                    response.status_text(),
+                ]));
             }
             return Ok(response);
         }
         unreachable!("the tenth redirect returns before another request")
     }
-    fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, Diagnostic> {
+    #[cfg(feature = "characterization")]
+    pub fn fixture_get(&self, url: &str) -> Result<transport::Response, Diagnostic> {
+        self.get(url, true)
+    }
+    fn get_json<T: api_json::Response>(&self, path: &str) -> Result<T, Diagnostic> {
         let mut response = self.get(&format!("{}{path}", self.api), true)?;
-        // Decode only the first JSON value, as encoding/json.Decoder.Decode does.
-        let mut decoder = serde_json::Deserializer::from_reader(response.body_mut().as_reader());
-        T::deserialize(&mut decoder)
-            .map_err(|error| format!("decoding {path}: {}", json_error(&error)).into())
+        api_json::decode(response.by_ref())
+            .map_err(|error| error.context(format!("decoding {path}: ").as_bytes()))
     }
     fn download(&self, url: &str, path: &Path) -> Result<(), Diagnostic> {
         let mut response = self.get(url, false)?;
         let mut file =
             File::create(path).map_err(|error| compat::path_error("open", path, &error))?;
-        let copied = archive::copy_to(&mut response.body_mut().as_reader(), &mut file, path);
+        let copied = archive::copy_to(&mut response.by_ref(), &mut file, path);
         let closed = archive::close(file, path);
         let mut errors = Vec::new();
         if let Err(error) = copied {
@@ -601,14 +783,6 @@ fn redirect_referer(from: &str, to: &str) -> Result<Option<String>, Diagnostic> 
     Ok(Some(referer.replace("%25", "%")))
 }
 
-fn json_error(error: &serde_json::Error) -> String {
-    if error.is_eof() {
-        "unexpected EOF".into()
-    } else {
-        error.to_string()
-    }
-}
-
 pub fn host_os() -> &'static str {
     if cfg!(target_os = "macos") {
         "darwin"
@@ -678,25 +852,40 @@ fn exit_status(status: std::process::ExitStatus) -> String {
     format!("exit status {code}")
 }
 
-fn parse_time(value: Option<&str>) -> Result<OffsetDateTime, Diagnostic> {
+pub(crate) fn parse_time(value: Option<&[u8]>) -> Result<OffsetDateTime, Diagnostic> {
     value.map_or_else(
         || {
             OffsetDateTime::from_unix_timestamp(-62135596800)
                 .map_err(|error| error.to_string().into())
         },
-        |value| OffsetDateTime::parse(value, &Rfc3339).map_err(|error| error.to_string().into()),
+        crate::timestamp::parse_bytes,
     )
 }
 fn rfc3339(time: OffsetDateTime) -> String {
-    let time = time.replace_nanosecond(0).unwrap_or(time);
-    // Go's RFC3339 formats the zero year with four digits.
-    time.format(&Rfc3339).unwrap_or_default()
+    let offset = time.offset().whole_seconds();
+    let zone = if offset == 0 {
+        "Z".into()
+    } else {
+        let sign = if offset < 0 { '-' } else { '+' };
+        let offset = offset.unsigned_abs();
+        format!("{sign}{:02}:{:02}", offset / 3600, offset / 60 % 60)
+    };
+    // Go's Format also renders the accepted +24:00/+24:60 input offsets.
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{zone}",
+        time.year(),
+        u8::from(time.month()),
+        time.day(),
+        time.hour(),
+        time.minute(),
+        time.second()
+    )
 }
-fn time_string(time: OffsetDateTime) -> String {
+fn time_string(time: OffsetDateTime, raw: Option<&[u8]>) -> Diagnostic {
     let offset = time.offset().whole_seconds();
     let sign = if offset < 0 { '-' } else { '+' };
     let offset = offset.unsigned_abs();
-    let zone = if offset == 0 { " UTC" } else { "" };
+    let zone = crate::timestamp::zone_suffix(time, raw);
     let fraction = if time.nanosecond() == 0 {
         String::new()
     } else {
@@ -704,8 +893,8 @@ fn time_string(time: OffsetDateTime) -> String {
             .trim_end_matches('0')
             .to_owned()
     };
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}{fraction} {sign}{:02}{:02}{zone}",
+    let mut bytes = format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}{fraction} {sign}{:02}{:02} ",
         time.year(),
         u8::from(time.month()),
         time.day(),
@@ -715,6 +904,162 @@ fn time_string(time: OffsetDateTime) -> String {
         offset / 3600,
         offset / 60 % 60
     )
+    .into_bytes();
+    bytes.extend_from_slice(&zone);
+    bytes.into()
+}
+
+#[cfg(test)]
+mod response_contracts {
+    use super::*;
+    fn runs(text: &str) -> Result<Runs, Diagnostic> {
+        api_json::decode(text.as_bytes())
+    }
+    #[test]
+    fn fatal_timestamp_drains_later_deep_members_and_elements() {
+        let deep = ["[".repeat(9_998), "0".into(), "]".repeat(9_998)].concat();
+        for text in [
+            format!(r#"{{"jobs":[{{"started_at":"bad"}}],"ignored":{deep}}}"#),
+            format!(r#"{{"jobs":[{{"started_at":"bad"}},{deep}]}}"#),
+        ] {
+            assert_eq!(
+                api_json::decode::<Jobs>(text.as_bytes()).err().unwrap(),
+                api_json::time_year_error("bad")
+            );
+        }
+    }
+    #[test]
+    fn nested_context_and_saved_element_assignments_match_go() {
+        assert_eq!(
+            runs(r#"{"workflow_runs":[false]}"#).err().unwrap(),
+            "json: cannot unmarshal bool into Go struct field .workflow_runs of type main.workflowRun"
+        );
+        let result: Result<Jobs, _> = api_json::decode(br#"{"jobs":[{"name":true}]}"#.as_slice());
+        assert_eq!(
+            result.err().unwrap(),
+            "json: cannot unmarshal bool into Go struct field .jobs.name of type string"
+        );
+        use api_json::Response;
+        let node = crate::json_wire::decode(br#"{"workflow_runs":[{"id":42,"event":true}],"workflow_runs":[{"head_branch":"retained"}]}"#.as_slice()).unwrap();
+        let mut value = Runs::default();
+        let mut first = None;
+        Runs::project(node, &mut value, &api_json::Context::default(), &mut first).unwrap();
+        assert!(first.is_some());
+        assert_eq!(value.workflow_runs[0].id, 42);
+        assert_eq!(value.workflow_runs[0].head_branch, "retained");
+    }
+    #[test]
+    fn retained_r3_response_errors_keep_exact_bytes_and_decode_context() {
+        use base64::Engine;
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../tests/r3_responses.json")).unwrap();
+        assert_eq!(cases.len(), 7);
+        for case in cases {
+            let routes = case["routes"].as_object().unwrap();
+            let jobs = case["id"].as_str().unwrap().contains("bad-time");
+            let (path, route) = routes
+                .iter()
+                .find(|(path, _)| path.ends_with("/jobs") == jobs)
+                .unwrap();
+            let bytes = if let Some(body) = route["body"].as_str() {
+                base64::engine::general_purpose::STANDARD
+                    .decode(body)
+                    .unwrap()
+            } else {
+                serde_json::to_vec(&route["json"]).unwrap()
+            };
+            let result = if jobs {
+                api_json::decode::<Jobs>(bytes.as_slice()).map(|_| ())
+            } else {
+                api_json::decode::<Runs>(bytes.as_slice()).map(|_| ())
+            };
+            let actual = match result {
+                Err(error) => error.context(format!("decoding {path}: ").as_bytes()),
+                Ok(()) => Diagnostic::from(format!(
+                    "no release.yml run for tag {}",
+                    case["input"]["text"].as_str().unwrap()
+                )),
+            };
+            assert_eq!(
+                actual.as_bytes(),
+                case["expected"]["error"].as_str().unwrap().as_bytes(),
+                "{}",
+                case["id"]
+            );
+        }
+    }
+    #[test]
+    fn null_case_folding_repeated_fields_and_first_value_match_go() {
+        assert!(runs("null").unwrap().workflow_runs.is_empty());
+        assert!(
+            runs(r#"{"workflow_runs":null}"#)
+                .unwrap()
+                .workflow_runs
+                .is_empty()
+        );
+        let value = runs(r#"{"WORKFLOW_RUNS":[{"ID":42,"id":null,"head_branch":"v1","HEAD_BRANCH":"v2","event":"push"}]} ignored"#).unwrap();
+        assert_eq!(value.workflow_runs[0].id, 42);
+        assert_eq!(value.workflow_runs[0].head_branch, "v2");
+        assert_eq!(runs("").err().unwrap(), "EOF");
+        assert_eq!(runs(" \n ").err().unwrap(), "EOF");
+        assert_eq!(runs("{").err().unwrap(), "unexpected EOF");
+    }
+    #[test]
+    fn repeated_array_fields_reuse_elements_and_null_clears_the_slice() {
+        let value = runs(r#"{"workflow_runs":[{"id":42,"event":"push"},{"id":7}],"workflow_runs":[{"head_branch":"v2"}],"workflow_runs":[null]}"#).unwrap();
+        assert_eq!(value.workflow_runs.len(), 1);
+        assert_eq!(value.workflow_runs[0].id, 42);
+        assert_eq!(value.workflow_runs[0].event, "push");
+        assert_eq!(value.workflow_runs[0].head_branch, "v2");
+        assert!(
+            runs(r#"{"workflow_runs":[{"id":42}],"workflow_runs":null}"#)
+                .unwrap()
+                .workflow_runs
+                .is_empty()
+        );
+    }
+    #[test]
+    fn arrays_cannot_be_positional_structs_and_numbers_keep_wire_spelling() {
+        assert_eq!(
+            runs("[]").err().unwrap(),
+            r#"json: cannot unmarshal array into Go value of type struct { Runs []main.workflowRun "json:\"workflow_runs\"" }"#
+        );
+        assert_eq!(
+            runs(r#"{"workflow_runs":[{"id":"bad"}]}"#).err().unwrap(),
+            "json: cannot unmarshal string into Go struct field workflowRun.workflow_runs.id of type int64"
+        );
+        for number in ["1.0", "1e0", "9223372036854775808"] {
+            assert_eq!(
+                runs(&format!(r#"{{"workflow_runs":[{{"id":{number}}}]}}"#))
+                    .err()
+                    .unwrap(),
+                format!(
+                    "json: cannot unmarshal number {number} into Go struct field workflowRun.workflow_runs.id of type int64"
+                )
+            );
+        }
+    }
+    #[test]
+    fn every_timestamp_is_validated_during_decoding_including_unselected_jobs() {
+        let expected = "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"";
+        for text in [
+            r#"{"jobs":[{"name":"ignored","started_at":"bad"}]}"#,
+            r#"{"jobs":[{"name":true},{"started_at":"bad"}]}"#,
+            r#"{"jobs":[{"completed_at":"bad"},{"name":true}]}"#,
+        ] {
+            let result: Result<Jobs, _> = api_json::decode(text.as_bytes());
+            assert_eq!(result.err().unwrap(), expected);
+        }
+    }
+    #[test]
+    fn time_unmarshal_uses_raw_json_string_spelling() {
+        let text = r#"{"jobs":[{"started_at":"\u0032026-11-30T01:04:05Z"}]}"#;
+        let result: Result<Jobs, _> = api_json::decode(text.as_bytes());
+        assert_eq!(
+            result.err().unwrap(),
+            api_json::time_year_error(r"\u0032026-11-30T01:04:05Z")
+        );
+    }
 }
 
 fn path_escape(tag: &[u8]) -> String {

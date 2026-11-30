@@ -282,6 +282,12 @@ pub fn os_string(value: &[u8]) -> std::ffi::OsString {
 }
 
 pub fn io_text(error: &std::io::Error) -> Diagnostic {
+    if let Some(failure) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<crate::transport::Failure>())
+    {
+        return failure.diagnostic();
+    }
     if let Some(diagnostic) = error
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<Diagnostic>())

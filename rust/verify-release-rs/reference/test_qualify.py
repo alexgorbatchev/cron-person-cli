@@ -1,5 +1,6 @@
 """Hermetic controller checks; these establish no Rust or Go parity."""
 import importlib.util
+import copy
 import http.client
 import io
 import json
@@ -7,6 +8,7 @@ from pathlib import Path
 import struct
 import sys
 import tarfile
+import tempfile
 import unittest
 import urllib.request
 import urllib.parse
@@ -19,6 +21,69 @@ spec.loader.exec_module(qualify)
 
 
 class FixtureContracts(unittest.TestCase):
+    def test_reference_capture_precedes_build_and_pins_returned_environment(self):
+        calls = []
+        identity = {"synthetic": "capture plumbing only"}
+        def capture(command, environment):
+            self.assertEqual(environment["GOTOOLCHAIN"], "local")
+            calls.append("capture")
+            environment["GOROOT"] = "/captured-reference-root"
+            return identity
+        def command(run, name, argv, **options):
+            self.assertEqual(calls[0], "capture")
+            self.assertEqual(run.env["GOROOT"], "/captured-reference-root")
+            calls.append(name)
+            if name == "build-go-reference":
+                Path(argv[argv.index("-o") + 1]).write_bytes(b"synthetic executable identity")
+            return b"synthetic tool receipt\n"
+        with tempfile.TemporaryDirectory(prefix="verifier-build-capture-test-") as temporary:
+            directory = Path(temporary)
+            with mock.patch.object(qualify.HISTORY, "capture", side_effect=capture), mock.patch.object(
+                    qualify.NATIVE.Run, "command", command):
+                build = qualify.build_go(directory)
+            self.assertEqual(calls, ["capture", "build-go-reference", "go-reference-version", "go-reference-build-info"])
+            self.assertEqual(build["receipt"]["timezone_build"], identity)
+            self.assertEqual(build["environment"]["GOROOT"], "/captured-reference-root")
+            self.assertEqual(json.loads((directory / "build-evidence/timezone-build.json").read_text()), identity)
+
+    def test_failed_reference_identity_prevents_building_or_copying_source(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-build-capture-reject-test-") as temporary:
+            directory = Path(temporary)
+            with mock.patch.object(qualify.HISTORY, "capture", side_effect=ValueError("wrong reference")), mock.patch.object(
+                    qualify.NATIVE.Run, "command") as command:
+                with self.assertRaisesRegex(ValueError, "wrong reference"):
+                    qualify.build_go(directory)
+            command.assert_not_called()
+            self.assertFalse((directory / "main.go").exists())
+
+    def test_only_demonstrated_missing_inventory_allows_error_line_permutation(self):
+        case = copy.deepcopy(qualify.unordered_fixture())
+        messages = ["missing asset checksums.txt"] + [
+            f"missing asset demo{version}_{os_name}_{arch}.tar.gz"
+            for version in ("", "_" + qualify.VERSION)
+            for os_name in ("linux", "darwin") for arch in ("amd64", "arm64")]
+        first = {"id": case["id"], "reply": {"error": "\n".join(messages), "stdout": "", "value": None}, "requests": []}
+        other = copy.deepcopy(first)
+        other["reply"]["error"] = "\n".join(reversed(messages))
+        self.assertTrue(qualify.equivalent(case, first, other))
+        self.assertNotEqual(first, other)
+        for error in ["\n".join(messages[:-1]), "\n".join(messages + [messages[0]]),
+                      "\n".join(messages).replace("missing asset", "missing  asset", 1),
+                      "\n".join(messages) + "\n", "\r\n".join(messages)]:
+            bad = copy.deepcopy(other)
+            bad["reply"]["error"] = error
+            self.assertFalse(qualify.equivalent(case, first, bad))
+        for field, value in [("stdout", "ok\n"), ("value", 1), ("status", 0)]:
+            bad = copy.deepcopy(other)
+            bad["reply"][field] = value
+            self.assertFalse(qualify.equivalent(case, first, bad))
+        bad = copy.deepcopy(other)
+        bad["requests"] = [{"path": "/unexpected"}]
+        self.assertFalse(qualify.equivalent(case, first, bad))
+        for changed in [dict(case, id="different"), dict(case, ordering_probe=False),
+                        dict(case, input=dict(case["input"], version="2.0.0"))]:
+            self.assertFalse(qualify.equivalent(changed, first, other))
+
     def test_corpus_is_unique_and_complete(self):
         corpus = qualify.cases()
         self.assertEqual(len({case["id"] for case in corpus}), len(corpus))
@@ -26,6 +91,38 @@ class FixtureContracts(unittest.TestCase):
         self.assertTrue(all("input" in case for case in corpus))
         self.assertTrue(any(case.get("ordering_probe") for case in corpus))
         self.assertEqual(qualify.cases(), corpus)
+
+    def test_review_boundaries_are_separate_frozen_raw_inputs(self):
+        module = qualify.review_module()
+        corpus = module.cases(vars(qualify))
+        self.assertEqual(len(corpus), 82)
+        self.assertEqual(len({case["id"] for case in corpus}), 82)
+        self.assertFalse({case["id"] for case in corpus} & {case["id"] for case in qualify.cases()})
+        cases = {case["id"]: case for case in corpus}
+        self.assertEqual(qualify.base64.b64decode(cases["review-token-3"]["input"]["raw_token"]), b"raw\xff \t")
+        raw = next(route["body"] for route in cases["review-json-raw-string"]["routes"].values() if "body" in route)
+        self.assertIn(b"\xff\xe2\x82", qualify.base64.b64decode(raw))
+        corpus[0]["input"]["unexpected"] = "mutation"
+        self.assertNotEqual(module.cases(vars(qualify)), corpus)
+
+    def test_proxy_wire_capture_and_actual_short_body_are_retained(self):
+        routes = {"__observe_wire": True, "/short": {"body": qualify.encoded(b"partial"), "declared_length": 99}}
+        with qualify.serving(routes) as (api, requests):
+            address = urllib.parse.urlsplit(api)
+            connection = http.client.HTTPConnection(address.hostname, address.port, timeout=3)
+            try:
+                connection.putrequest("GET", "http://api.verifier.test/short")
+                connection.putheader("Authorization", b"Bearer raw\xff")
+                connection.endheaders()
+                response = connection.getresponse()
+                with self.assertRaises(http.client.IncompleteRead) as failure:
+                    response.read()
+                self.assertEqual(failure.exception.partial, b"partial")
+                self.assertEqual(qualify.base64.b64decode(requests[0]["authorization_bytes"]), b"Bearer raw\xff")
+                self.assertEqual(requests[0]["path"], "http://api.verifier.test/short")
+                response.close()
+            finally:
+                connection.close()
 
     def test_six_formats_and_identities(self):
         for (os_name, arch), triple in qualify.TARGETS.items():

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import contextlib
+import copy
 import ctypes
 import json
 import os
@@ -40,11 +41,111 @@ def records(path, values):
 
 
 class ReplayContracts(unittest.TestCase):
+    """Synthetic replies test evidence rejection, never application behavior."""
+    def test_all_corpora_require_the_same_valid_captured_timezone_identity(self):
+        identity = {"synthetic": "capture equality guard only"}
+        receipt = {"timezone_build": identity, "binary_sha256": "2" * 64}
+        children = ("review-boundaries", "yaml-boundaries", "network-boundaries", "gzip-boundaries", "gzip-window-boundaries")
+        with tempfile.TemporaryDirectory(prefix="verifier-capture-proof-test-") as temporary:
+            directory = Path(temporary)
+            controller.write_json(directory / "provenance.json", receipt)
+            for name in children:
+                (directory / name).mkdir()
+                controller.write_json(directory / name / "provenance.json", {"go": receipt})
+            with mock.patch.object(controller.HISTORY, "validate_identity") as validate:
+                controller.require_timezone_replay(directory, identity)
+                self.assertEqual(validate.call_count, 7)
+                for name in children:
+                    path = directory / name / "provenance.json"
+                    for field, value in (("timezone_build", {}), ("binary_sha256", "3" * 64)):
+                        controller.write_json(path, {"go": dict(receipt, **{field: value})})
+                        with self.subTest(name=name, field=field), self.assertRaisesRegex(RuntimeError, "differs"):
+                            controller.require_timezone_replay(directory, identity)
+                    controller.write_json(path, {"go": receipt})
+            with mock.patch.object(controller.HISTORY, "validate_identity", side_effect=ValueError("invalid capture")):
+                with self.assertRaisesRegex(ValueError, "invalid capture"):
+                    controller.require_timezone_replay(directory, identity)
+
+    def test_host_resolution_retains_old_and_new_lockfiles_before_freezing(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-lock-test-") as temporary:
+            root = Path(temporary)
+            crate, evidence = root / "crate", root / "evidence"
+            crate.mkdir()
+            evidence.mkdir()
+            lock = crate / "Cargo.lock"
+            lock.write_bytes(b"old graph\n")
+            def command(name, argv, timeout, env):
+                self.assertEqual(name, "resolve-lockfile")
+                self.assertEqual(argv, ["cargo", "generate-lockfile"])
+                self.assertEqual((evidence / "Cargo.previous.lock").read_bytes(), b"old graph\n")
+                lock.write_bytes(b"resolved graph\n")
+            run = SimpleNamespace(state=evidence, command=command)
+            with mock.patch.object(controller, "CRATE", crate):
+                actual = controller.resolve_lock(run, lambda verb: ["cargo", verb], {})
+                controller.require_lock(actual)
+                lock.write_bytes(b"mutated graph\n")
+                with self.assertRaisesRegex(RuntimeError, "changed after retention"):
+                    controller.require_lock(actual)
+            self.assertEqual((evidence / "Cargo.lock").read_bytes(), b"resolved graph\n")
+            proof = json.loads((evidence / "lockfile.json").read_text())
+            self.assertTrue(proof["resolution_complete"])
+            self.assertEqual(proof["sha256"], proof["retained_sha256"])
+            self.assertNotEqual(proof["sha256"], proof["previous_sha256"])
+
+    def test_failed_resolution_preserves_both_states_and_cannot_continue(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-lock-failure-test-") as temporary:
+            root = Path(temporary)
+            crate, evidence = root / "crate", root / "evidence"
+            crate.mkdir()
+            evidence.mkdir()
+            lock = crate / "Cargo.lock"
+            lock.write_bytes(b"prior\n")
+            def command(*_):
+                lock.write_bytes(b"partial\n")
+                raise RuntimeError("registry unavailable")
+            run = SimpleNamespace(state=evidence, command=command)
+            with mock.patch.object(controller, "CRATE", crate):
+                with self.assertRaisesRegex(RuntimeError, "registry unavailable"):
+                    controller.resolve_lock(run, lambda verb: ["cargo", verb], {})
+            self.assertEqual((evidence / "Cargo.previous.lock").read_bytes(), b"prior\n")
+            self.assertEqual((evidence / "Cargo.lock").read_bytes(), b"partial\n")
+            self.assertFalse(json.loads((evidence / "lockfile.json").read_text())["resolution_complete"])
+
+    def test_controller_accepts_only_exact_missing_inventory_permutation(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
+            directory = Path(temporary)
+            output, sources = self.replay(directory)
+            inputs = controller.read_records(directory / "inputs.jsonl")
+            case = reference.unordered_fixture()
+            index = next(i for i, value in enumerate(inputs) if value == case)
+            lines = ["missing asset checksums.txt"] + [
+                f"missing asset demo{version}_{os_name}_{arch}.tar.gz"
+                for version in ("", "_" + reference.VERSION)
+                for os_name in ("linux", "darwin") for arch in ("amd64", "arm64")]
+            output[index] = {"id": case["id"], "reply": {"error": "\n".join(lines), "stdout": "", "value": None}, "requests": []}
+            records(directory / "original-1.jsonl", output)
+            original = (directory / "original-1.jsonl").read_bytes()
+            output[index]["reply"]["error"] = "\n".join(reversed(lines))
+            records(directory / "original-2.jsonl", output)
+            records(directory / "candidate.jsonl", output)
+            controller.require_replay(directory, sources)
+            self.assertEqual((directory / "original-1.jsonl").read_bytes(), original)
+            output[index]["reply"]["error"] += "\n" + lines[0]
+            records(directory / "candidate.jsonl", output)
+            controller.write_json(directory / "diff.json", {"cases": len(output), "differences": [case["id"]], "unstable_originals": []})
+            with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
+                controller.require_replay(directory, sources)
+
     def replay(self, directory):
-        inputs = [{"id": f"case-{index}", "input": {"op": "fixture"}}
-                  for index in range(controller.CASE_COUNT)]
+        inputs = reference.cases()
         output = [{"id": row["id"], "reply": {"error": "second\nfirst", "value": None}, "requests": []}
                   for row in inputs]
+        for row in output:
+            if row["id"] == "assets-multiple-missing":
+                row["reply"]["error"] = "\n".join(["missing asset checksums.txt"] + [
+                    f"missing asset demo{version}_{os_name}_{arch}.tar.gz"
+                    for version in ("", "_" + reference.VERSION)
+                    for os_name in ("linux", "darwin") for arch in ("amd64", "arm64")])
         records(directory / "inputs.jsonl", inputs)
         for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
             records(directory / name, output)
@@ -80,8 +181,8 @@ class ReplayContracts(unittest.TestCase):
             output, sources = self.replay(directory)
             output[0]["reply"]["error"] = "first\nsecond"
             records(directory / "original-2.jsonl", output)
-            controller.write_json(directory / "stability.json", {"cases": len(output), "unstable": ["case-0"], "ordering_waivers": []})
-            controller.write_json(directory / "diff.json", {"cases": len(output), "differences": [], "unstable_originals": ["case-0"]})
+            controller.write_json(directory / "stability.json", {"cases": len(output), "unstable": [output[0]["id"]], "ordering_waivers": []})
+            controller.write_json(directory / "diff.json", {"cases": len(output), "differences": [], "unstable_originals": [output[0]["id"]]})
             with self.assertRaisesRegex(RuntimeError, "1 unstable originals, 0 native differences"):
                 controller.require_replay(directory, sources)
             self.assertEqual(controller.read_records(directory / "original-2.jsonl")[0]["reply"]["error"], "first\nsecond")
@@ -94,7 +195,7 @@ class ReplayContracts(unittest.TestCase):
             records(directory / "candidate.jsonl", output)
             with self.assertRaisesRegex(RuntimeError, "summary does not match"):
                 controller.require_replay(directory, sources)
-            controller.write_json(directory / "diff.json", {"cases": len(output), "differences": ["case-0"], "unstable_originals": []})
+            controller.write_json(directory / "diff.json", {"cases": len(output), "differences": [output[0]["id"]], "unstable_originals": []})
             with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
                 controller.require_replay(directory, sources)
 
@@ -107,6 +208,365 @@ class ReplayContracts(unittest.TestCase):
             records(directory / "inputs.jsonl", controller.read_records(directory / "inputs.jsonl")[:-1])
             with self.assertRaisesRegex(RuntimeError, "input count"):
                 controller.require_replay(directory, sources)
+
+    def test_same_ids_do_not_let_changed_original_inputs_pass(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-input-identity-") as temporary:
+            directory = Path(temporary)
+            _, sources = self.replay(directory)
+            inputs = controller.read_records(directory / "inputs.jsonl")
+            inputs[0]["input"]["unrecognized_test_mutation"] = True
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ from the current original corpus"):
+                controller.require_replay(directory, sources)
+
+
+class YamlBoundaryContracts(unittest.TestCase):
+    """Synthetic replies exercise guards, never stand in for original behavior."""
+
+    def replay(self, directory):
+        inputs = controller.yaml_module().cases()
+        records(directory / "inputs.jsonl", inputs)
+        output = [{"id": row["id"], "reply": {"error": "one\ntwo", "value": None}, "requests": []}
+                  for row in inputs]
+        for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
+            records(directory / name, output)
+        controller.write_json(directory / "diff.json", {
+            "cases": 94, "differences": [], "unstable_originals": [], "ordering_waivers": []})
+        sources = controller.source_identity()
+        go = {name: sources[name] for name in (
+            "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+            "rust/verify-release-rs/reference/adapter.go.txt")}
+        controller.write_json(directory / "provenance.json", {
+            "go": {"sources": go, "binary_sha256": "2" * 64},
+            "generator_sha256": sources["rust/verify-release-rs/reference/yaml_boundaries.py"],
+            "inputs_sha256": sources["rust/verify-release-rs/tests/yaml_boundaries.inputs.jsonl"],
+        })
+        return inputs, output, sources
+
+    def test_partial_repeated_and_reordered_observations_are_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
+            directory = Path(temporary)
+            _, output, sources = self.replay(directory)
+            controller.require_yaml(directory, sources)
+            for rows in (output[:-1], [output[0], *output[:-1]], list(reversed(output))):
+                records(directory / "candidate.jsonl", rows)
+                with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
+                    controller.require_yaml(directory, sources)
+
+    def test_full_diagnostics_have_no_ordering_or_summary_exception(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            output[0]["reply"]["error"] = "two\none"
+            records(directory / "candidate.jsonl", output)
+            with self.assertRaisesRegex(RuntimeError, "summary differs"):
+                controller.require_yaml(directory, sources)
+            controller.write_json(directory / "diff.json", {
+                "cases": 94, "differences": [inputs[0]["id"]], "unstable_originals": [], "ordering_waivers": []})
+            with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
+                controller.require_yaml(directory, sources)
+
+    def test_input_bytes_and_reference_provenance_are_required(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
+            directory = Path(temporary)
+            inputs, _, sources = self.replay(directory)
+            inputs[0]["input"]["data"] = "AA=="
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ"):
+                controller.require_yaml(directory, sources)
+            records(directory / "inputs.jsonl", controller.yaml_module().cases())
+            provenance = json.loads((directory / "provenance.json").read_text())
+            for key in ("go", "generator_sha256", "inputs_sha256"):
+                changed = dict(provenance)
+                changed.pop(key)
+                controller.write_json(directory / "provenance.json", changed)
+                with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                    controller.require_yaml(directory, sources)
+
+
+class NetworkBoundaryContracts(unittest.TestCase):
+    """Synthetic observations test evidence rejection, never network parity."""
+
+    def replay(self, directory):
+        inputs = reference.review_module().network_cases(vars(reference))
+        records(directory / "inputs.jsonl", inputs)
+        output = [{"id": row["id"], "reply": {"error": "first\nsecond", "stdout": ""},
+                   "requests": []} for row in inputs]
+        for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
+            records(directory / name, output)
+        controller.write_json(directory / "diff.json", {
+            "cases": len(inputs), "differences": [], "unstable_originals": [], "ordering_waivers": []})
+        sources = controller.source_identity()
+        go = {name: sources[name] for name in (
+            "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+            "rust/verify-release-rs/reference/adapter.go.txt")}
+        controller.write_json(directory / "provenance.json", {
+            "go": {"sources": go, "binary_sha256": "2" * 64},
+            "generator_sha256": sources["rust/verify-release-rs/reference/review_boundaries.py"],
+            "qualify_sha256": sources["rust/verify-release-rs/reference/qualify.py"],
+            "inputs_sha256": controller.digest(directory / "inputs.jsonl"),
+        })
+        return inputs, output, sources
+
+    def test_all_wire_inputs_and_ordered_replies_are_required(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-network-proof-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            controller.require_network(directory, sources)
+            for rows in (output[:-1], [output[0], *output[:-1]], list(reversed(output))):
+                records(directory / "candidate.jsonl", rows)
+                with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
+                    controller.require_network(directory, sources)
+            records(directory / "candidate.jsonl", output)
+            inputs[0]["input"]["unexpected"] = "mutated"
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ"):
+                controller.require_network(directory, sources)
+
+    def test_network_errors_and_unstable_originals_cannot_be_summary_waived(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-network-proof-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            changed = copy.deepcopy(output)
+            changed[0]["reply"]["error"] = "second\nfirst"
+            records(directory / "candidate.jsonl", changed)
+            with self.assertRaisesRegex(RuntimeError, "summary differs"):
+                controller.require_network(directory, sources)
+            controller.write_json(directory / "diff.json", {
+                "cases": len(inputs), "differences": [inputs[0]["id"]],
+                "unstable_originals": [], "ordering_waivers": []})
+            with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
+                controller.require_network(directory, sources)
+            records(directory / "candidate.jsonl", output)
+            records(directory / "original-2.jsonl", changed)
+            controller.write_json(directory / "diff.json", {
+                "cases": len(inputs), "differences": [],
+                "unstable_originals": [inputs[0]["id"]], "ordering_waivers": []})
+            with self.assertRaisesRegex(RuntimeError, "1 unstable originals, 0 native differences"):
+                controller.require_network(directory, sources)
+
+    def test_reference_generators_and_raw_inputs_must_have_current_hashes(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-network-proof-test-") as temporary:
+            directory = Path(temporary)
+            _, _, sources = self.replay(directory)
+            original = json.loads((directory / "provenance.json").read_text())
+            for key in ("go", "generator_sha256", "qualify_sha256", "inputs_sha256"):
+                changed = copy.deepcopy(original)
+                changed[key] = {} if key == "go" else "0" * 64
+                controller.write_json(directory / "provenance.json", changed)
+                with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                    controller.require_network(directory, sources)
+
+
+class GzipBoundaryContracts(unittest.TestCase):
+    """Synthetic replies prove evidence rejection, never decoder compatibility."""
+
+    def replay(self, directory, *, window=False):
+        module = reference.gzip_module()
+        inputs = module.window_cases() if window else module.cases()
+        (directory / "inputs.jsonl").write_bytes((module.WINDOW_INPUTS if window else module.INPUTS).read_bytes())
+        output = [{"id": row["id"], "reply": {"error": "first\nsecond", "value": ""},
+                   "requests": []} for row in inputs]
+        for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
+            records(directory / name, output)
+        controller.write_json(directory / "diff.json", {
+            "cases": len(inputs), "differences": [], "unstable_originals": [], "ordering_waivers": []})
+        sources = controller.source_identity()
+        go = {name: sources[name] for name in (
+            "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+            "rust/verify-release-rs/reference/adapter.go.txt")}
+        controller.write_json(directory / "provenance.json", {
+            "go": {"sources": go, "binary_sha256": "2" * 64}, "candidate_sha256": "3" * 64,
+            "generator_sha256": sources["rust/verify-release-rs/reference/gzip_boundaries.py"],
+            "qualify_sha256": sources["rust/verify-release-rs/reference/qualify.py"],
+            "inputs_sha256": controller.digest(directory / "inputs.jsonl"),
+            "source_sha256": {name: sources[name] for name in module.SOURCES},
+        })
+        return inputs, output, sources
+
+    def test_window_partial_body_and_exact_input_are_required_separately(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-gzip-window-proof-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory, window=True)
+            controller.require_gzip(directory, sources, "3" * 64, window=True)
+            for records_to_remove in ([], [output[0], output[0]]):
+                records(directory / "candidate.jsonl", records_to_remove)
+                with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
+                    controller.require_gzip(directory, sources, "3" * 64, window=True)
+            truncated = copy.deepcopy(output)
+            truncated[0]["reply"]["value"] = "shorter partial body"
+            records(directory / "candidate.jsonl", truncated)
+            controller.write_json(directory / "diff.json", {
+                "cases": 1, "differences": [inputs[0]["id"]], "unstable_originals": [], "ordering_waivers": []})
+            with self.assertRaisesRegex(RuntimeError, "1 native differences"):
+                controller.require_gzip(directory, sources, "3" * 64, window=True)
+            inputs[0]["routes"]["/"]["raw_response"] = ""
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ"):
+                controller.require_gzip(directory, sources, "3" * 64, window=True)
+
+    def test_inputs_and_complete_observations_cannot_be_replaced(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-gzip-proof-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            controller.require_gzip(directory, sources, "3" * 64)
+            for rows in (output[:-1], [output[0], *output[:-1]], list(reversed(output))):
+                records(directory / "candidate.jsonl", rows)
+                with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
+                    controller.require_gzip(directory, sources, "3" * 64)
+            records(directory / "candidate.jsonl", output)
+            inputs[0]["input"]["timeout_ms"] += 1
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ"):
+                controller.require_gzip(directory, sources, "3" * 64)
+
+    def test_errors_and_original_instability_are_never_waived(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-gzip-proof-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            changed = copy.deepcopy(output)
+            changed[0]["reply"]["error"] = "second\nfirst"
+            for target in ("candidate.jsonl", "original-2.jsonl"):
+                records(directory / target, changed)
+                with self.assertRaisesRegex(RuntimeError, "summary differs"):
+                    controller.require_gzip(directory, sources, "3" * 64)
+                controller.write_json(directory / "diff.json", {
+                    "cases": len(inputs), "ordering_waivers": [],
+                    "differences": [inputs[0]["id"]] if target == "candidate.jsonl" else [],
+                    "unstable_originals": [inputs[0]["id"]] if target == "original-2.jsonl" else []})
+                with self.assertRaisesRegex(RuntimeError, "boundaries:"):
+                    controller.require_gzip(directory, sources, "3" * 64)
+                records(directory / target, output)
+                controller.write_json(directory / "diff.json", {
+                    "cases": len(inputs), "ordering_waivers": [], "differences": [], "unstable_originals": []})
+
+    def test_provenance_binds_both_executables_and_all_integrated_sources(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-gzip-proof-test-") as temporary:
+            directory = Path(temporary)
+            _, _, sources = self.replay(directory)
+            original = json.loads((directory / "provenance.json").read_text())
+            for key in original:
+                changed = copy.deepcopy(original)
+                changed.pop(key)
+                controller.write_json(directory / "provenance.json", changed)
+                with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                    controller.require_gzip(directory, sources, "3" * 64)
+            controller.write_json(directory / "provenance.json", original)
+            with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                controller.require_gzip(directory, sources, "4" * 64)
+
+
+class ReviewBoundaryContracts(unittest.TestCase):
+    """Synthetic replies test rejection guards; they are never oracle evidence."""
+
+    def replay(self, directory):
+        inputs = reference.review_module().cases(vars(reference))
+        records(directory / "inputs.jsonl", inputs)
+        output = [{"id": row["id"], "reply": {"error": "first\nsecond", "stdout": "", "value": None}, "requests": []}
+                  for row in inputs]
+        for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
+            records(directory / name, output)
+        controller.write_json(directory / "diff.json", {"cases": len(inputs), "differences": [], "unstable_originals": [], "ordering_waivers": []})
+        sources = controller.source_identity()
+        go = {name: sources[name] for name in ("scripts/verify-release/main.go", "scripts/verify-release/native.go",
+                                               "rust/verify-release-rs/reference/adapter.go.txt")}
+        controller.write_json(directory / "provenance.json", {
+            "go": {"sources": go, "binary_sha256": "2" * 64},
+            "generator_sha256": sources["rust/verify-release-rs/reference/review_boundaries.py"],
+            "inputs_sha256": sources["rust/verify-release-rs/tests/review_boundaries.inputs.jsonl"],
+        })
+        return inputs, output, sources
+
+    def test_separate_corpus_requires_full_ordered_observations(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-review-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            self.assertEqual(len(inputs), 82)
+            self.assertFalse({row["id"] for row in inputs} & {row["id"] for row in reference.cases()})
+            controller.require_review(directory, sources)
+            for broken in (output[:-1], [output[0], *output[:-1]], list(reversed(output))):
+                records(directory / "candidate.jsonl", broken)
+                with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
+                    controller.require_review(directory, sources)
+
+    def test_boundary_errors_have_no_unordered_or_summary_exception(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-review-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            output[0]["reply"]["error"] = "second\nfirst"
+            records(directory / "candidate.jsonl", output)
+            with self.assertRaisesRegex(RuntimeError, "summary differs"):
+                controller.require_review(directory, sources)
+            controller.write_json(directory / "diff.json", {"cases": len(inputs), "differences": [inputs[0]["id"]],
+                                  "unstable_originals": [], "ordering_waivers": []})
+            with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
+                controller.require_review(directory, sources)
+
+    def test_boundary_input_bytes_and_provenance_are_bound(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-review-test-") as temporary:
+            directory = Path(temporary)
+            inputs, _, sources = self.replay(directory)
+            inputs[0]["input"]["unexpected"] = "mutated"
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "inputs differ"):
+                controller.require_review(directory, sources)
+            records(directory / "inputs.jsonl", reference.review_module().cases(vars(reference)))
+            original = json.loads((directory / "provenance.json").read_text())
+            for key in ("generator_sha256", "inputs_sha256", "go"):
+                provenance = copy.deepcopy(original)
+                provenance[key] = {} if key == "go" else "0" * 64
+                controller.write_json(directory / "provenance.json", provenance)
+                with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                    controller.require_review(directory, sources)
+
+
+class DecoderBackendContracts(unittest.TestCase):
+    def metadata(self):
+        return {"packages": [
+            {"id": "verifier", "name": "cron-person-verify-release", "version": "0.1.0",
+             "manifest_path": str(controller.MANIFEST)},
+            {"id": "flate", "name": "flate2", "version": "1.1.11"},
+            {"id": "miniz", "name": "miniz_oxide", "version": "0.9.1"},
+        ], "resolve": {"root": "verifier", "nodes": [
+            {"id": "verifier", "features": [], "deps": [{"name": "flate2", "pkg": "flate"}]},
+            {"id": "flate", "features": ["rust_backend", "miniz_oxide", "any_impl"],
+             "deps": [{"name": "miniz_oxide", "pkg": "miniz"}]},
+            {"id": "miniz", "features": [], "deps": []},
+        ]}}
+
+    def test_resolved_backend_and_metadata_hash_are_retained(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-decoder-test-") as temporary:
+            output = json.dumps(self.metadata()).encode()
+            run = SimpleNamespace(state=Path(temporary), command=mock.Mock(return_value=output))
+            proof = controller.retain_decoder_backend(run, lambda verb, *args: ["cargo", verb, *args])
+            self.assertEqual(proof["backend"], "miniz")
+            self.assertEqual(proof["features"], ["any_impl", "miniz_oxide", "rust_backend"])
+            self.assertEqual(len(proof["metadata_sha256"]), 64)
+            self.assertEqual(json.loads((run.state / "decoder-backend.json").read_text()), proof)
+            run.command.assert_called_once_with("resolved-decoder-metadata", [
+                "cargo", "metadata", "--locked", "--offline", "--all-features", "--format-version=1"])
+
+    def test_unified_alternative_backend_missing_edges_and_versions_are_refused(self):
+        for mutation in ("ffi", "zlib-rs", "missing-miniz", "flate-version", "miniz-version", "foreign-root", "missing-root-edge"):
+            with self.subTest(mutation=mutation):
+                metadata = self.metadata()
+                nodes = metadata["resolve"]["nodes"]
+                if mutation == "ffi":
+                    nodes[1]["features"] += ["any_zlib", "any_c_zlib", "zlib"]
+                elif mutation == "zlib-rs":
+                    nodes[1]["features"] += ["any_zlib", "zlib-rs"]
+                elif mutation == "missing-miniz":
+                    nodes[1]["deps"] = []
+                elif mutation == "flate-version":
+                    metadata["packages"][1]["version"] = "1.1.12"
+                elif mutation == "miniz-version":
+                    metadata["packages"][2]["version"] = "0.9.2"
+                elif mutation == "foreign-root":
+                    metadata["packages"][0]["manifest_path"] = str(controller.ROOT / "other/Cargo.toml")
+                else:
+                    nodes[0]["deps"] = []
+                with self.assertRaises(RuntimeError):
+                    controller.decoder_backend(json.dumps(metadata).encode())
 
 
 class CargoAttributionContracts(unittest.TestCase):
@@ -200,7 +660,7 @@ class TransportContracts(unittest.TestCase):
             "import importlib.util,pathlib,sys\n"
             f"s=importlib.util.spec_from_file_location('q',{str(Path(reference.__file__))!r});q=importlib.util.module_from_spec(s);s.loader.exec_module(q)\n"
             f"q.ROOT=pathlib.Path({str(directory)!r})\n"
-            "def fake_build(destination):\n"
+            "def fake_build(destination, **_):\n"
             f" p=destination/'fixture';p.write_text({child_source!r});p.chmod(0o700);return {{'binary':str(p),'receipt':{{'fixture_only':True}}}}\n"
             "q.build_go=fake_build\n"
             f"q.cases=lambda:{self.cases!r}\n"

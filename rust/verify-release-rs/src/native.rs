@@ -134,15 +134,144 @@ fn architecture(
     }
 }
 
+fn elf_name(value: u64, names: &[(u64, &str)]) -> String {
+    if let Some((_, name)) = names.iter().find(|(n, _)| *n == value) {
+        return (*name).into();
+    }
+    names.iter().rev().find(|(n, _)| *n < value).map_or_else(
+        || value.to_string(),
+        |(n, name)| format!("{name}+{}", value - n),
+    )
+}
+
+// Adapt debug/elf's header-error precedence before object validates the full
+// executable. This is a diagnostic boundary, not a replacement object decoder.
+fn elf_header(data: &[u8]) -> Result<(), Diagnostic> {
+    if data.len() < 16 {
+        return Err("EOF".into());
+    }
+    let (header, phoff, phsize, phnum, shoff, shnum, word, minimum) = match data[4] {
+        1 => (52, 28, 42, 44, 32, 48, 4, 32),
+        2 => (64, 32, 54, 56, 40, 60, 8, 56),
+        class => {
+            return Err(format!(
+                "unknown ELF class '{}' in record at byte 0x0",
+                elf_name(
+                    u64::from(class),
+                    &[(0, "ELFCLASSNONE"), (1, "ELFCLASS32"), (2, "ELFCLASS64")]
+                )
+            )
+            .into());
+        }
+    };
+    if !matches!(data[5], 1 | 2) {
+        return Err(format!(
+            "unknown ELF data encoding '{}' in record at byte 0x0",
+            elf_name(
+                u64::from(data[5]),
+                &[(0, "ELFDATANONE"), (1, "ELFDATA2LSB"), (2, "ELFDATA2MSB")]
+            )
+        )
+        .into());
+    }
+    if data[6] != 1 {
+        return Err(format!(
+            "unknown ELF version '{}' in record at byte 0x0",
+            elf_name(u64::from(data[6]), &[(0, "EV_NONE"), (1, "EV_CURRENT")])
+        )
+        .into());
+    }
+    if data.len() < header {
+        return Err("EOF".into());
+    }
+    let read = |at: usize, size: usize| -> Result<u64, Diagnostic> {
+        let bytes = data
+            .get(at..at.checked_add(size).ok_or("EOF")?)
+            .ok_or("EOF")?;
+        match data[5] {
+            1 => num(data, at, size),
+            2 => Ok(bytes
+                .iter()
+                .fold(0, |value, byte| (value << 8) | u64::from(*byte))),
+            encoding => {
+                Err(format!("unknown ELF data encoding '{encoding}' in record at byte 0x0").into())
+            }
+        }
+    };
+    // debug/elf.Version is an eight-bit type, even though e_version is u32.
+    let version = u64::from(read(20, 4)? as u8);
+    if version != u64::from(data[6]) {
+        let version = match version {
+            0 => "EV_NONE".into(),
+            1 => "EV_CURRENT".into(),
+            n => format!("EV_CURRENT+{}", n - 1),
+        };
+        return Err(format!("mismatched ELF version '{version}' in record at byte 0x0").into());
+    }
+    let size = read(phsize, 2)?;
+    let count = read(phnum, 2)?;
+    if count > 0 && size < minimum {
+        return Err(format!("invalid ELF phentsize '{size}' in record at byte 0x0").into());
+    }
+    if count > 0 {
+        let end = read(phoff, word)?
+            .checked_add(size.checked_mul(count).ok_or("EOF")?)
+            .ok_or("EOF")?;
+        if end > data.len() as u64 {
+            return Err("EOF".into());
+        }
+    }
+    let section = usize::try_from(read(shoff, word)?).map_err(|_| "EOF")?;
+    if section > 0 && read(shnum, 2)? == 0 {
+        let kind = read(section.checked_add(4).ok_or("EOF")?, 4)?;
+        if kind != 0 {
+            let name = elf_name(
+                kind,
+                &[
+                    (0, "SHT_NULL"),
+                    (1, "SHT_PROGBITS"),
+                    (2, "SHT_SYMTAB"),
+                    (3, "SHT_STRTAB"),
+                    (4, "SHT_RELA"),
+                    (5, "SHT_HASH"),
+                    (6, "SHT_DYNAMIC"),
+                    (7, "SHT_NOTE"),
+                    (8, "SHT_NOBITS"),
+                    (9, "SHT_REL"),
+                    (10, "SHT_SHLIB"),
+                    (11, "SHT_DYNSYM"),
+                    (14, "SHT_INIT_ARRAY"),
+                    (15, "SHT_FINI_ARRAY"),
+                    (16, "SHT_PREINIT_ARRAY"),
+                    (17, "SHT_GROUP"),
+                    (18, "SHT_SYMTAB_SHNDX"),
+                    (0x60000000, "SHT_LOOS"),
+                    (0x6ffffff5, "SHT_GNU_ATTRIBUTES"),
+                    (0x6ffffff6, "SHT_GNU_HASH"),
+                    (0x6ffffff7, "SHT_GNU_LIBLIST"),
+                    (0x6ffffffd, "SHT_GNU_VERDEF"),
+                    (0x6ffffffe, "SHT_GNU_VERNEED"),
+                    (0x6fffffff, "SHT_GNU_VERSYM"),
+                    (0x70000000, "SHT_LOPROC"),
+                    (0x7000002a, "SHT_MIPS_ABIFLAGS"),
+                    (0x7fffffff, "SHT_HIPROC"),
+                    (0x80000000, "SHT_LOUSER"),
+                    (0xffffffff, "SHT_HIUSER"),
+                ],
+            );
+            return Err(format!(
+                "invalid type of the initial section '{name}' in record at byte 0x{section:x}"
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
 /// Return the actual object platform, architecture and dynamic ELF status.
 pub fn object(data: &[u8]) -> Result<(&'static str, &'static str, bool), Diagnostic> {
     if data.starts_with(b"\x7fELF") {
-        if data.len() < 16 {
-            return Err("EOF".into());
-        }
-        if data.len() < 64 {
-            return Err("unexpected EOF".into());
-        }
+        elf_header(data)?;
         if data[4] != 2
             || data[5] != 1
             || data[6] != 1
@@ -175,8 +304,27 @@ pub fn object(data: &[u8]) -> Result<(&'static str, &'static str, bool), Diagnos
     }
     if data.starts_with(b"MZ") {
         let pe = usize::try_from(num(data, 60, 4)?).map_err(|_| "unexpected EOF")?;
+        if data.len().saturating_sub(pe) < 4 {
+            return Err("EOF".into());
+        }
         if data.get(pe..pe + 4) != Some(b"PE\0\0") {
             return Err("invalid PE file signature".into());
+        }
+        let optional = pe + 24;
+        let fixed = match num(data, optional, 2)? {
+            0x10b => Some(96),
+            0x20b => Some(112),
+            _ => None,
+        };
+        if let Some(fixed) = fixed {
+            let size = num(data, pe + 20, 2)?;
+            if size >= fixed {
+                let directories = num(data, optional + fixed as usize - 4, 4)?;
+                let remaining = size - fixed;
+                if remaining != directories * 8 {
+                    return Err(format!("size of data directories({remaining}) is inconsistent with number of data directories({directories})").into());
+                }
+            }
         }
         object::File::parse(data).map_err(|error| error.to_string())?;
         let flags = num(data, pe + 22, 2)?;
@@ -247,12 +395,22 @@ pub fn object(data: &[u8]) -> Result<(&'static str, &'static str, bool), Diagnos
 pub fn inspect(
     data: &[u8],
     version: impl AsRef<[u8]>,
-    os: &str,
-    arch: &str,
+    os: impl AsRef<[u8]>,
+    arch: impl AsRef<[u8]>,
 ) -> Result<(), Diagnostic> {
+    let os = os.as_ref();
+    let arch = arch.as_ref();
     if data.len() > LIMIT {
         return Err("native executable exceeds the 256 MiB inspection limit".into());
     }
+    let (Ok(os), Ok(arch)) = (std::str::from_utf8(os), std::str::from_utf8(arch)) else {
+        return Err(Diagnostic::parts([
+            b"unsupported native target ".as_slice(),
+            os,
+            b"/",
+            arch,
+        ]));
+    };
     let triple =
         target(os, arch).ok_or_else(|| format!("unsupported native target {os}/{arch}"))?;
     let (actual_os, actual_arch, dynamic) =
@@ -270,10 +428,12 @@ pub fn inspect(
 pub fn check_binary(
     path: &Path,
     version: impl AsRef<[u8]>,
-    os: &str,
-    arch: &str,
+    os: impl AsRef<[u8]>,
+    arch: impl AsRef<[u8]>,
 ) -> Result<(), Diagnostic> {
     let version = version.as_ref();
+    let os = os.as_ref();
+    let arch = arch.as_ref();
     let mut file = File::open(path).map_err(|error| {
         compat::path_error("open", path, &error)
             .context(b"reading build info: could not read Go build info: ")
@@ -288,7 +448,7 @@ pub fn check_binary(
             let actual_arch = settings
                 .get(b"GOARCH".as_slice())
                 .map_or(b"".as_slice(), Vec::as_slice);
-            if actual_os != os.as_bytes() || actual_arch != arch.as_bytes() {
+            if actual_os != os || actual_arch != arch {
                 return Err(Diagnostic::parts([
                     b"built for ".as_slice(),
                     actual_os,

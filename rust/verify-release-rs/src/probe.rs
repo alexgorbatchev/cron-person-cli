@@ -6,6 +6,7 @@ use cron_person_verify_release::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::io::Read;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -30,6 +31,9 @@ struct Input {
     assets: Vec<Asset>,
     code: i32,
     fixture_address: String,
+    fixture_production: bool,
+    timeout_ms: u64,
+    raw_token: Option<String>,
 }
 
 // Go's test transport marshals exported struct field names. Keep that schema
@@ -52,60 +56,49 @@ struct ReferenceBuild {
 impl ReferenceConfig {
     fn native(&self) -> Config {
         Config {
-            project_name: self.project_name.clone(),
+            project_name: self.project_name.clone().into(),
             builds: self
                 .builds
                 .iter()
                 .map(|build| verifier::Build {
-                    binary: build.binary.clone(),
-                    goos: build.goos.clone(),
-                    goarch: build.goarch.clone(),
+                    binary: build.binary.clone().into(),
+                    goos: build
+                        .goos
+                        .as_ref()
+                        .map(|values| values.iter().cloned().map(Into::into).collect()),
+                    goarch: build
+                        .goarch
+                        .as_ref()
+                        .map(|values| values.iter().cloned().map(Into::into).collect()),
                 })
                 .collect(),
         }
     }
 }
 
-#[derive(Debug)]
-struct FixtureResolver(std::net::SocketAddr);
-
-impl ureq::unversioned::resolver::Resolver for FixtureResolver {
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        _config: &ureq::config::Config,
-        _timeout: ureq::unversioned::transport::NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        if !uri
-            .host()
-            .is_some_and(|host| host.ends_with(".verifier.test"))
-        {
-            return Err(ureq::Error::HostNotFound);
-        }
-        let mut addresses = self.empty();
-        addresses.push(self.0);
-        Ok(addresses)
+fn fixture_client(
+    input: &Input,
+) -> Result<cron_person_verify_release::transport::Client, compat::Diagnostic> {
+    let address = if input.fixture_address.is_empty() {
+        None
+    } else {
+        Some(
+            input
+                .fixture_address
+                .parse()
+                .map_err(|error: std::net::AddrParseError| error.to_string())?,
+        )
+    };
+    let timeout = if input.timeout_ms == 0 {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(input.timeout_ms)
+    };
+    if input.fixture_production {
+        cron_person_verify_release::transport::Client::fixture_production(address, timeout)
+    } else {
+        cron_person_verify_release::transport::Client::fixture(address, timeout)
     }
-}
-
-fn fixture_client(address: &str) -> Result<ureq::Agent, compat::Diagnostic> {
-    // Fixture servers are loopback-only and must never inherit a network proxy.
-    let config = ureq::Agent::config_builder()
-        .proxy(None)
-        .timeout_global(Some(std::time::Duration::from_secs(5)))
-        .http_status_as_error(false)
-        .build();
-    if address.is_empty() {
-        return Ok(config.into());
-    }
-    let address = address
-        .parse()
-        .map_err(|error: std::net::AddrParseError| error.to_string())?;
-    Ok(ureq::Agent::with_parts(
-        config,
-        ureq::unversioned::transport::DefaultConnector::default(),
-        FixtureResolver(address),
-    ))
 }
 
 fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Diagnostic> {
@@ -126,10 +119,32 @@ fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Di
     };
     let raw_text = decode(input.raw_text.as_deref())?;
     let raw_path = decode(input.raw_path.as_deref())?;
+    let token = input
+        .raw_token
+        .as_deref()
+        .map(|raw| decode(Some(raw)))
+        .transpose()?
+        .unwrap_or_else(|| input.token.as_bytes().to_vec());
     let write = |path: &Path, data: &[u8]| {
         std::fs::write(path, data).map_err(|error| compat::path_error("open", path, &error))
     };
     let result: Result<(), compat::Diagnostic> = match input.op.as_str() {
+        "http-read" => {
+            let mut checker = Verifier::production(&mut stdout)?;
+            checker.client = fixture_client(&input)?;
+            checker.token = token;
+            match checker.fixture_get(&input.api) {
+                Err(error) => Err(error),
+                Ok(mut response) => {
+                    let mut bytes = Vec::new();
+                    let result = response
+                        .read_to_end(&mut bytes)
+                        .map_err(|e| compat::io_text(&e));
+                    value = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
+                    result.map(|_| ())
+                }
+            }
+        }
         "errno" => Err(compat::io_text(&std::io::Error::from_raw_os_error(
             input.code,
         ))),
@@ -159,10 +174,10 @@ fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Di
             &input.arch,
         ),
         "workflow-raw" => {
-            let mut checker = Verifier::production(&mut stdout);
-            checker.client = fixture_client(&input.fixture_address)?;
+            let mut checker = Verifier::production(&mut stdout)?;
+            checker.client = fixture_client(&input)?;
             checker.api = input.api;
-            checker.token = input.token.into_bytes();
+            checker.token = token;
             checker.check_workflow(&raw_text)
         }
         "run-raw" => {
@@ -204,20 +219,27 @@ fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Di
                 archive::ChecksumRead::Failed(error) => Err(error),
             }
         }),
-        "config" => write(&path, input.text.as_bytes())
-            .and_then(|()| verifier::load_config(&path))
-            .map(|config| {
-                let builds: Vec<_> = config
-                    .builds
-                    .iter()
-                    .map(|build| {
-                        json!({
-                            "Binary": build.binary, "Goos": build.goos, "Goarch": build.goarch,
-                        })
+        "config" => write(
+            &path,
+            if input.data.is_some() {
+                &data
+            } else {
+                input.text.as_bytes()
+            },
+        )
+        .and_then(|()| verifier::load_config(&path))
+        .map(|config| {
+            let builds: Vec<_> = config
+                .builds
+                .iter()
+                .map(|build| {
+                    json!({
+                        "Binary": build.binary, "Goos": build.goos, "Goarch": build.goarch,
                     })
-                    .collect();
-                value = json!({"ProjectName": config.project_name, "Builds": builds});
-            }),
+                })
+                .collect();
+            value = json!({"ProjectName": config.project_name, "Builds": builds});
+        }),
         "identity" => native::identity(&data, &input.version, &input.text),
         "native" => native::inspect(&data, &input.version, &input.os, &input.arch),
         "binary" => {
@@ -244,10 +266,10 @@ fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Di
                 })
         }
         "workflow" | "verify" | "assets" => {
-            let mut checker = Verifier::production(&mut stdout);
-            checker.client = fixture_client(&input.fixture_address)?;
+            let mut checker = Verifier::production(&mut stdout)?;
+            checker.client = fixture_client(&input)?;
             checker.api = input.api;
-            checker.token = input.token.into_bytes();
+            checker.token = token;
             checker.config = path.clone();
             match input.op.as_str() {
                 "workflow" => checker.check_workflow(&input.text),

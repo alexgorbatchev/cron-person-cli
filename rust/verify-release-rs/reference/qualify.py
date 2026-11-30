@@ -10,8 +10,10 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+from collections import Counter
 import copy
 import gzip
+import functools
 import hashlib
 import http.server
 import io
@@ -22,6 +24,7 @@ import platform
 from pathlib import Path
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -31,12 +34,16 @@ import threading
 import time
 import zipfile
 import queue
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 CRATE = Path(__file__).resolve().parents[1]
 NATIVE_SPEC = importlib.util.spec_from_file_location("verifier_native_ci", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(NATIVE_SPEC)
 NATIVE_SPEC.loader.exec_module(NATIVE)
+HISTORY_SPEC = importlib.util.spec_from_file_location("verifier_reference_history_build", ROOT / "rust/reference/history-build.py")
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 VERSION = "1.2.3+build.1"
 PREFIX = b"\0cron-person-native-build-v1\0"
 SUFFIX = b"\0end-cron-person-native-build\0"
@@ -440,58 +447,155 @@ def compatibility_cases() -> list[dict]:
 
 
 @contextlib.contextmanager
-def serving(routes: dict):
+def serving(routes: dict, *, tls_context=None, network=False):
     requests = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        def setup(self):
+            if tls_context is not None or routes.get("__observe_network"):
+                self.request.settimeout(2)
+            super().setup()
+            if routes.get("__observe_network"):
+                requests.append({"client_peer": f"{self.client_address[0]}:{self.client_address[1]}"})
+
+        def do_CONNECT(self):
+            requests.append({"connect": self.path, "proxy_authorization": self.headers.get("Proxy-Authorization", "")})
+            if routes.get("__observe_network"):
+                requests[-1]["client_peer"] = f"{self.client_address[0]}:{self.client_address[1]}"
+            if "__connect_response" in routes:
+                self.connection.sendall(base64.b64decode(routes["__connect_response"]))
+                self.close_connection = True
+                return
+            self.send_response(routes.get("__connect_status", 407))
+            self.end_headers()
+
         def do_GET(self):
             request = {"path": self.path, "authorization": self.headers.get("Authorization", "")}
             if routes.get("__observe_headers"):
                 request.update(host=self.headers.get("Host", ""), referer=self.headers.get("Referer", ""))
+            if routes.get("__observe_wire"):
+                request.update(authorization_bytes=encoded(self.headers.get("Authorization", "").encode("latin1")),
+                               proxy_authorization_bytes=encoded(self.headers.get("Proxy-Authorization", "").encode("latin1")))
+            if routes.get("__observe_network"):
+                request["client_peer"] = f"{self.client_address[0]}:{self.client_address[1]}"
             requests.append(request)
-            response = routes.get(self.path, {"status": 404, "body": encoded(b"not found")})
+            target = urlsplit(self.path)
+            route_path = target.path + ("?" + target.query if target.query else "") if target.scheme else self.path
+            response = routes.get(route_path, {"status": 404, "body": encoded(b"not found")})
             data = json.dumps(response["json"], separators=(",", ":")).encode() if "json" in response else base64.b64decode(response.get("body", ""))
+            if "raw_response" in response:
+                self.connection.sendall(base64.b64decode(response["raw_response"]))
+                self.close_connection = True
+                return
+            time.sleep(response.get("header_delay", 0))
             self.send_response(response.get("status", 200))
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Length", str(response.get("declared_length", len(data))))
             for name, value in response.get("headers", {}).items():
                 self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            try:
+                if "chunks" in response:
+                    for chunk in response["chunks"]:
+                        time.sleep(chunk.get("delay", 0))
+                        self.wfile.write(base64.b64decode(chunk["body"]))
+                        self.wfile.flush()
+                else:
+                    self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # An intentional client deadline closed the owned socket.
 
         def log_message(self, *_args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    fixture_errors = []
+    class Server(http.server.ThreadingHTTPServer):
+        daemon_threads = not (tls_context is not None or network)
+        def handle_error(self, request, client_address):
+            if not network and tls_context is None:
+                return super().handle_error(request, client_address)
+            error = sys.exc_info()[1]
+            # Certificate rejection closes the owned handshake. Other fixture
+            # failures must fail capture rather than disappear into stderr.
+            if tls_context is None or not isinstance(error, (ConnectionError, TimeoutError, __import__("ssl").SSLError)):
+                fixture_errors.append(repr(error))
+    server = Server(("127.0.0.1", 0), Handler)
+    if tls_context is not None:
+        server.socket = tls_context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", requests
+        yield f"{'https' if tls_context is not None else 'http'}://127.0.0.1:{server.server_port}", requests
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
         if thread.is_alive():
             raise RuntimeError("HTTP fixture thread did not terminate")
+        if fixture_errors:
+            raise RuntimeError("HTTP fixture failures: " + repr(fixture_errors))
 
 
 def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
-           evidence: Path | None = None) -> list[dict]:
+           evidence: Path | None = None, environment: dict | None = None) -> list[dict]:
     observations = []
     # One server and one process per full recording; EOF is allowed to finish.
     routes = {}
     if evidence is not None:
         evidence.mkdir(parents=True, exist_ok=False)
+    tls_wire = None
     with contextlib.ExitStack() as resources:
-        api, requests = resources.enter_context(serving(routes))
+        tls_context = None
+        if corpus and corpus[0].get("tls_fixture"):
+            tls_context = review_module().tls_context(corpus[0]["tls_fixture"])
+        if corpus and corpus[0].get("network_route") == "tls-stall":
+            tls_wire = []
+            if evidence is not None:
+                # Registered before the server: capture runs after handlers
+                # have joined, including when the probe or fixture fails.
+                def retain_tls_wire():
+                    (evidence / "tls-clienthellos.raw.json").write_text(json.dumps(tls_wire, indent=2) + "\n", encoding="utf-8")
+                resources.callback(retain_tls_wire)
+            api, requests, tls_wire = resources.enter_context(review_module().tls_stall_server())
+        else:
+            api, requests = resources.enter_context(serving(routes, tls_context=tls_context, network=bool(corpus and corpus[0].get("observe_network"))))
         port = api.rsplit(":", 1)[1]
         aliases = {"<api>": api, "<named-api>": f"http://api.verifier.test:{port}",
                    "<sub-api>": f"http://child.api.verifier.test:{port}",
                    "<other-api>": f"http://elsewhere.verifier.test:{port}",
                    "<not-sub-api>": f"http://notapi.verifier.test:{port}"}
+        aliases["<proxy>"] = api
+        aliases["<tls-api>"] = api.replace("http://", "https://")
+        if corpus and corpus[0].get("network_route") == "refused":
+            # Bound but deliberately not listening: the OS produces the real
+            # connection refusal while this process keeps ownership of the port.
+            refused = resources.enter_context(contextlib.closing(socket.socket()))
+            refused.bind(("127.0.0.1", 0))
+            aliases["<refused>"] = f"http://127.0.0.1:{refused.getsockname()[1]}"
+            aliases["<refused-proxy>"] = aliases["<refused>"].replace("http://", corpus[0].get("proxy_refused_scheme", "http") + "://", 1)
+        if corpus and corpus[0].get("proxy_mode") == "socks":
+            proxy_requests = []
+            if evidence is not None and corpus[0].get("socks_script") is not None:
+                def retain_proxy_wire():
+                    # Includes delayed writes after a genuine client deadline;
+                    # the compared snapshot remains the one at probe reply.
+                    (evidence / "proxy-requests.final.raw.json").write_text(json.dumps(proxy_requests, indent=2) + "\n", encoding="utf-8")
+                resources.callback(retain_proxy_wire)
+            proxy, proxy_requests = resources.enter_context(review_module().socks_server(api, script=corpus[0].get("socks_script")))
+            if corpus[0].get("proxy_scheme") == "socks5h":
+                proxy = proxy.replace("socks5://", "socks5h://", 1)
+            aliases["<proxy>"] = proxy
+            if corpus[0].get("observe_network"):
+                aliases["<proxy-endpoint>"] = urlsplit(proxy).netloc.rsplit("@", 1)[-1]
+        else:
+            proxy_requests = None
         def expanded(value):
             text = json.dumps(value)
             for marker, address in aliases.items():
                 text = text.replace(marker, address)
+            text = text.replace("<port>", port)
             return json.loads(text)
         def normalized(value):
             if isinstance(value, str):
@@ -508,8 +612,14 @@ def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
             return resources.enter_context((evidence / name).open("wb")) if evidence is not None else io.BytesIO()
         raw_stdout, raw_stderr = output("stdout.raw"), output("stderr.raw")
         partial = output("observations.partial.jsonl")
+        process_env = None
+        if environment is not None:
+            process_env = dict(environment)
+            if len(corpus) != 1:
+                raise ValueError("review environment requires one fresh process per case")
+            process_env.update(expanded(corpus[0].get("environment", {})))
         process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, start_new_session=os.name != "nt")
+                                   stderr=subprocess.PIPE, env=process_env, start_new_session=os.name != "nt")
         lines = queue.Queue()
         reader_errors = []
         def read_stdout():
@@ -539,12 +649,18 @@ def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
                 routes.update(expanded(case.get("routes", {})))
                 if case.get("observe_headers"):
                     routes["__observe_headers"] = True
+                if case.get("observe_wire"):
+                    routes["__observe_wire"] = True
+                if case.get("observe_network"):
+                    routes["__observe_network"] = True
                 requests.clear()
                 value = expanded(case["input"])
                 if case.get("routes") is not None:
                     value["api"] = aliases["<named-api>"] if case.get("api_host") else api
                 if case.get("api_host"):
                     value["fixture_address"] = api.removeprefix("http://")
+                if case.get("api_scheme") == "https":
+                    value["api"] = value["api"].replace("http://", "https://")
                 process.stdin.write((json.dumps(value, ensure_ascii=True, separators=(",", ":")) + "\n").encode())
                 process.stdin.flush()
                 try:
@@ -554,9 +670,30 @@ def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
                 if not line:
                     raise RuntimeError(f"transport ended during {case['id']}")
                 observed = json.loads(line)
+                if case.get("observe_network"):
+                    if evidence is not None:
+                        (evidence / "requests.raw.json").write_text(json.dumps(requests, indent=2) + "\n", encoding="utf-8")
+                    peers = {record["client_peer"] for record in requests if "client_peer" in record}
+                    peers.update(record["client_peer"] for record in (proxy_requests or []) if "client_peer" in record)
+                    if len(peers) > 1:
+                        raise RuntimeError("network fixture unexpectedly used multiple client peers")
+                    for peer in peers:
+                        # Normalize only the actual accepted peer, retaining its
+                        # raw address above. Never regex-rewrite arbitrary text.
+                        aliases["<client-peer>"] = peer
                 observed["error"] = normalized(observed["error"]) if case.get("observe_headers") else observed["error"].replace(api, "<api>")
                 observations.append({"id": case["id"], "reply": observed,
                                      "requests": normalized(requests.copy()) if case.get("observe_headers") else requests.copy()})
+                if proxy_requests is not None:
+                    raw_proxy_requests = copy.deepcopy(proxy_requests)
+                    if evidence is not None:
+                        (evidence / "proxy-requests.raw.json").write_text(json.dumps(raw_proxy_requests, indent=2) + "\n", encoding="utf-8")
+                    for record in raw_proxy_requests:
+                        if "connect" in record:
+                            wire = base64.b64decode(record["connect"])
+                            if wire[-2:] == int(port).to_bytes(2, "big"):
+                                record["connect"] = encoded(wire[:-2] + b"<api-port>")
+                    observations[-1]["proxy_requests"] = normalized(raw_proxy_requests)
                 partial.write((json.dumps(observations[-1], ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n").encode())
                 partial.flush()
             process.stdin.close()
@@ -611,7 +748,60 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_go(destination: Path) -> dict:
+def review_module():
+    path = CRATE / "reference/review_boundaries.py"
+    spec = importlib.util.spec_from_file_location("verifier_review_boundaries", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def yaml_module():
+    path = CRATE / "reference/yaml_boundaries.py"
+    spec = importlib.util.spec_from_file_location("verifier_yaml_boundaries", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def gzip_module():
+    path = CRATE / "reference/gzip_boundaries.py"
+    spec = importlib.util.spec_from_file_location("verifier_gzip_boundaries", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.lru_cache(maxsize=1)
+def unordered_fixture():
+    return next(item for item in cases() if item['id'] == 'assets-multiple-missing')
+
+
+def equivalent(case: dict, first: dict, second: dict) -> bool:
+    """Only the retained empty-inventory case has unordered Go map diagnostics.
+
+    Compare complete message bytes and multiplicity; never rewrite observations.
+    The input must equal the demonstrated fixture, not merely carry its ID.
+    """
+    if case.get('id') != 'assets-multiple-missing' or case != unordered_fixture():
+        return first == second
+    a, b = copy.deepcopy(first), copy.deepcopy(second)
+    try:
+        left = a['reply'].pop('error').encode('utf-8')
+        right = b['reply'].pop('error').encode('utf-8')
+    except (KeyError, AttributeError, UnicodeError):
+        return False
+    expected = Counter([b'missing asset checksums.txt'] + [
+        f'missing asset demo{version}_{os_name}_{arch}.tar.gz'.encode('ascii')
+        for version in ('', '_' + VERSION)
+        for os_name in ('linux', 'darwin') for arch in ('amd64', 'arm64')])
+    return a == b and Counter(left.split(b'\n')) == Counter(right.split(b'\n')) == expected
+
+
+def build_go(destination: Path, *, evidence: Path | None = None) -> dict:
+    run = NATIVE.Run(argparse.Namespace(evidence=evidence or destination / "build-evidence"))
+    timezone_build = HISTORY.capture(run.command, run.env)
+    (run.state / "timezone-build.json").write_text(json.dumps(timezone_build, indent=2) + "\n", encoding="utf-8")
     sources = {}
     for name in ["main.go", "native.go"]:
         original = ROOT / "scripts/verify-release" / name
@@ -627,11 +817,12 @@ def build_go(destination: Path) -> dict:
     sources[str(adapter.relative_to(ROOT))] = sha(adapter)
     binary = destination / ("reference.exe" if os.name == "nt" else "reference")
     started = time.monotonic()
-    subprocess.run(["go", "build", "-o", str(binary), str(destination / "main.go"), str(destination / "native.go"), str(destination / "adapter.go")], cwd=ROOT, check=True)
+    run.command("build-go-reference", ["go", "build", "-o", str(binary), str(destination / "main.go"), str(destination / "native.go"), str(destination / "adapter.go")], timeout=900)
     receipt = {"sources": sources, "binary_sha256": sha(binary), "seconds": time.monotonic() - started,
-               "go_version": subprocess.check_output(["go", "version"], cwd=ROOT, text=True).strip(),
-               "buildinfo": subprocess.check_output(["go", "version", "-m", str(binary)], cwd=ROOT, text=True)}
-    return {"binary": str(binary), "receipt": receipt}
+               "timezone_build": timezone_build,
+               "go_version": run.command("go-reference-version", ["go", "version"]).decode().strip(),
+               "buildinfo": run.command("go-reference-build-info", ["go", "version", "-m", str(binary)]).decode()}
+    return {"binary": str(binary), "receipt": receipt, "environment": run.env}
 
 
 def record(output: Path, *, candidate: list[str] | None = None):
@@ -640,21 +831,27 @@ def record(output: Path, *, candidate: list[str] | None = None):
     (output / "inputs.jsonl").write_text("".join(json.dumps(case, ensure_ascii=True, separators=(",", ":")) + "\n" for case in corpus))
     (ROOT / ".tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="verifier-4691-", dir=ROOT / ".tmp") as temporary:
-        build = build_go(Path(temporary))
+        build = build_go(Path(temporary), evidence=output / "go-build")
         (output / "provenance.json").write_text(json.dumps(build["receipt"], indent=2) + "\n")
         originals = []
         for index in [1, 2]:
-            observations = invoke([build["binary"]], corpus, evidence=output / f"original-{index}-transport")
+            observations = invoke([build["binary"]], corpus, environment=build.get("environment"), evidence=output / f"original-{index}-transport")
             originals.append(observations)
             (output / f"original-{index}.jsonl").write_text("".join(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n" for value in observations))
-        unstable = [case["id"] for case, first, second in zip(corpus, *originals, strict=True) if first != second]
+        unstable = [case["id"] for case, first, second in zip(corpus, *originals, strict=True) if not equivalent(case, first, second)]
         (output / "stability.json").write_text(json.dumps({"cases": len(corpus), "unstable": unstable, "ordering_waivers": []}, indent=2) + "\n")
         if candidate:
-            actual = invoke(candidate, corpus, evidence=output / "candidate-transport")
+            actual = invoke(candidate, corpus, environment=build.get("environment"), evidence=output / "candidate-transport")
             (output / "candidate.jsonl").write_text("".join(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n" for value in actual))
-            differences = [case["id"] for case, old, new in zip(corpus, originals[0], actual, strict=True) if old != new]
+            differences = [case["id"] for case, old, new in zip(corpus, originals[0], actual, strict=True) if not equivalent(case, old, new)]
             (output / "diff.json").write_text(json.dumps({"cases": len(corpus), "differences": differences, "unstable_originals": unstable}, indent=2) + "\n")
-            if differences or unstable:
+            review = review_module().record(output / "review-boundaries", build, candidate, globals())
+            yaml = yaml_module().record(output / "yaml-boundaries", build, candidate, globals())
+            network = review_module().record_network(output / "network-boundaries", build, candidate, globals())
+            gzip = gzip_module().record(output / "gzip-boundaries", build, candidate, globals())
+            gzip_window = gzip_module().record(output / "gzip-window-boundaries", build, candidate, globals(), window=True)
+            extensions = [review, network, yaml, gzip, gzip_window]
+            if differences or unstable or any(item["differences"] or item["unstable_originals"] for item in extensions):
                 raise SystemExit("strict replay failed; complete replies retained")
 
 

@@ -1,7 +1,7 @@
 //! Checksum and archive I/O; select the first exact member, without unpacking paths.
 use crate::compat;
 use crate::compat::Diagnostic;
-use flate2::read::MultiGzDecoder;
+use crate::gzip_diagnostic::GzipReader;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -155,7 +155,12 @@ pub fn close(file: File, path: &Path) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-pub fn extract(archive: &Path, binary: &str, destination: &Path) -> Result<(), Diagnostic> {
+pub fn extract(
+    archive: &Path,
+    binary: impl AsRef<[u8]>,
+    destination: &Path,
+) -> Result<(), Diagnostic> {
+    let binary = binary.as_ref();
     if let Some(parent) = destination.parent() {
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
@@ -180,10 +185,7 @@ pub fn extract(archive: &Path, binary: &str, destination: &Path) -> Result<(), D
             .map(|entry| entry.map(zip::read::OwnedZipFileEntry::from))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| zip_error(&error))?;
-        if let Some(entry) = entries
-            .iter()
-            .find(|entry| entry.name_raw() == binary.as_bytes())
-        {
+        if let Some(entry) = entries.iter().find(|entry| entry.name_raw() == binary) {
             let mut contents = entry
                 .as_ref()
                 .with_reader(files.reader_mut(), Default::default())
@@ -199,7 +201,7 @@ pub fn extract(archive: &Path, binary: &str, destination: &Path) -> Result<(), D
         {
             return Err("EOF".into());
         }
-        let mut gzip = MultiGzDecoder::new(file);
+        let mut gzip = GzipReader::new(file);
         // Read enough to distinguish gzip header errors before tar is constructed.
         let mut head = [0; 512];
         let mut length = 0;
@@ -214,24 +216,38 @@ pub fn extract(archive: &Path, binary: &str, destination: &Path) -> Result<(), D
         let entries = tar.entries().map_err(|error| tar_error(&error))?;
         for entry in entries {
             let mut entry = entry.map_err(|error| tar_error(&error))?;
-            if entry.path_bytes() == binary.as_bytes() {
+            if entry.path_bytes() == binary {
                 return write_executable(destination, &mut entry);
             }
         }
     }
-    Err(format!("archive lacks {binary}").into())
+    Err(Diagnostic::parts([b"archive lacks ".as_slice(), binary]))
 }
 
 fn gzip_error(error: &std::io::Error) -> Diagnostic {
-    match error.kind() {
-        std::io::ErrorKind::UnexpectedEof => "unexpected EOF".into(),
-        _ if error.to_string().contains("header") => "gzip: invalid header".into(),
-        _ if error.to_string().contains("checksum") => "gzip: invalid checksum".into(),
-        _ => compat::io_text(error),
+    gzip_diagnostic(error).unwrap_or_else(|| compat::io_text(error))
+}
+fn gzip_diagnostic(error: &std::io::Error) -> Option<Diagnostic> {
+    let mut cause: &(dyn std::error::Error + 'static) = error;
+    loop {
+        if let Some(error) = cause.downcast_ref::<crate::gzip_diagnostic::GzipError>() {
+            return error
+                .diagnostic()
+                .map(|diagnostic| diagnostic.to_string().into());
+        }
+        if let Some(error) = cause.downcast_ref::<std::io::Error>()
+            && let Some(inner) = error.get_ref()
+        {
+            cause = inner;
+            continue;
+        }
+        cause = cause.source()?;
     }
 }
 fn tar_error(error: &std::io::Error) -> Diagnostic {
-    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+    if let Some(diagnostic) = gzip_diagnostic(error) {
+        diagnostic
+    } else if error.kind() == std::io::ErrorKind::UnexpectedEof {
         "unexpected EOF".into()
     } else {
         "archive/tar: invalid tar header".into()

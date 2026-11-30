@@ -29,8 +29,14 @@ BINARIES = frozenset(("verify-release", "verify-release-probe", "verify-release-
 SPEC = importlib.util.spec_from_file_location("verifier_qualification_native", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(NATIVE)
+REPLAY_SPEC = importlib.util.spec_from_file_location("verifier_exact_replay", CRATE / "reference/qualify.py")
+REPLAY = importlib.util.module_from_spec(REPLAY_SPEC)
+REPLAY_SPEC.loader.exec_module(REPLAY)
+HISTORY_SPEC = importlib.util.spec_from_file_location("verifier_history_build", ROOT / "rust/reference/history-build.py")
+HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
+HISTORY_SPEC.loader.exec_module(HISTORY)
 LIMITS = ("Standalone verifier Linux x64 compile/tests/paired observations only; "
-          "decoder/order decisions, SDK gates, coverage, shadow/benchmark, six-host "
+          "full decoder compatibility, SDK gates, coverage, shadow/benchmark, six-host "
           "and actual twelve-archive acceptance remain separate requirements.")
 
 
@@ -109,7 +115,9 @@ def source_identity():
     paths += [ROOT / name for name in (
         "go.mod", "go.sum", "scripts/verify-release/main.go", "scripts/verify-release/native.go",
         "rust/reference/native-ci.py", "rust/reference/verifier-qualification.py",
-        "rust/reference/test_verifier_qualification.py", ".github/workflows/rust-verifier-qualification.yml")]
+        "rust/reference/test_verifier_qualification.py", ".github/workflows/rust-verifier-qualification.yml",
+        "rust/reference/history-build.py", "rust/reference/history-timezone/go-source-identity.json")]
+    paths += [ROOT / name for name in HISTORY.shared_source_identity()]
     return {str(path.relative_to(ROOT)): digest(path) for path in sorted(paths)}
 
 
@@ -150,18 +158,98 @@ def read_records(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
 
 
+def resolve_lock(run, cargo, online):
+    """Resolve on the host once, retain both graphs, then use only locked builds."""
+    lock = CRATE / "Cargo.lock"
+    previous = digest(lock) if lock.is_file() else None
+    if previous is not None:
+        shutil.copyfile(lock, run.state / "Cargo.previous.lock")
+    completed = False
+    try:
+        run.command("resolve-lockfile", cargo("generate-lockfile"), 600, online)
+        completed = True
+    finally:
+        current = digest(lock) if lock.is_file() else None
+        if current is not None:
+            shutil.copyfile(lock, run.state / "Cargo.lock")
+        write_json(run.state / "lockfile.json", {
+            "sha256": current, "previous_sha256": previous, "existing": previous is not None,
+            "resolution_complete": completed, "path": str(lock),
+            "retained_sha256": digest(run.state / "Cargo.lock") if current is not None else None,
+        })
+    if current is None:
+        raise RuntimeError("no lockfile was generated; compilation cannot use an unfrozen graph")
+    return current
+
+
+def decoder_backend(output):
+    """Prove the backend whose dictionary boundaries the gzip adapter uses."""
+    metadata = json.loads(output)
+    graph = metadata.get("resolve") or {}
+    packages = {item["id"]: item for item in metadata["packages"]}
+    nodes = {item["id"]: item for item in graph.get("nodes", [])}
+    root = graph.get("root")
+    if root not in packages or Path(packages[root]["manifest_path"]).resolve() != MANIFEST.resolve():
+        raise RuntimeError("decoder graph does not identify the actual verifier manifest")
+    matches = [edge["pkg"] for edge in nodes.get(root, {}).get("deps", []) if edge["name"] == "flate2"]
+    if len(matches) != 1:
+        raise RuntimeError("decoder graph does not identify one direct flate2 dependency")
+    package = packages[matches[0]]
+    node = nodes[matches[0]]
+    features = set(node["features"])
+    allowed = {"default", "runtime_detection", "rust_backend", "miniz_oxide", "any_impl", "miniz-sys"}
+    if (package["name"] != "flate2" or package["version"] != "1.1.11"
+            or not {"rust_backend", "miniz_oxide", "any_impl"} <= features
+            or features - allowed):
+        raise RuntimeError("resolved flate2 version/features select an unqualified decoder backend")
+    matches = [edge["pkg"] for edge in node["deps"] if edge["name"] == "miniz_oxide"]
+    if len(matches) != 1:
+        raise RuntimeError("decoder graph does not identify the actual miniz backend")
+    backend = packages[matches[0]]
+    if backend["name"] != "miniz_oxide" or backend["version"] != "0.9.1":
+        raise RuntimeError("resolved miniz backend differs from the reviewed version")
+    return {"flate2": package["id"], "features": sorted(features), "backend": backend["id"],
+            "metadata_sha256": hashlib.sha256(output).hexdigest()}
+
+
+def retain_decoder_backend(run, cargo):
+    output = run.command("resolved-decoder-metadata", cargo(
+        "metadata", "--locked", "--offline", "--all-features", "--format-version=1"))
+    proof = decoder_backend(output)
+    write_json(run.state / "decoder-backend.json", proof)
+    return proof
+
+
+def require_timezone_replay(directory, expected):
+    """Every corpus must use the same freshly captured compiler and shared source."""
+    HISTORY.validate_identity(expected)
+    original = json.loads((directory / "provenance.json").read_text())
+    for relative in (None, "review-boundaries", "yaml-boundaries", "network-boundaries",
+                     "gzip-boundaries", "gzip-window-boundaries"):
+        receipt = original if relative is None else json.loads(
+            (directory / relative / "provenance.json").read_text())["go"]
+        HISTORY.validate_identity(receipt.get("timezone_build"))
+        if (receipt["timezone_build"] != expected
+                or receipt.get("binary_sha256") != original.get("binary_sha256")):
+            raise RuntimeError("replay Go timezone build differs between compiler capture and corpora")
+
+
 def require_replay(directory, sources):
     inputs = read_records(directory / "inputs.jsonl")
     ids = [row["id"] for row in inputs]
     if len(ids) != CASE_COUNT or len(set(ids)) != CASE_COUNT:
         raise RuntimeError("replay input count or identity is incomplete")
+    if inputs != REPLAY.cases():
+        raise RuntimeError("replay inputs differ from the current original corpus")
     outputs = [read_records(directory / name) for name in (
         "original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
     if any([row["id"] for row in output] != ids for output in outputs):
         raise RuntimeError("replay replies are missing, repeated or reordered")
     first, second, candidate = outputs
-    unstable = [name for name, old, repeated in zip(ids, first, second, strict=True) if old != repeated]
-    differences = [name for name, old, new in zip(ids, first, candidate, strict=True) if old != new]
+    unstable = [case['id'] for case, old, repeated in zip(inputs, first, second, strict=True)
+                if not REPLAY.equivalent(case, old, repeated)]
+    differences = [case['id'] for case, old, new in zip(inputs, first, candidate, strict=True)
+                   if not REPLAY.equivalent(case, old, new)]
     stability = json.loads((directory / "stability.json").read_text())
     diff = json.loads((directory / "diff.json").read_text())
     if (stability != {"cases": CASE_COUNT, "unstable": unstable, "ordering_waivers": []}
@@ -176,6 +264,148 @@ def require_replay(directory, sources):
         raise RuntimeError("fresh Go reference provenance is incomplete or stale")
     if unstable or differences:
         raise RuntimeError(f"strict replay: {len(unstable)} unstable originals, {len(differences)} native differences")
+
+
+def require_review(directory, sources):
+    """Additional cases require exact equality; no ordering exception applies."""
+    inputs = read_records(directory / "inputs.jsonl")
+    if inputs != REPLAY.review_module().cases(vars(REPLAY)):
+        raise RuntimeError("review boundary inputs differ from the current independent corpus")
+    ids = [case["id"] for case in inputs]
+    if len(ids) != 82 or len(set(ids)) != len(ids) or set(ids) & {case["id"] for case in REPLAY.cases()}:
+        raise RuntimeError("review boundary corpus has missing, repeated or overlapping IDs")
+    outputs = [read_records(directory / name) for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
+    if any([row["id"] for row in rows] != ids for rows in outputs):
+        raise RuntimeError("review boundary observations are incomplete or reordered")
+    first, second, candidate = outputs
+    unstable = [case["id"] for case, a, b in zip(inputs, first, second, strict=True) if a != b]
+    differences = [case["id"] for case, a, b in zip(inputs, first, candidate, strict=True) if a != b]
+    if json.loads((directory / "diff.json").read_text()) != {"cases": len(inputs), "differences": differences, "unstable_originals": unstable, "ordering_waivers": []}:
+        raise RuntimeError("review boundary summary differs from complete observations")
+    provenance = json.loads((directory / "provenance.json").read_text())
+    expected = {name: sources[name] for name in ("scripts/verify-release/main.go", "scripts/verify-release/native.go", "rust/verify-release-rs/reference/adapter.go.txt")}
+    if (provenance.get("go", {}).get("sources") != expected
+            or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
+            or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/review_boundaries.py"]
+            or provenance.get("inputs_sha256") != sources["rust/verify-release-rs/tests/review_boundaries.inputs.jsonl"]):
+        raise RuntimeError("review boundary Go/generator provenance is stale")
+    if unstable or differences:
+        raise RuntimeError(f"review boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
+
+
+def yaml_module():
+    spec = importlib.util.spec_from_file_location("verifier_yaml_boundaries", CRATE / "reference/yaml_boundaries.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def require_yaml(directory, sources):
+    """Bind raw YAML encodings and complete replies to the independent inputs."""
+    module = yaml_module()
+    inputs = read_records(directory / "inputs.jsonl")
+    if inputs != module.cases() or inputs != module.generate_cases():
+        raise RuntimeError("YAML inputs differ from the frozen independent corpus")
+    ids = [row["id"] for row in inputs]
+    other_ids = {row["id"] for row in REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))}
+    if len(ids) != 94 or len(set(ids)) != 94 or set(ids) & other_ids:
+        raise RuntimeError("YAML inputs have missing, repeated or overlapping IDs")
+    outputs = [read_records(directory / name) for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
+    if any([row["id"] for row in rows] != ids for rows in outputs):
+        raise RuntimeError("YAML observations are incomplete or reordered")
+    first, second, candidate = outputs
+    unstable = [case["id"] for case, a, b in zip(inputs, first, second, strict=True) if a != b]
+    differences = [case["id"] for case, a, b in zip(inputs, first, candidate, strict=True) if a != b]
+    if json.loads((directory / "diff.json").read_text()) != {
+            "cases": 94, "differences": differences, "unstable_originals": unstable, "ordering_waivers": []}:
+        raise RuntimeError("YAML summary differs from complete observations")
+    provenance = json.loads((directory / "provenance.json").read_text())
+    expected = {name: sources[name] for name in (
+        "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+        "rust/verify-release-rs/reference/adapter.go.txt")}
+    if (provenance.get("go", {}).get("sources") != expected
+            or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
+            or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/yaml_boundaries.py"]
+            or provenance.get("inputs_sha256") != sources["rust/verify-release-rs/tests/yaml_boundaries.inputs.jsonl"]):
+        raise RuntimeError("YAML Go/generator provenance is stale")
+    if unstable or differences:
+        raise RuntimeError(f"YAML boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
+
+
+def require_network(directory, sources):
+    """Require every exact wire input and reply; network errors have no waiver."""
+    inputs = read_records(directory / "inputs.jsonl")
+    expected_inputs = REPLAY.review_module().network_cases(vars(REPLAY))
+    if inputs != expected_inputs:
+        raise RuntimeError("network inputs differ from the current independent corpus")
+    ids = [row["id"] for row in inputs]
+    other_ids = {row["id"] for row in (
+        REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY)) + yaml_module().cases())}
+    if len(ids) != 56 or len(set(ids)) != len(ids) or set(ids) & other_ids:
+        raise RuntimeError("network inputs have missing, repeated or overlapping IDs")
+    outputs = [read_records(directory / name) for name in (
+        "original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
+    if any([row["id"] for row in rows] != ids for rows in outputs):
+        raise RuntimeError("network observations are incomplete or reordered")
+    first, second, candidate = outputs
+    unstable = [case["id"] for case, a, b in zip(inputs, first, second, strict=True) if a != b]
+    differences = [case["id"] for case, a, b in zip(inputs, first, candidate, strict=True) if a != b]
+    if json.loads((directory / "diff.json").read_text()) != {
+            "cases": len(inputs), "differences": differences,
+            "unstable_originals": unstable, "ordering_waivers": []}:
+        raise RuntimeError("network summary differs from complete observations")
+    provenance = json.loads((directory / "provenance.json").read_text())
+    go_sources = {name: sources[name] for name in (
+        "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+        "rust/verify-release-rs/reference/adapter.go.txt")}
+    if (provenance.get("go", {}).get("sources") != go_sources
+            or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
+            or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/review_boundaries.py"]
+            or provenance.get("qualify_sha256") != sources["rust/verify-release-rs/reference/qualify.py"]
+            or provenance.get("inputs_sha256") != digest(directory / "inputs.jsonl")):
+        raise RuntimeError("network Go/generator/input provenance is stale")
+    if unstable or differences:
+        raise RuntimeError(f"network boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
+
+
+def require_gzip(directory, sources, candidate_sha256, *, window=False):
+    """Gzip framing/offsets require complete ordered observations without waivers."""
+    module = REPLAY.gzip_module()
+    inputs = read_records(directory / "inputs.jsonl")
+    if inputs != (module.window_cases() if window else module.cases()):
+        raise RuntimeError("gzip inputs differ from the retained wire inputs")
+    ids = [row["id"] for row in inputs]
+    other_ids = {row["id"] for row in (
+        REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
+        + yaml_module().cases() + REPLAY.review_module().network_cases(vars(REPLAY))
+        + (module.cases() if window else module.window_cases()))}
+    if len(ids) != (1 if window else 38) or len(set(ids)) != len(ids) or set(ids) & other_ids:
+        raise RuntimeError("gzip inputs have missing, repeated or overlapping IDs")
+    outputs = [read_records(directory / name) for name in (
+        "original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
+    if any([row["id"] for row in rows] != ids for rows in outputs):
+        raise RuntimeError("gzip observations are incomplete or reordered")
+    first, second, candidate = outputs
+    unstable = [case["id"] for case, a, b in zip(inputs, first, second, strict=True) if a != b]
+    differences = [case["id"] for case, a, b in zip(inputs, first, candidate, strict=True) if a != b]
+    if json.loads((directory / "diff.json").read_text()) != {
+            "cases": len(inputs), "differences": differences,
+            "unstable_originals": unstable, "ordering_waivers": []}:
+        raise RuntimeError("gzip summary differs from complete observations")
+    provenance = json.loads((directory / "provenance.json").read_text())
+    go_sources = {name: sources[name] for name in (
+        "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+        "rust/verify-release-rs/reference/adapter.go.txt")}
+    if (provenance.get("go", {}).get("sources") != go_sources
+            or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
+            or not candidate_sha256 or provenance.get("candidate_sha256") != candidate_sha256
+            or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/gzip_boundaries.py"]
+            or provenance.get("qualify_sha256") != sources["rust/verify-release-rs/reference/qualify.py"]
+            or provenance.get("inputs_sha256") != digest(directory / "inputs.jsonl")
+            or provenance.get("source_sha256") != {name: sources[name] for name in module.SOURCES}):
+        raise RuntimeError("gzip Go/candidate/source/input provenance is stale")
+    if unstable or differences:
+        raise RuntimeError(f"gzip boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
 
 
 def qualify(evidence):
@@ -195,10 +425,12 @@ def qualify(evidence):
                            if line.startswith("toolchain "))
         if not run.command("go-version", ["go", "version"]).decode().startswith(f"go version {expected_go} "):
             raise RuntimeError("Go does not match the production toolchain directive")
+        history_build = HISTORY.capture(run.command, run.env)
+        write_json(run.state / "timezone-build.json", history_build)
         python = [sys.executable, "-B", "-W", "error::ResourceWarning"]
         run.check("controller-tests", [*python, "rust/reference/test_verifier_qualification.py"])
         run.check("reference-controller-tests", [*python, "-m", "unittest", "discover", "-s",
-                  "rust/verify-release-rs/reference", "-p", "test_qualify.py"])
+                  "rust/verify-release-rs/reference", "-p", "test_*.py"])
         online = dict(run.env, CARGO_NET_OFFLINE="false")
         if "GOPROXY" in os.environ:
             online["GOPROXY"] = os.environ["GOPROXY"]
@@ -206,18 +438,10 @@ def qualify(evidence):
             online.pop("GOPROXY", None)
         def cargo(verb, *args):
             return ["cargo", verb, "--manifest-path", str(MANIFEST), *args]
-        lock = CRATE / "Cargo.lock"
-        existed = lock.exists()
-        if not existed:
-            run.check("initial-lockfile", cargo("generate-lockfile"), 600, online)
-        if not lock.is_file():
-            raise RuntimeError("no lockfile was generated; compilation cannot use an unfrozen graph")
-        shutil.copyfile(lock, run.state / "Cargo.lock")
-        lock_hash = digest(lock)
-        write_json(run.state / "lockfile.json", {"sha256": lock_hash, "existing": existed,
-                                                 "path": str(lock), "retained_sha256": digest(run.state / "Cargo.lock")})
+        lock_hash = resolve_lock(run, cargo, online)
         run.check("fetch-locked-rust", cargo("fetch", "--locked"), 600, online)
         run.check("fetch-go-reference", ["go", "mod", "download"], 600, online)
+        run.attempt("resolved-decoder-backend", lambda: retain_decoder_backend(run, cargo))
         run.check("format", cargo("fmt", "--all", "--", "--check"))
         run.check("strict-clippy", cargo("clippy", "--locked", "--offline", "--all-targets",
                   "--all-features", "--", "-D", "warnings"), 900)
@@ -233,6 +457,19 @@ def qualify(evidence):
             run.failures.append({"name": "paired-replay", "error": "actual attributed native probe was not built"})
         run.check("fresh-go-native-replay", argv, 300)
         run.attempt("strict-replay-evidence", lambda: require_replay(run.state / "replay", before))
+        run.attempt("strict-review-boundary-evidence", lambda: require_review(run.state / "replay/review-boundaries", before))
+        run.attempt("strict-yaml-boundary-evidence", lambda: require_yaml(run.state / "replay/yaml-boundaries", before))
+        run.attempt("strict-network-boundary-evidence", lambda: require_network(run.state / "replay/network-boundaries", before))
+        run.attempt("strict-gzip-boundary-evidence", lambda: require_gzip(
+            run.state / "replay/gzip-boundaries", before,
+            digest(binaries["verify-release-probe"]) if binaries is not None else None))
+        run.attempt("strict-gzip-window-evidence", lambda: require_gzip(
+            run.state / "replay/gzip-window-boundaries", before,
+            digest(binaries["verify-release-probe"]) if binaries is not None else None, window=True))
+        run.attempt("replay-timezone-build-identity", lambda: require_timezone_replay(
+            run.state / "replay", history_build))
+        run.attempt("timezone-build-identity", lambda: HISTORY.validate_identity(
+            json.loads((run.state / "timezone-build.json").read_text())))
     except BaseException as error:
         run.failures.append({"name": "qualification", "error": str(error)})
         if not isinstance(error, Exception):
