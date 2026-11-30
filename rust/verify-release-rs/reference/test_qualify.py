@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import struct
 import sys
+import threading
 import tarfile
 import tempfile
 import unittest
@@ -198,6 +199,32 @@ class FixtureContracts(unittest.TestCase):
             self.assertEqual(requests, [{"path": "/one?x=1", "authorization": "Bearer fixture-token"}])
         with self.assertRaises(OSError):
             urllib.request.urlopen(api + "/one?x=1", timeout=1)
+
+    def test_fixture_shutdown_uses_short_polling_and_joins_on_failure(self):
+        original = qualify.http.server.ThreadingHTTPServer.serve_forever
+        threads, intervals = [], []
+
+        def serve(server, poll_interval=0.5):
+            threads.append(threading.current_thread())
+            intervals.append(poll_interval)
+            return original(server, poll_interval=poll_interval)
+
+        with mock.patch.object(qualify.http.server.ThreadingHTTPServer, "serve_forever", serve):
+            for fail in (False, True):
+                with self.subTest(fail=fail):
+                    try:
+                        with qualify.serving({"/": {"body": "eA=="}}, network=True) as (api, _):
+                            with urllib.request.urlopen(api, timeout=3) as response:
+                                self.assertEqual(response.read(), b"x")
+                            if fail:
+                                raise ValueError("owned fixture consumer failed")
+                    except ValueError as error:
+                        self.assertEqual(str(error), "owned fixture consumer failed")
+                    self.assertFalse(threads[-1].is_alive())
+                    with self.assertRaises(OSError):
+                        urllib.request.urlopen(api, timeout=1)
+        self.assertEqual(len(threads), 2)
+        self.assertTrue(all(0 < interval <= 0.01 for interval in intervals))
 
     def test_redirect_fixtures_retain_headers_and_observations(self):
         routes = {"__observe_headers": True,

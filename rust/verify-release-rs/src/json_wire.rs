@@ -11,7 +11,9 @@ fn invalid(byte: u8, context: &str) -> Diagnostic {
         b'\'' => "'\\''".into(),
         b'"' => "'\"'".into(),
         _ => {
-            let q = compat::quote(&[byte]);
+            // Go's scanner converts the byte to a rune before string quoting.
+            let mut utf8 = [0; 4];
+            let q = compat::quote(char::from(byte).encode_utf8(&mut utf8).as_bytes());
             format!("'{}'", &q[1..q.len() - 1])
         }
     };
@@ -375,7 +377,7 @@ mod tests {
                 decode(bytes)
                     .unwrap_err()
                     .as_bytes()
-                    .starts_with(b"invalid character '\\xff'")
+                    .starts_with("invalid character 'ÿ'".as_bytes())
             );
         }
         let Node::String(value, raw) =
@@ -389,6 +391,27 @@ mod tests {
             decode(b"{}\xff".as_slice()).unwrap(),
             Node::Object(_)
         ));
+    }
+    #[test]
+    fn invalid_bytes_use_go_character_quoting_without_utf8_replacement() {
+        for (byte, quoted) in [
+            (0, "'\\x00'"),
+            (b'\n', "'\\n'"),
+            (b'\'', "'\\''"),
+            (b'"', "'\"'"),
+            (b'\\', "'\\\\'"),
+            (0x7f, "'\\x7f'"),
+            (0x80, "'\\u0080'"),
+            (0xa0, "'\\u00a0'"),
+            (0xad, "'\\u00ad'"),
+            (0xe9, "'é'"),
+            (0xff, "'ÿ'"),
+        ] {
+            assert_eq!(
+                invalid(byte, "looking for beginning of value"),
+                format!("invalid character {quoted} looking for beginning of value"),
+            );
+        }
     }
     #[test]
     fn syntax_failure_precedes_schema_projection_and_keeps_go_context() {

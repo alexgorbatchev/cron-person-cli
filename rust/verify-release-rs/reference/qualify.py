@@ -524,7 +524,7 @@ def serving(routes: dict, *, tls_context=None, network=False):
     server = Server(("127.0.0.1", 0), Handler)
     if tls_context is not None:
         server.socket = tls_context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:
         yield f"{'https' if tls_context is not None else 'http'}://127.0.0.1:{server.server_port}", requests

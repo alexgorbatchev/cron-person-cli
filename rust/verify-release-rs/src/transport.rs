@@ -113,7 +113,7 @@ impl ConnectionContext {
 #[derive(Debug)]
 pub struct Failure {
     pub phase: Phase,
-    pub connection: Option<ConnectionContext>,
+    pub connection: Option<Box<ConnectionContext>>,
     source: BoxError,
 }
 impl Failure {
@@ -127,7 +127,7 @@ impl Failure {
     fn at(phase: Phase, context: &ConnectionContext, source: impl Into<BoxError>) -> Self {
         Self {
             phase,
-            connection: Some(context.clone()),
+            connection: Some(Box::new(context.clone())),
             source: source.into(),
         }
     }
@@ -259,7 +259,7 @@ fn has_socket_cause(mut cause: &(dyn std::error::Error + 'static)) -> bool {
         }
     }
 }
-fn source_context(mut cause: &(dyn std::error::Error + 'static)) -> Option<ConnectionContext> {
+fn source_context(mut cause: &(dyn std::error::Error + 'static)) -> Option<Box<ConnectionContext>> {
     loop {
         if let Some(failure) = cause.downcast_ref::<Failure>()
             && let Some(context) = &failure.connection
@@ -1261,10 +1261,11 @@ impl Service<Uri> for Route {
             let socket = Stream::wrap(socket, false, trace.clone(), Capture::Http);
             let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
                 .allow_obsolete_multiline_headers_in_responses(true)
+                .allow_spaces_after_header_name_in_responses(true)
                 .handshake(socket)
                 .await?;
             let task = ConnectionTask(tokio::spawn(connection.with_upgrades()));
-            let authority = uri.authority().ok_or("missing CONNECT authority")?;
+            let authority = Endpoint::uri(&uri).to_string();
             let mut request = Request::builder()
                 .method(http::Method::CONNECT)
                 .uri(authority.as_str())
@@ -1461,6 +1462,7 @@ impl Client {
         let _ = tls_connector(route.clone())?;
         let inner = HyperClient::builder(TokioExecutor::new())
             .http1_allow_obsolete_multiline_headers_in_responses(true)
+            .http1_allow_spaces_after_header_name_in_responses(true)
             .build(ObservedConnector(route));
         Ok(Self {
             runtime,
@@ -1527,7 +1529,7 @@ impl Client {
             let mut failure = Failure::new(Phase::Headers, error);
             failure.connection = context;
             if let Some(trace) = &trace {
-                failure.connection = Some(trace.context());
+                failure.connection = Some(Box::new(trace.context()));
                 if let Some(diagnostic) = trace.header_failure() {
                     failure.source = Box::new(EvidenceError {
                         diagnostic: diagnostic
@@ -1662,7 +1664,7 @@ impl Read for BodyReader {
                 .map_err(|error| {
                     let mut failure = Failure::new(Phase::Body, error);
                     if let Some(trace) = &self.trace {
-                        failure.connection = Some(trace.context());
+                        failure.connection = Some(Box::new(trace.context()));
                         if !has_socket_cause(&failure)
                             && let Some(diagnostic) = trace.chunk_failure()
                         {

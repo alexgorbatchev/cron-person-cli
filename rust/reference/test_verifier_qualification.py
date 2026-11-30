@@ -42,6 +42,16 @@ def records(path, values):
 
 class ReplayContracts(unittest.TestCase):
     """Synthetic replies test evidence rejection, never application behavior."""
+    def test_focused_checks_select_decoder_and_real_network_tests_without_full_replay(self):
+        run = mock.Mock()
+        controller.focused_checks(run, lambda *args: ["cargo", *args])
+        self.assertEqual(run.check.call_args_list, [
+            mock.call("focused-decoder-tests", ["cargo", "test", "--locked", "--offline",
+                                               "--all-features", "--lib"], 900),
+            mock.call("focused-network-tests", ["cargo", "test", "--locked", "--offline",
+                                               "--all-features", "--test", "network_contracts"], 900),
+        ])
+
     def test_all_corpora_require_the_same_valid_captured_timezone_identity(self):
         identity = {"synthetic": "capture equality guard only"}
         receipt = {"timezone_build": identity, "binary_sha256": "2" * 64}

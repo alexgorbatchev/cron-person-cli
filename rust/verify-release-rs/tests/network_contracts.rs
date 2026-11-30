@@ -363,6 +363,51 @@ fn client_deadline_keeps_pending_proxy_tunnel_context() {
     server.finish();
 }
 
+#[cfg(feature = "characterization")]
+#[test]
+fn connect_authority_includes_default_port_and_preserves_explicit_ipv6_ports() {
+    for (url, authority) in [
+        ("https://api.verifier.test/", "api.verifier.test:443"),
+        ("https://api.verifier.test:9443/", "api.verifier.test:9443"),
+        ("https://[2001:db8::1]/", "[2001:db8::1]:443"),
+        ("https://[2001:db8::1]:9443/", "[2001:db8::1]:9443"),
+    ] {
+        let server = Server::new(move |mut socket| {
+            let bytes = request(&mut socket)?;
+            assert!(bytes.starts_with(format!("CONNECT {authority} HTTP/1.1\r\n").as_bytes()));
+            let expected = format!("host: {authority}");
+            assert!(
+                bytes
+                    .split(|b| *b == b'\n')
+                    .any(|line| line.eq_ignore_ascii_case(format!("{expected}\r").as_bytes()))
+            );
+            socket.write_all(
+                b"HTTP/1.1 407 Access denied\r\nX-Key : value\r\nContent-Length: 0\r\n\r\n",
+            )?;
+            socket.shutdown(Shutdown::Write)
+        });
+        let client =
+            Client::fixture_with_proxy(None, Duration::from_secs(1), "", &server.url(), "")
+                .expect("client");
+        assert_eq!(
+            error(get(&client, url)).diagnostic().as_bytes(),
+            b"Access denied"
+        );
+        server.finish();
+    }
+}
+
+#[test]
+fn response_header_name_accepts_go_trailing_whitespace() {
+    let server = raw(b"HTTP/1.1 200 OK\r\nX-Key : value\r\nContent-Length: 1\r\n\r\nx".to_vec());
+    let client = Client::fixture(None, Duration::from_secs(1)).expect("client");
+    let mut response = get(&client, &server.url()).expect("Go-compatible response headers");
+    let mut body = Vec::new();
+    response.read_to_end(&mut body).expect("response body");
+    assert_eq!(body, b"x");
+    server.finish();
+}
+
 #[test]
 fn client_deadline_distinguishes_headers_and_partial_body() {
     for body_started in [false, true] {

@@ -2,6 +2,8 @@
 //! The event parser owns YAML syntax; this layer owns Go's decoding semantics.
 mod parser;
 mod resolve;
+#[cfg(test)]
+mod review_regressions;
 mod tree;
 
 use crate::{
@@ -91,9 +93,6 @@ impl<'a> Decoder<'a> {
     fn unmarshal(&mut self, id: usize, out: &mut Output<'_>) -> Result<bool, Diagnostic> {
         self.tick()?;
         let node = &self.doc.nodes[id];
-        if node.tag == "!!null" {
-            return Ok(Self::null(out));
-        }
         match &node.kind {
             Kind::Alias(target) => {
                 if !self.active_aliases.insert(id) {
@@ -203,10 +202,10 @@ impl<'a> Decoder<'a> {
             if !self.unmarshal(key, &mut Output::String(&mut name))? {
                 continue;
             }
-            if let Some(seen) = &mut inherited {
-                if !seen.insert(name.as_bytes().to_vec()) {
-                    continue;
-                }
+            if let Some(seen) = &mut inherited
+                && !seen.insert(name.as_bytes().to_vec())
+            {
+                continue;
             }
             let field = matches!(
                 (&*out, name.as_bytes()),

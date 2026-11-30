@@ -408,7 +408,16 @@ def require_gzip(directory, sources, candidate_sha256, *, window=False):
         raise RuntimeError(f"gzip boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
 
 
-def qualify(evidence):
+def focused_checks(run, cargo):
+    """Reproduce failed decoder/transport tests before another complete replay."""
+    for name, args in (
+        ("focused-decoder-tests", ("--lib",)),
+        ("focused-network-tests", ("--test", "network_contracts")),
+    ):
+        run.check(name, cargo("test", "--locked", "--offline", "--all-features", *args), 900)
+
+
+def qualify(evidence, *, phase="full"):
     run = Run(evidence)
     before, lock_hash, binaries = None, None, None
     try:
@@ -445,6 +454,9 @@ def qualify(evidence):
         run.check("format", cargo("fmt", "--all", "--", "--check"))
         run.check("strict-clippy", cargo("clippy", "--locked", "--offline", "--all-targets",
                   "--all-features", "--", "-D", "warnings"), 900)
+        if phase == "focused":
+            focused_checks(run, cargo)
+            return run.failures
         built = run.check("candidate-binaries", cargo("build", "--locked", "--offline", "--all-features",
                           "--bins", "--message-format=json"), 1200)
         if built is not None:
@@ -480,7 +492,8 @@ def qualify(evidence):
         if before is not None:
             run.attempt("source-freshness", lambda: require_sources(before))
         write_json(run.state / "result.json", {"complete": not run.failures, "failures": run.failures,
-                   "commands": run.results, "lock_sha256": lock_hash, "scope": LIMITS})
+                   "commands": run.results, "lock_sha256": lock_hash, "scope": LIMITS,
+                   "phase": phase, "full_replay": phase == "full"})
     return run.failures
 
 
@@ -497,12 +510,13 @@ def require_lock(expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--phase", choices=("focused", "full"), default="full")
     options = parser.parse_args()
     def cancel(number, _frame):
         raise Cancelled(f"verifier qualification cancelled by signal {number}")
     previous = {number: signal.signal(number, cancel) for number in (signal.SIGINT, signal.SIGTERM)}
     try:
-        errors = qualify(options.evidence)
+        errors = qualify(options.evidence, phase=options.phase)
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)

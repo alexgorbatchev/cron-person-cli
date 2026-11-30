@@ -1,7 +1,7 @@
 //! Owned events from the pinned libyaml port. All raw pointers stay here.
 use super::tree::{Kind, Node};
 use crate::compat::Diagnostic;
-use std::{ffi::CStr, mem::MaybeUninit};
+use std::{collections::HashSet, ffi::CStr, mem::MaybeUninit};
 use unsafe_libyaml_norway as unsafe_sys;
 
 pub(super) enum Event {
@@ -19,6 +19,14 @@ pub(super) struct Parser<'a> {
     _input: &'a [u8],
 }
 struct OwnedEvent(unsafe_sys::yaml_event_t);
+struct OwnedToken(unsafe_sys::yaml_token_t);
+impl Drop for OwnedToken {
+    fn drop(&mut self) {
+        // SAFETY: Only successful scans construct this owner. No token fields
+        // escape it, and every produced token is deleted exactly once.
+        unsafe { unsafe_sys::yaml_token_delete(&mut self.0) }
+    }
+}
 impl Drop for OwnedEvent {
     fn drop(&mut self) {
         // SAFETY: Only successful parse results construct this owner; every
@@ -51,6 +59,65 @@ fn problem(line: u64, message: &str) -> Diagnostic {
 }
 impl<'a> Parser<'a> {
     pub fn new(input: &'a [u8]) -> Result<Self, Diagnostic> {
+        Self::check_version(input)?;
+        Self::from_input(input)
+    }
+    // yaml.v3 rejects an incompatible version while processing that directive,
+    // before requiring `---` or reading later directives. DOCUMENT_START is too
+    // late and carries the start of the whole header, not the version token.
+    // Scan only the leading directive tokens on a separate parser: libyaml's
+    // public contract forbids mixing scan and parse calls on the same state.
+    fn check_version(input: &'a [u8]) -> Result<(), Diagnostic> {
+        let mut scanner = Self::from_input(input)?;
+        let mut version_seen = false;
+        let mut handles = HashSet::new();
+        loop {
+            let mut storage = MaybeUninit::<unsafe_sys::yaml_token_t>::uninit();
+            // SAFETY: scanner owns initialized, stable state and borrowed input.
+            // Success initializes storage; only then may we inspect its union.
+            unsafe {
+                if unsafe_sys::yaml_parser_scan(&mut *scanner.state, storage.as_mut_ptr()).fail {
+                    // An allocation failure is not deterministic on retry.
+                    // Never let a later successful event parse bypass policy.
+                    if scanner.state.error == unsafe_sys::YAML_MEMORY_ERROR {
+                        return Err(scanner.error());
+                    }
+                    // The event parser reports scanner/reader errors with its
+                    // original context. This helper only owns version policy.
+                    return Ok(());
+                }
+                let token = OwnedToken(storage.assume_init());
+                match token.0.type_ {
+                    unsafe_sys::yaml_token_type_t::YAML_STREAM_START_TOKEN => (),
+                    unsafe_sys::yaml_token_type_t::YAML_VERSION_DIRECTIVE_TOKEN => {
+                        if version_seen {
+                            // An earlier duplicate directive wins over the
+                            // second directive's version. Let parsing report it.
+                            return Ok(());
+                        }
+                        version_seen = true;
+                        let version = token.0.data.version_directive;
+                        if version.major != 1 || version.minor != 1 {
+                            return Err(problem(
+                                token.0.start_mark.line,
+                                "found incompatible YAML document",
+                            ));
+                        }
+                    }
+                    unsafe_sys::yaml_token_type_t::YAML_TAG_DIRECTIVE_TOKEN => {
+                        let handle = string(token.0.data.tag_directive.handle)?;
+                        if !handles.insert(handle) {
+                            // Likewise, an earlier duplicate TAG must not be
+                            // replaced by a later incompatible YAML directive.
+                            return Ok(());
+                        }
+                    }
+                    _ => return Ok(()),
+                }
+            }
+        }
+    }
+    fn from_input(input: &'a [u8]) -> Result<Self, Diagnostic> {
         let mut state = Box::<unsafe_sys::yaml_parser_t>::new_uninit();
         // SAFETY: The allocation is correctly sized/aligned and remains at this
         // address until deletion. initialize writes the entire parser state.
@@ -147,17 +214,9 @@ impl<'a> Parser<'a> {
                         false,
                     )
                 }
-                unsafe_sys::YAML_DOCUMENT_START_EVENT => {
-                    let version = raw.data.document_start.version_directive;
-                    if !version.is_null() && ((*version).major != 1 || (*version).minor != 1) {
-                        return Err(problem(
-                            raw.start_mark.line,
-                            "found incompatible YAML document",
-                        ));
-                    }
+                unsafe_sys::YAML_DOCUMENT_START_EVENT | unsafe_sys::YAML_STREAM_START_EVENT => {
                     return Ok(Event::Other);
                 }
-                unsafe_sys::YAML_STREAM_START_EVENT => return Ok(Event::Other),
                 _ => return Err("yaml: invalid parser event".into()),
             };
             Ok(Event::Node(
