@@ -504,12 +504,14 @@ fn missing_and_unreadable_captures_preserve_actual_log_results() -> io::Result<(
     }
     fs::create_dir(&output)?;
     for follow in ["--follow=false", "--follow=true"] {
-        assert!(
-            !fixture
-                .compare(&args(&["task", "log", &id, follow]), "1")?
-                .status
-                .success()
-        );
+        for tail in ["0", "1"] {
+            assert!(
+                !fixture
+                    .compare(&args(&["task", "log", &id, follow, "--tail", tail]), "1")?
+                    .status
+                    .success()
+            );
+        }
     }
     fs::remove_dir(&output)?;
     fs::write(&output, b"[out] restored\n")?;

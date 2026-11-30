@@ -215,23 +215,13 @@ fn filesystem_failures_and_owned_cleanup() {
     );
     assert_eq!(read_json(&file).unwrap(), b"bytes");
     assert!(read_json(&dir).unwrap_err().to_string().contains("reading"));
-    #[cfg(unix)]
     {
         let mut reader = read_output(&dir).unwrap();
-        assert!(
-            Error::from_io(reader.read(&mut [0; 8]).unwrap_err())
-                .to_string()
-                .contains("read")
-        );
+        let error = Error::from_io(reader.read(&mut [0; 8]).unwrap_err());
+        assert!(error.to_string().contains("read"));
+        #[cfg(windows)]
+        assert!(error.error_bytes().ends_with(b"Incorrect function."));
     }
-    #[cfg(windows)]
-    assert!(
-        read_output(&dir)
-            .err()
-            .unwrap()
-            .error_bytes()
-            .ends_with(b"Access is denied.")
-    );
     assert!(
         write_json(&dir.join("absent/meta.json"), b"{}")
             .unwrap_err()

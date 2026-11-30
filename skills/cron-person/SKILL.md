@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-30 10:47
+  last_modified: 2026-11-30 11:05
   status: current
 ---
 
@@ -168,6 +168,8 @@ A task ID is derived from the directory and the exact command, so editing a comm
 ### `cron-person task log <run-id>`
 
 Prints a run's metadata followed by its captured output. Each output line is prefixed `[out] ` or `[err] ` by stream; order is exact within a stream and approximate between streams, and lines longer than 64 KiB are split.
+
+If captured output is missing or unreadable, the command fails with the file operation and path. On Windows a directory in place of the output file opens successfully and fails when read, including with `--tail` or `--follow`.
 
 - `--tail` (int, default 0): print only the last N output lines; `0` prints all.
 - `--follow`, `-f` (bool): after the existing output, keep printing output as it is captured until the run finishes, then print how it ended. Ctrl+C stops following without affecting the run.

@@ -53,8 +53,15 @@ pub(crate) fn open(path: &Path, kind: Open) -> Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
         options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+        if matches!(kind, Open::Read) {
+            // Go's read-only Open permits directories; ReadFile reports the
+            // eventual read failure rather than CreateFile rejecting the open.
+            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
     }
     options.open(path).map_err(|e| Error::io(e, "open", path))
 }

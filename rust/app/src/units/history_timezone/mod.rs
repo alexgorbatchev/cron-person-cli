@@ -194,7 +194,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<Location> {
         return None;
     }
     let mut zones = Vec::with_capacity(n[4]);
-    for ty in types.chunks_exact(6) {
+    for ty in types.as_chunks::<6>().0 {
         let label = names.get(usize::from(ty[5])..)?;
         if label.is_empty() {
             return None;
