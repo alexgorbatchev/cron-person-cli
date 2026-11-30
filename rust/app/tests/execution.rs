@@ -117,10 +117,22 @@ impl Fixture {
     }
 
     fn paired(&self, command: &OsStr, flags: &[&OsStr], agent: &str) -> io::Result<(Output, Run)> {
+        self.paired_with(command, flags, agent, |_| {})
+    }
+
+    fn paired_with(
+        &self,
+        command: &OsStr,
+        flags: &[&OsStr],
+        agent: &str,
+        mut configure: impl FnMut(&mut Command),
+    ) -> io::Result<(Output, Run)> {
         let mut results = Vec::new();
         for native in [false, true] {
             self.clear_history()?;
-            let output = self.exec(native, command, flags, agent).output()?;
+            let mut child = self.exec(native, command, flags, agent);
+            configure(&mut child);
+            let output = child.output()?;
             let mut runs = self.runs()?;
             assert_eq!(runs.len(), 1, "{native:?}: {output:?}");
             let run = runs.remove(0);
@@ -166,6 +178,12 @@ fn platform(unix: &str, windows: &str) -> OsString {
         windows.into()
     } else {
         unix.into()
+    }
+}
+
+fn without_home(command: &mut Command) {
+    for name in ["HOME", "USERPROFILE", "XDG_STATE_HOME", "XDG_CONFIG_HOME"] {
+        command.env_remove(name);
     }
 }
 
@@ -275,6 +293,93 @@ fn configuration_fallback_warns_manual_runs_and_always_records_warning() -> io::
                     .as_bytes()
                     .starts_with(b"using default settings: ")
             );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_home_refuses_default_store_before_task_or_history_creation() -> io::Result<()> {
+    let f = Fixture::new()?;
+    let approval = fs::read(&f.store)?;
+    let marker = f.root.path().join("executed");
+    let command = platform(
+        "printf ran > \"$EXECUTION_MARKER\"",
+        "[IO.File]::WriteAllText($env:EXECUTION_MARKER, 'ran')",
+    );
+    for agent in ["0", "1"] {
+        let mut outputs = Vec::new();
+        for native in [false, true] {
+            let mut child = f.exec(
+                native,
+                &command,
+                &[OsStr::new("--store"), OsStr::new("")],
+                agent,
+            );
+            without_home(&mut child);
+            let output = child.env("EXECUTION_MARKER", &marker).output()?;
+            assert_eq!(output.status.code(), Some(1), "{native}: {output:?}");
+            assert!(output.stdout.is_empty(), "{native}: {output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("resolving store path: resolving user home directory: "),
+                "{native}: {output:?}"
+            );
+            assert!(!marker.exists(), "{native}: task ran without a store path");
+            assert!(
+                f.runs()?.is_empty(),
+                "{native}: run started before path resolution"
+            );
+            assert!(!f.log().root().exists());
+            assert_eq!(fs::read(&f.store)?, approval);
+            outputs.push(output);
+        }
+        assert_eq!(outputs[0].status, outputs[1].status);
+        assert_eq!(outputs[0].stdout, outputs[1].stdout);
+        assert_eq!(outputs[0].stderr, outputs[1].stderr);
+    }
+    f.no_fallback()
+}
+
+#[test]
+fn missing_home_config_path_uses_defaults_and_records_the_warning() -> io::Result<()> {
+    let f = Fixture::new()?;
+    let command = platform("printf completed", "[Console]::Write('completed')");
+    for agent in ["0", "1"] {
+        for trigger in ["cron", "manual"] {
+            let (output, run) = f.paired_with(
+                &command,
+                &[
+                    OsStr::new("--config"),
+                    OsStr::new(""),
+                    OsStr::new("--trigger"),
+                    OsStr::new(trigger),
+                ],
+                agent,
+                without_home,
+            )?;
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(output.stdout, b"completed");
+            assert_eq!(run.trigger.as_bytes(), trigger.as_bytes());
+            assert_eq!(run.status.as_bytes(), b"succeeded");
+            assert_eq!(run.exit_code, Some(0));
+            assert!(run.error.as_bytes().is_empty());
+            assert_eq!(run.warnings.len(), 1);
+            let warning = run.warnings[0].as_bytes();
+            assert!(warning.starts_with(
+                b"using default settings: resolving config path: resolving user home directory: "
+            ));
+            if trigger == "manual" {
+                let prefix = if agent == "1" {
+                    b"WARN: ".as_slice()
+                } else {
+                    b"[WARN] ".as_slice()
+                };
+                assert_eq!(output.stderr, [prefix, warning, b"\n"].concat());
+            } else {
+                assert!(output.stderr.is_empty());
+            }
+            assert_eq!(fs::read(f.log().output_path(&run))?, b"[out] completed\n");
         }
     }
     Ok(())
@@ -646,6 +751,48 @@ mod unix {
         assert_eq!(output.status.code(), Some(128 + libc::SIGTERM));
         assert_eq!(run.status.as_bytes(), b"failed");
         assert_eq!(run.exit_code, None);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn run_id_write_failure_preserves_completed_capture_and_task_outcome() -> io::Result<()> {
+        use std::os::unix::fs::FileTypeExt;
+
+        let f = Fixture::new()?;
+        let id = Path::new("/dev/full");
+        assert!(fs::metadata(id)?.file_type().is_char_device());
+        for agent in ["0", "1"] {
+            for code in [0, 9] {
+                let command = format!("printf first; printf last; exit {code}");
+                let (output, run) = f.paired(
+                    OsStr::new(&command),
+                    &[OsStr::new("--run-id-file"), id.as_os_str()],
+                    agent,
+                )?;
+                assert_eq!(output.stdout, b"firstlast");
+                assert_eq!(output.status.code(), Some(if code == 0 { 1 } else { code }));
+                assert!(
+                    String::from_utf8_lossy(&output.stderr)
+                        .contains("reporting run ID: write /dev/full: no space left on device")
+                );
+                assert_eq!(run.exit_code, Some(i64::from(code)));
+                assert_eq!(
+                    run.status.as_bytes(),
+                    if code == 0 {
+                        b"succeeded".as_slice()
+                    } else {
+                        b"failed".as_slice()
+                    }
+                );
+                assert_eq!(run.error.as_bytes().is_empty(), code == 0);
+                if code != 0 {
+                    assert!(run.error.as_bytes().ends_with(b"exit status 9"));
+                }
+                assert!(run.warnings.is_empty());
+                assert_eq!(fs::read(f.log().output_path(&run))?, b"[out] firstlast\n");
+            }
+        }
         Ok(())
     }
 

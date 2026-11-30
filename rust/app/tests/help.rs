@@ -451,6 +451,180 @@ fn run_native(binary: &Path, args: &[&str], agent: &str, columns: &str, log: &Pa
     output
 }
 
+#[cfg(unix)]
+fn terminal_help(binary: &Path, width: u16, agent: &str, log: &Path) -> io::Result<Output> {
+    use std::{
+        fs::File,
+        io::{Read, Seek, SeekFrom},
+        os::fd::{AsRawFd, FromRawFd},
+        thread,
+        time::{Duration, Instant},
+    };
+
+    struct OwnedChild(std::process::Child);
+    impl OwnedChild {
+        fn stop(&mut self) -> io::Result<()> {
+            if self.0.try_wait()?.is_some() {
+                return Ok(());
+            }
+            let killed = self.0.kill();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                if self.0.try_wait()?.is_some() {
+                    return Ok(());
+                }
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!("help child did not reap after kill: {killed:?}"),
+                    ));
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+    impl Drop for OwnedChild {
+        fn drop(&mut self) {
+            if let Err(error) = self.stop() {
+                eprintln!("owned help child cleanup failed: {error}");
+            }
+        }
+    }
+
+    let mut master = -1;
+    let mut slave = -1;
+    let mut dimensions = libc::winsize {
+        ws_row: 24,
+        ws_col: width,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: openpty initializes both descriptors on success; all optional
+    // pointers are null except the valid dimensions value retained for the call.
+    if unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dimensions,
+        )
+    } != 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the successful openpty call returned two independently owned fds.
+    let (mut master, slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    // SAFETY: master is live; F_GETFL takes no third argument and F_SETFL takes
+    // the retrieved flags combined with O_NONBLOCK.
+    let flags = unsafe { libc::fcntl(master.as_raw_fd(), libc::F_GETFL) };
+    if flags == -1
+        || unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) } == -1
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let mut stderr = tempfile::tempfile()?;
+    let mut command = invocation(binary, &["--help"], agent, "", false);
+    command
+        .env_remove("COLUMNS")
+        .env("RUST_ANYTHING_FALLBACK_LOG", log)
+        .stdout(Stdio::from(slave))
+        .stderr(stderr.try_clone()?);
+    let mut child = OwnedChild(command.spawn()?);
+    drop(command);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut stdout = Vec::new();
+    let result = (|| {
+        let mut status = None;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "help did not finish",
+                ));
+            }
+            let mut bytes = [0; 4096];
+            let closed = match master.read(&mut bytes) {
+                Ok(count) if count > 0 => {
+                    stdout.extend_from_slice(&bytes[..count]);
+                    if stdout.len() > 1_000_000 {
+                        return Err(io::Error::other("help exceeded the bounded PTY capture"));
+                    }
+                    continue;
+                }
+                Ok(_) => true,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
+                // A PTY master reports the last slave's close as EIO on Linux.
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => true,
+                Err(error) => return Err(error),
+            };
+            if status.is_none() {
+                status = child.0.try_wait()?;
+            }
+            if closed && let Some(status) = status {
+                return Ok(status);
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    })();
+    child.stop()?;
+    let status = result?;
+    let mut errors = Vec::new();
+    stderr.seek(SeekFrom::Start(0))?;
+    stderr.read_to_end(&mut errors)?;
+    Ok(Output {
+        status,
+        stdout,
+        stderr: errors,
+    })
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_GO_REFERENCE"]
+fn current_go_help_uses_the_actual_terminal_when_columns_is_unset() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let fallback = root.path().join("fallback.log");
+    for agent in ["0", "1"] {
+        let mut screens = Vec::new();
+        for width in [40, 80] {
+            let old = terminal_help(&reference(), width, agent, &fallback)?;
+            let new = terminal_help(
+                Path::new(env!("CARGO_BIN_EXE_cron-person")),
+                width,
+                agent,
+                &fallback,
+            )?;
+            assert!(old.status.success() && new.status.success());
+            assert!(old.stderr.is_empty() && new.stderr.is_empty());
+            assert_eq!(
+                old.stdout, new.stdout,
+                "terminal width {width}, agent={agent}"
+            );
+            assert!(!new.stdout.is_empty());
+            screens.push(new.stdout);
+        }
+        if agent == "1" {
+            assert_eq!(
+                screens[0], screens[1],
+                "agent help must ignore terminal width"
+            );
+        } else {
+            assert_ne!(
+                screens[0], screens[1],
+                "human help must use the terminal width"
+            );
+        }
+    }
+    match std::fs::read(&fallback) {
+        Ok(bytes) => assert!(bytes.is_empty(), "help fell back to Go"),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_GO_REFERENCE"]
 fn current_go_renderer_matrix() {

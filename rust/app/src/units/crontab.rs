@@ -50,9 +50,9 @@ fn system() -> crontab_rs::native::SystemCrontab {
     }
 }
 
-fn execute(command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
+fn execute(_command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
     #[cfg(unix)]
-    if command == "uninstall" {
+    if _command == "uninstall" {
         let path = cli::store_path(matches).map_err(|error| error.error_bytes())?;
         sync::uninstall(
             path.parent().unwrap_or(std::path::Path::new(".")),
@@ -69,7 +69,7 @@ fn execute(command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cron-person"));
     let config = cli::config_path(matches).map_err(|error| error.error_bytes())?;
     #[cfg(unix)]
-    if command == "sync" {
+    if _command == "sync" {
         config_rs::port::load(&config).map_err(|error| {
             [
                 b"fix the configuration before syncing: ".as_slice(),

@@ -117,6 +117,7 @@ fn platform_east_asian() -> bool {
 }
 
 // The original go-runewidth locale policy, rather than a LANG prefix heuristic.
+#[cfg(any(not(windows), test))]
 pub fn locale_east_asian(locale: &str) -> bool {
     if matches!(locale, "C" | "POSIX") || locale.starts_with("C.") || locale.starts_with("C-") {
         return false;

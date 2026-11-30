@@ -122,6 +122,7 @@ impl Fixture {
             self.log().root().to_path_buf(),
             self.root.path().join("release"),
             self.root.path().join("task.pid"),
+            self.root.path().join("task.pid.break"),
             self.root.path().join("recorder.pid"),
         ] {
             let result = if path.is_dir() {
@@ -503,6 +504,7 @@ fn joins_command_words_records_manual_history_and_preserves_status() -> io::Resu
         }
         assert_eq!(observations[0].0.stdout, observations[1].0.stdout);
         assert_eq!(observations[0].0.stderr, observations[1].0.stderr);
+        #[cfg(not(windows))]
         assert_eq!(
             observations[1].0.stdout,
             [
@@ -511,6 +513,18 @@ fn joins_command_words_records_manual_history_and_preserves_status() -> io::Resu
             ]
             .concat()
         );
+        #[cfg(windows)]
+        {
+            // PowerShell expands Windows temporary-directory 8.3 aliases.
+            // The comparison above retains exact paired output bytes.
+            let cwd = observations[1]
+                .0
+                .stdout
+                .strip_prefix(b"from-file|")
+                .expect("configured environment before the cwd");
+            let cwd = std::str::from_utf8(cwd).map_err(io::Error::other)?;
+            assert_eq!(Path::new(cwd).canonicalize()?, fixture.dir.canonicalize()?);
+        }
         same_history(&observations[0].1, &observations[1].1);
     }
     // Separately exercise the boundary's multiple command-word join.
@@ -547,7 +561,7 @@ fn nonterminal_input_file_and_pipe_reach_the_recorded_task() -> io::Result<()> {
             fs::write(&input, data)?;
             let command = platform(
                 "cat; printf oops >&2; exit 3",
-                "$input = [Console]::OpenStandardInput(); $input.CopyTo([Console]::OpenStandardOutput()); [Console]::Error.Write('oops'); exit 3",
+                "$stdinStream = [Console]::OpenStandardInput(); $stdinStream.CopyTo([Console]::OpenStandardOutput()); [Console]::Error.Write('oops'); exit 3",
             );
             let stdin = if pipe {
                 Stdio::piped()
@@ -1077,14 +1091,52 @@ mod windows {
         attachment: bool,
         harness: u32,
     ) -> io::Result<CancellationObservation> {
+        // PowerShell's default Ctrl-Break handler enters its debugger and emits
+        // the currently executing source location. Give this held test task a
+        // deterministic real signal contract instead of normalizing that output.
         let script = OsStr::new(
-            "$ErrorActionPreference = 'Stop'; \
-             $recorder = (Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID)).ParentProcessId; \
-             [IO.File]::WriteAllText($env:TASK_PID, [string]$PID); \
-             [IO.File]::WriteAllText($env:RECORDER_PID, [string]$recorder); \
-             [Console]::Write('console-ready'); [Console]::Out.Flush(); \
-             while (-not [IO.File]::Exists($env:RELEASE)) { Start-Sleep -Milliseconds 20 }; \
-             [Console]::Write('released')",
+            r#"$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class AttachmentConsoleBreak {
+    private delegate bool Handler(uint kind);
+    private static readonly Handler RootedHandler = OnControl;
+    private static string marker;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetConsoleCtrlHandler(Handler handler, bool add);
+
+    public static void Install(string path) {
+        marker = path;
+        if (!SetConsoleCtrlHandler(RootedHandler, true)) {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+    }
+
+    private static bool OnControl(uint kind) {
+        if (kind != 1) return false;
+        try {
+            File.WriteAllText(marker, "CTRL_BREAK_EVENT");
+        } catch {
+            Environment.Exit(72);
+        }
+        Environment.Exit(1);
+        return true;
+    }
+}
+'@
+[AttachmentConsoleBreak]::Install($env:TASK_PID + '.break')
+$recorder = (Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID)).ParentProcessId
+[IO.File]::WriteAllText($env:TASK_PID, [string]$PID)
+[IO.File]::WriteAllText($env:RECORDER_PID, [string]$recorder)
+[Console]::Write('console-ready'); [Console]::Out.Flush()
+while (-not [IO.File]::Exists($env:RELEASE)) { Start-Sleep -Milliseconds 20 }
+[Console]::Write('released')"#,
         );
         let command = if attachment {
             fixture.command(native, &[script], "1")
@@ -1117,15 +1169,23 @@ mod windows {
         let running = fixture.runs()?;
         assert_eq!(running.len(), 1);
         assert_eq!(running[0].status.as_bytes(), b"running");
+        assert!(!fixture.root.path().join("release").exists());
         ctrl_break(&process, harness)?;
         let output = process.wait_until(Instant::now() + Duration::from_secs(20))?;
+        assert_eq!(
+            fs::read(fixture.root.path().join("task.pid.break"))?,
+            b"CTRL_BREAK_EVENT",
+            "held task did not receive the actual console signal"
+        );
+        assert_eq!(output.stdout, b"console-ready");
+        assert!(!fixture.root.path().join("release").exists());
         let mut run = fixture.final_run()?;
         assert!(!output.status.success(), "canceled task reported success");
         assert_eq!(run.status.as_bytes(), b"failed");
         assert_eq!(output.status.code(), Some(1));
         assert_eq!(run.exit_code, Some(1));
         // Both runners preserve the task's nonzero exit before reporting a
-        // cancellation error. The held PowerShell task exits with status 1.
+        // cancellation error. The task's signal callback explicitly exits 1.
         assert_eq!(
             run.error.as_bytes(),
             [
@@ -1251,22 +1311,16 @@ mod windows {
         assert_eq!(output.stdout, published.as_bytes());
         wait_exited(&handle)?;
         wait_empty(&process.job)?;
-        let deadline = Instant::now() + Duration::from_secs(7);
-        loop {
-            let error = TcpStream::connect_timeout(&address, Duration::from_secs(2))
-                .expect_err("dashboard listener survived Ctrl-Break");
-            // A 200 ms local deadline can expire before Winsock reports the
-            // refusal. Timeout is transient evidence, never a passing result.
-            if error.kind() == io::ErrorKind::TimedOut && Instant::now() < deadline {
-                continue;
-            }
-            assert_eq!(
-                error.kind(),
-                io::ErrorKind::ConnectionRefused,
-                "dashboard listener did not refuse connections: {error}"
-            );
-            break;
-        }
+        // Repeated short deadlines restart Winsock's connection attempt before
+        // it reports the actual refusal. Observe one attempt long enough to
+        // distinguish refusal from a timeout; process/job exit is checked above.
+        let error = TcpStream::connect_timeout(&address, Duration::from_secs(30))
+            .expect_err("dashboard listener survived Ctrl-Break");
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::ConnectionRefused,
+            "dashboard listener did not refuse connections: {error}"
+        );
         if native {
             fixture.no_fallback()?;
         }
