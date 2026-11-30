@@ -164,7 +164,7 @@ def qualify(evidence, target_key):
         else:
             run.failures.append({"name": "native-binary", "error": "current native executable absent"})
         result["explicit_empty_suites"]["app-unit"] = (
-            "The binary currently has no inline tests; executed integration cases are required.")
+            "The binary unit target may be empty; executed integration cases are required.")
         tests("app-unit", ["--bin", "cron-person"], True)
         targets = sorted(path.stem for path in (ROOT / "rust/app/tests").glob("*.rs"))
         result["integration_targets"] = targets

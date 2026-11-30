@@ -335,31 +335,6 @@ fn width_priority_and_locale_policy_match_the_original() {
         assert_eq!(help::terminal_width(columns, || Some(72)), 72);
         assert_eq!(help::terminal_width(columns, || None), 0);
     }
-    for locale in [
-        "",
-        "C",
-        "C.UTF-8",
-        "C-UTF-8",
-        "POSIX",
-        "en_US.UTF-8",
-        "ja_JP.UTF-8@cjk_narrow",
-        "zh_CN.utf8@cjk_narrow",
-        "C.utf8",
-    ] {
-        assert!(!help::locale_east_asian(locale), "{locale}");
-    }
-    for locale in [
-        "ja_JP.UTF-8",
-        "ko_KR.utf8",
-        "zh_CN.UTF-8",
-        "ja.UTF-8@calendar=japanese",
-        "eucjp",
-        "EUCkr",
-        "big5",
-        "gb2312",
-    ] {
-        assert!(help::locale_east_asian(locale), "{locale}");
-    }
 }
 
 struct FailingWriter {

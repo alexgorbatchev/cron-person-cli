@@ -1342,3 +1342,35 @@ const COMMANDS: &[CommandSpec] = &[
         mutates: false,
     },
 ];
+
+#[cfg(test)]
+mod locale_tests {
+    #[test]
+    fn charset_policy_matches_go_runewidth() {
+        for locale in [
+            "",
+            "C",
+            "C.UTF-8",
+            "C-UTF-8",
+            "POSIX",
+            "en_US.UTF-8",
+            "ja_JP.UTF-8@cjk_narrow",
+            "zh_CN.utf8@cjk_narrow",
+            "C.utf8",
+        ] {
+            assert!(!super::locale_east_asian(locale), "{locale}");
+        }
+        for locale in [
+            "ja_JP.UTF-8",
+            "ko_KR.utf8",
+            "zh_CN.UTF-8",
+            "ja.UTF-8@calendar=japanese",
+            "eucjp",
+            "EUCkr",
+            "big5",
+            "gb2312",
+        ] {
+            assert!(super::locale_east_asian(locale), "{locale}");
+        }
+    }
+}
