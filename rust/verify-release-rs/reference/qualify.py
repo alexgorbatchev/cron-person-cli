@@ -494,7 +494,7 @@ def serving(routes: dict, *, tls_context=None, network=False):
                 self.send_header(name, value)
             try:
                 self.end_headers()
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 return
             try:
                 if "chunks" in response:
@@ -504,7 +504,7 @@ def serving(routes: dict, *, tls_context=None, network=False):
                         self.wfile.flush()
                 else:
                     self.wfile.write(data)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # An intentional client deadline closed the owned socket.
 
         def log_message(self, *_args):
@@ -572,11 +572,17 @@ def invoke(command: list[str], corpus: list[dict], *, timeout: float = 15,
         aliases["<proxy>"] = api
         aliases["<tls-api>"] = api.replace("http://", "https://")
         if corpus and corpus[0].get("network_route") == "refused":
-            # Bound but deliberately not listening: the OS produces the real
-            # connection refusal while this process keeps ownership of the port.
-            refused = resources.enter_context(contextlib.closing(socket.socket()))
-            refused.bind(("127.0.0.1", 0))
-            aliases["<refused>"] = f"http://127.0.0.1:{refused.getsockname()[1]}"
+            # Follow Go's TestDialClosedPortFailFast: keep an established
+            # connection alive after closing the listener. A bound-only socket
+            # can silently drop SYNs instead of producing a connection refusal.
+            with contextlib.closing(socket.socket()) as refused:
+                refused.bind(("127.0.0.1", 0))
+                refused.listen(1)
+                address = refused.getsockname()
+                resources.enter_context(contextlib.closing(socket.create_connection(address, timeout=1)))
+                connected, _ = refused.accept()
+                resources.enter_context(contextlib.closing(connected))
+            aliases["<refused>"] = f"http://127.0.0.1:{address[1]}"
             aliases["<refused-proxy>"] = aliases["<refused>"].replace("http://", corpus[0].get("proxy_refused_scheme", "http") + "://", 1)
         if corpus and corpus[0].get("proxy_mode") == "socks":
             proxy_requests = []
@@ -808,7 +814,7 @@ def build_go(destination: Path, *, evidence: Path | None = None) -> dict:
     for name in ["main.go", "native.go"]:
         original = ROOT / "scripts/verify-release" / name
         data = original.read_bytes()
-        sources[str(original.relative_to(ROOT))] = hashlib.sha256(data).hexdigest()
+        sources[original.relative_to(ROOT).as_posix()] = hashlib.sha256(data).hexdigest()
         if name == "main.go":
             if data.count(b"func main() {") != 1:
                 raise RuntimeError("original main rename is not unique")
@@ -816,7 +822,7 @@ def build_go(destination: Path, *, evidence: Path | None = None) -> dict:
         (destination / name).write_bytes(data)
     adapter = CRATE / "reference/adapter.go.txt"
     (destination / "adapter.go").write_bytes(adapter.read_bytes())
-    sources[str(adapter.relative_to(ROOT))] = sha(adapter)
+    sources[adapter.relative_to(ROOT).as_posix()] = sha(adapter)
     binary = destination / ("reference.exe" if os.name == "nt" else "reference")
     started = time.monotonic()
     run.command("build-go-reference", ["go", "build", "-o", str(binary), str(destination / "main.go"), str(destination / "native.go"), str(destination / "adapter.go")], timeout=900)

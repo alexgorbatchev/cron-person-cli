@@ -200,6 +200,7 @@ class ReplayContracts(unittest.TestCase):
         identities = controller.source_identity()
         self.assertIn("rust/verify-release-rs/reference/qualify.py", identities)
         self.assertNotIn("rust/verify-release-rs/Cargo.lock", identities)
+        self.assertTrue(all("\\" not in name for name in identities))
 
     def test_complete_paired_evidence_is_required(self):
         with tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
@@ -296,7 +297,7 @@ class YamlBoundaryContracts(unittest.TestCase):
         provenance = {
             "go": {"sources": go, "binary_sha256": "2" * 64},
             "generator_sha256": sources["rust/verify-release-rs/reference/yaml_boundaries.py"],
-            "inputs_sha256": sources[str(path.relative_to(ROOT))],
+            "inputs_sha256": sources[path.relative_to(ROOT).as_posix()],
         }
         if self.review or self.numeric:
             provenance.update(candidate_sha256="3" * 64,
@@ -716,6 +717,7 @@ class CargoAttributionContracts(unittest.TestCase):
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
                 output = Path(temporary) / "debug"
                 output.mkdir()
+                output = output / ".." / "debug"
                 run = SimpleNamespace(output=output, state=Path(temporary), executable_suffix=suffix)
                 events = self.events(output, suffix)
                 found = controller.compiled_binaries("\n".join(json.dumps(event) for event in events).encode(), run)
@@ -881,9 +883,11 @@ class TransportContracts(unittest.TestCase):
                 self.assertEqual(len(run.failures), 1)
                 self.assertEqual((run.state / "failing.stdout.log").read_bytes(), b"partial" + os.linesep.encode())
                 self.assertEqual((run.state / "failing.stderr.log").read_bytes(), b"diagnostic" + os.linesep.encode())
-                self.assertEqual(len(launched), 1)
-                self.assertIsNotNone(launched[0].poll())
-                self.assertTrue(all(stream.closed for stream in (launched[0].stdin, launched[0].stdout, launched[0].stderr)))
+                applications = [child for child in launched if child.args == transport(source)]
+                self.assertEqual(len(applications), 1)
+                self.assertTrue(all(child.poll() is not None for child in launched))
+                self.assertTrue(all(stream.closed for stream in (
+                    applications[0].stdin, applications[0].stdout, applications[0].stderr)))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux hosted process-session cancellation contract")
     def test_actual_replay_main_sigterm_unwinds_child_and_scratch(self):

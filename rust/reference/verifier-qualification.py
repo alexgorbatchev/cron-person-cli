@@ -148,7 +148,7 @@ def source_identity():
         "rust/reference/test_verifier_qualification.py", ".github/workflows/rust-verifier-qualification.yml",
         "rust/reference/history-build.py", "rust/reference/history-timezone/go-source-identity.json")]
     paths += [ROOT / name for name in HISTORY.shared_source_identity()]
-    return {str(path.relative_to(ROOT)): digest(path) for path in sorted(paths)}
+    return {path.relative_to(ROOT).as_posix(): digest(path) for path in sorted(paths)}
 
 
 def compiled_binaries(output, run):
@@ -165,7 +165,7 @@ def compiled_binaries(output, run):
             continue
         path = Path(event["executable"]).resolve()
         if (Path(event["manifest_path"]).resolve() != MANIFEST.resolve()
-                or target.get("kind") != ["bin"] or path != run.output / (name + run.executable_suffix)
+                or target.get("kind") != ["bin"] or path != (run.output / (name + run.executable_suffix)).resolve()
                 or name in found or not path.is_file()):
             raise RuntimeError(f"untrusted Cargo executable attribution for {name}")
         found[name] = path

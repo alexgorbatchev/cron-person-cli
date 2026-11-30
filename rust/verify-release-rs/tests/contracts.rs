@@ -68,7 +68,7 @@ fn retained_r3_yaml_and_object_errors_keep_exact_bytes() {
         };
         let actual = error
             .to_string()
-            .replace(scratch.path().to_str().unwrap(), "<fixture>");
+            .replace(path.to_str().unwrap(), "<fixture>/input");
         assert_eq!(
             actual.as_bytes(),
             case["expected"]["error"].as_str().unwrap().as_bytes(),

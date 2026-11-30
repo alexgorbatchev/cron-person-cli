@@ -56,7 +56,11 @@ Translated or adapted behavior:
   `golang.org/x/net/http/httpproxy/proxy.go` and `net/ip.go`.
 - `src/transport.rs`: source-derived SOCKS5 handshake from
   `net/http/socks_bundle.go`, plus typed request/body causes and deadlines around
-  maintained Hyper, hyper-util, rustls, Tokio and flate2 implementations. HTTP
+  maintained Hyper, hyper-util, rustls, Tokio and flate2 implementations.
+  Windows loopback initial-RTO selection and raw socket syscall context follow
+  `net/fd_windows.go`, `net/fd_unix.go`, `net/fd_posix.go`,
+  `net/sock_windows.go`, `net/sys_cloexec.go`, `net/sock_cloexec.go`, `net/error_posix.go`, and
+  `internal/syscall/windows/version_windows.go`. HTTP
   CONNECT uses Hyper's public HTTP/1 handshake/upgrade API. Unmapped causes
   retain their actual source; this is not a claim of complete network-error parity.
 - `src/gzip_diagnostic.rs`: gzip framing, DEFLATE validation/read ordering and
@@ -79,6 +83,14 @@ Primary upstream sources:
 - https://github.com/golang/go/blob/go1.26.11/src/encoding/json/stream.go
 - https://github.com/golang/go/blob/go1.26.11/src/vendor/golang.org/x/net/http/httpproxy/proxy.go
 - https://github.com/golang/go/blob/go1.26.11/src/net/http/socks_bundle.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/fd_windows.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/fd_unix.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/fd_posix.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/sock_windows.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/sys_cloexec.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/sock_cloexec.go
+- https://github.com/golang/go/blob/go1.26.11/src/net/error_posix.go
+- https://github.com/golang/go/blob/go1.26.11/src/internal/syscall/windows/version_windows.go
 - https://github.com/golang/go/blob/go1.26.11/src/net/ip.go
 - https://github.com/golang/go/blob/go1.26.11/src/compress/gzip/gunzip.go
 - https://github.com/golang/go/blob/go1.26.11/src/compress/flate/inflate.go

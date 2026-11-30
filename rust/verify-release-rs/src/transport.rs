@@ -40,6 +40,7 @@ tokio::task_local! {
 #[derive(Clone, Debug)]
 pub enum Phase {
     Request,
+    Syscall(&'static str),
     Connect(SocketAddr),
     ConnectTimeout(SocketAddr),
     Resolve(String),
@@ -140,6 +141,7 @@ impl Failure {
         }
         let mut cause: &(dyn std::error::Error + 'static) = &*self.source;
         let mut nested = None;
+        let mut raw_io = false;
         loop {
             if let Some(failure) = cause.downcast_ref::<Self>() {
                 nested = Some(failure.diagnostic());
@@ -169,6 +171,7 @@ impl Failure {
             }
             if let Some(error) = cause.downcast_ref::<io::Error>() {
                 if error.raw_os_error().is_some() {
+                    raw_io = true;
                     nested = Some(crate::compat::io_text(error));
                     break;
                 }
@@ -195,9 +198,22 @@ impl Failure {
             }
         }
         let mut text = nested.unwrap_or_else(|| cause.to_string().into());
+        if raw_io && let Phase::Syscall(operation) = self.phase {
+            text = text.context(format!("{operation}: "));
+        }
         if let Some(c) = &self.connection {
             text = match &self.phase {
-                Phase::Connect(peer) => text.context(format!("dial tcp {peer}: connect: ")),
+                Phase::Connect(peer) => {
+                    if raw_io {
+                        let syscall = if cfg!(windows) {
+                            "connectex"
+                        } else {
+                            "connect"
+                        };
+                        text = text.context(format!("{syscall}: "));
+                    }
+                    text.context(format!("dial tcp {peer}: "))
+                }
                 Phase::ConnectTimeout(peer) => text.context(format!("dial tcp {peer}: ")),
                 Phase::Resolve(host) => text.context(format!("dial tcp: lookup {host}: ")),
                 Phase::ProxyConnect => text.context("proxyconnect tcp: "),
@@ -216,6 +232,18 @@ impl Failure {
                     } else {
                         "write"
                     };
+                    if raw_io {
+                        let syscall = if cfg!(windows) {
+                            if matches!(self.phase, Phase::Read) {
+                                "wsarecv"
+                            } else {
+                                "wsasend"
+                            }
+                        } else {
+                            op
+                        };
+                        text = text.context(format!("{syscall}: "));
+                    }
                     match (c.local, c.peer) {
                         (Some(local), Some(peer)) => {
                             text.context(format!("{op} tcp {local}->{peer}: "))
@@ -653,6 +681,105 @@ impl Service<Uri> for Dialer {
         })
     }
 }
+#[cfg(unix)]
+async fn connect_tcp(peer: SocketAddr) -> Result<tokio::net::TcpStream, Failure> {
+    let domain = if peer.is_ipv4() {
+        socket2::Domain::IPV4
+    } else {
+        socket2::Domain::IPV6
+    };
+    let kind = socket2::Type::STREAM;
+    #[cfg(target_os = "linux")]
+    let kind = kind.nonblocking().cloexec();
+    let socket = socket2::Socket::new_raw(domain, kind, Some(socket2::Protocol::TCP))
+        .map_err(|error| Failure::new(Phase::Syscall("socket"), error))?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        socket
+            .set_cloexec(true)
+            .map_err(|error| Failure::new(Phase::Syscall("fcntl"), error))?;
+        socket
+            .set_nonblocking(true)
+            .map_err(|error| Failure::new(Phase::Syscall("setnonblock"), error))?;
+    }
+    #[cfg(target_os = "macos")]
+    socket
+        .set_nosigpipe(true)
+        .map_err(|error| Failure::new(Phase::Syscall("setsockopt"), error))?;
+    tokio::net::TcpSocket::from_std_stream(socket.into())
+        .connect(peer)
+        .await
+        .map_err(|error| Failure::new(Phase::Syscall("connect"), error))
+}
+
+#[cfg(windows)]
+async fn connect_tcp(peer: SocketAddr) -> Result<tokio::net::TcpStream, Failure> {
+    use std::mem::{size_of, size_of_val};
+    use std::os::windows::io::AsRawSocket;
+    use std::sync::OnceLock;
+    use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
+    use windows_sys::Win32::Networking::WinSock::{
+        SIO_TCP_INITIAL_RTO, TCP_INITIAL_RTO_PARAMETERS, WSAIoctl,
+    };
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    let domain = if peer.is_ipv4() {
+        socket2::Domain::IPV4
+    } else {
+        socket2::Domain::IPV6
+    };
+    // Keep socket creation and nonblocking setup separate: their failures must
+    // not acquire the later ConnectEx operation's diagnostic label.
+    let socket = socket2::Socket::new(domain, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
+        .map_err(|error| Failure::new(Phase::Syscall("socket"), error))?;
+    socket
+        .set_nonblocking(true)
+        .map_err(|error| Failure::new(Phase::Syscall("ioctlsocket"), error))?;
+    let socket = tokio::net::TcpSocket::from_std_stream(socket.into());
+    if peer.ip().is_loopback() {
+        // Go's Windows dialer uses the administrator's RTT and disables SYN
+        // retries on modern Windows, so closed loopback ports fail promptly.
+        static NO_SYN_RETRANSMISSIONS: OnceLock<bool> = OnceLock::new();
+        let modern = *NO_SYN_RETRANSMISSIONS.get_or_init(|| {
+            let mut version = OSVERSIONINFOW {
+                dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: version is an initialized, correctly sized output buffer.
+            (unsafe { RtlGetVersion(&mut version) >= 0 })
+                && version.dwMajorVersion >= 10
+                && version.dwBuildNumber >= 16299
+        });
+        let params = TCP_INITIAL_RTO_PARAMETERS {
+            Rtt: u16::MAX,
+            // The SDK constant is exported as u16, but this API field and
+            // Go's TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS are the byte 254.
+            MaxSynRetransmissions: if modern { !1u8 } else { 1 },
+        };
+        let mut returned = 0;
+        // SAFETY: the owned socket stays live, input/output buffers have their
+        // declared sizes, and null OVERLAPPED requests synchronous completion.
+        // Like Go, this optimization is best effort and never fails the dial.
+        unsafe {
+            WSAIoctl(
+                socket.as_raw_socket() as _,
+                SIO_TCP_INITIAL_RTO,
+                std::ptr::from_ref(&params).cast(),
+                size_of_val(&params) as u32,
+                std::ptr::null_mut(),
+                0,
+                &mut returned,
+                std::ptr::null_mut(),
+                None,
+            );
+        }
+    }
+    socket
+        .connect(peer)
+        .await
+        .map_err(|error| Failure::new(Phase::Syscall("connectex"), error))
+}
+
 // Go's Dialer races address families after 300ms and returns the primary
 // family's first error if both fail. Dropping either future closes its sockets.
 async fn dial_addresses(
@@ -703,9 +830,7 @@ async fn dial_addresses(
                 .push(peer);
             context.attempted = attempts.lock().unwrap_or_else(|p| p.into_inner()).clone();
             trace.update_context(&context);
-            match tokio::time::timeout_at(now + per_address, tokio::net::TcpStream::connect(peer))
-                .await
-            {
+            match tokio::time::timeout_at(now + per_address, connect_tcp(peer)).await {
                 Ok(Ok(stream)) => {
                     context.attempted = attempts.lock().unwrap_or_else(|p| p.into_inner()).clone();
                     return Ok((stream, context));
@@ -1735,5 +1860,113 @@ impl Read for BodyReader {
                 self.pending = data;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod socket_diagnostics {
+    use super::*;
+
+    fn context() -> ConnectionContext {
+        let mut context = ConnectionContext::new(&"http://127.0.0.1:80".parse().unwrap());
+        context.local = Some("127.0.0.1:12345".parse().unwrap());
+        context.peer = Some("127.0.0.1:80".parse().unwrap());
+        context
+    }
+
+    #[test]
+    fn failed_socket_operation_survives_outer_connection_context() {
+        #[cfg(unix)]
+        let code = libc::EMFILE;
+        #[cfg(windows)]
+        let code = windows_sys::Win32::Networking::WinSock::WSAEMFILE;
+        for operation in [
+            "socket",
+            "fcntl",
+            "setnonblock",
+            "setsockopt",
+            "ioctlsocket",
+            "connect",
+            "connectex",
+        ] {
+            let error = io::Error::from_raw_os_error(code);
+            let expected = format!(
+                "dial tcp 127.0.0.1:80: {operation}: {}",
+                crate::compat::io_text(&error)
+            );
+            let inner = Failure::new(Phase::Syscall(operation), error);
+            let outer = Failure::at(
+                Phase::Connect("127.0.0.1:80".parse().unwrap()),
+                &context(),
+                io::Error::other(inner),
+            );
+            assert_eq!(outer.diagnostic().as_bytes(), expected.as_bytes());
+            let wrapper = outer.source.downcast_ref::<io::Error>().unwrap();
+            let inner = wrapper
+                .get_ref()
+                .unwrap()
+                .downcast_ref::<Failure>()
+                .unwrap();
+            assert_eq!(
+                inner
+                    .source
+                    .downcast_ref::<io::Error>()
+                    .unwrap()
+                    .raw_os_error(),
+                Some(code)
+            );
+        }
+    }
+
+    #[test]
+    fn raw_socket_syscalls_are_rendered_once_through_nested_io_errors() {
+        #[cfg(unix)]
+        let code = libc::ECONNRESET;
+        #[cfg(windows)]
+        let code = windows_sys::Win32::Networking::WinSock::WSAECONNRESET;
+        for (phase, operation, syscall) in [
+            (
+                Phase::Read,
+                "read",
+                if cfg!(windows) { "wsarecv" } else { "read" },
+            ),
+            (
+                Phase::Write,
+                "write",
+                if cfg!(windows) { "wsasend" } else { "write" },
+            ),
+        ] {
+            let error = io::Error::from_raw_os_error(code);
+            let expected = format!(
+                "{operation} tcp 127.0.0.1:12345->127.0.0.1:80: {syscall}: {}",
+                crate::compat::io_text(&error)
+            );
+            let inner = Failure::at(phase, &context(), error);
+            let outer = Failure::at(Phase::Headers, &context(), io::Error::other(inner));
+            assert_eq!(outer.diagnostic().as_bytes(), expected.as_bytes());
+        }
+    }
+
+    #[test]
+    fn synthetic_socket_causes_do_not_acquire_raw_syscall_labels() {
+        for (kind, message, expected) in [
+            (io::ErrorKind::TimedOut, "i/o timeout", "i/o timeout"),
+            (io::ErrorKind::UnexpectedEof, "short read", "unexpected EOF"),
+        ] {
+            let failure = Failure::at(Phase::Read, &context(), io::Error::new(kind, message));
+            assert_eq!(
+                failure.diagnostic().as_bytes(),
+                format!("read tcp 127.0.0.1:12345->127.0.0.1:80: {expected}").as_bytes()
+            );
+        }
+        let failure = Failure::at(
+            Phase::Connect("127.0.0.1:80".parse().unwrap()),
+            &context(),
+            io::Error::new(io::ErrorKind::TimedOut, "i/o timeout"),
+        );
+        assert_eq!(
+            failure.diagnostic().as_bytes(),
+            b"dial tcp 127.0.0.1:80: i/o timeout"
+        );
     }
 }

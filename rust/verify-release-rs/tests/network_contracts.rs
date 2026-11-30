@@ -33,6 +33,7 @@ impl Server {
             loop {
                 match listener.accept() {
                     Ok((socket, _)) => {
+                        socket.set_nonblocking(false)?;
                         socket.set_read_timeout(Some(Duration::from_secs(2)))?;
                         socket.set_write_timeout(Some(Duration::from_secs(2)))?;
                         return handler(socket);
@@ -117,6 +118,26 @@ fn get(
     url: &str,
 ) -> Result<cron_person_verify_release::transport::Response, Failure> {
     client.get(url, None, None, client.timeout)
+}
+
+fn closed_port() -> (SocketAddr, TcpStream, TcpStream) {
+    // Keep an established connection alive after closing its listener, as in
+    // Go's TestDialClosedPortFailFast. A bound-only socket can swallow SYNs.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("owned listener");
+    let address = listener.local_addr().expect("listener address");
+    let outgoing = TcpStream::connect_timeout(&address, Duration::from_secs(1))
+        .expect("reserve connected port");
+    let (incoming, _) = listener.accept().expect("owned connection");
+    drop(listener);
+    (address, outgoing, incoming)
+}
+
+fn connect_syscall() -> &'static str {
+    if cfg!(windows) {
+        "connectex"
+    } else {
+        "connect"
+    }
 }
 fn find<'a>(cause: &'a (dyn Error + 'static), phase: fn(&Phase) -> bool) -> Option<&'a Failure> {
     if let Some(failure) = cause.downcast_ref::<Failure>()
@@ -458,13 +479,7 @@ fn http_response_on_tls_socket_is_not_a_generic_tls_error() {
 
 #[test]
 fn refused_connection_keeps_requested_resolved_attempted_and_os_cause() {
-    // TcpSocket reserves a TCP port without listening, so another fixture
-    // cannot take the selected port between setup and the actual dial.
-    let socket = tokio::net::TcpSocket::new_v4().expect("owned bound socket");
-    socket
-        .bind("127.0.0.1:0".parse().unwrap())
-        .expect("reserve port");
-    let address = socket.local_addr().expect("bound address");
+    let (address, _outgoing, _incoming) = closed_port();
     let client = Client::fixture(None, Duration::from_secs(1)).expect("client");
     let failure = error(get(&client, &format!("http://{address}")));
     let dial =
@@ -473,17 +488,21 @@ fn refused_connection_keeps_requested_resolved_attempted_and_os_cause() {
     assert_eq!(context.resolved, [address]);
     assert_eq!(context.attempted, [address]);
     assert_eq!(context.requested.host, "127.0.0.1");
-    assert!(
-        dial.source()
-            .and_then(|cause| cause.downcast_ref::<io::Error>())
-            .and_then(io::Error::raw_os_error)
-            .is_some()
-    );
+    let syscall =
+        find(dial, |phase| matches!(phase, Phase::Syscall(_))).expect("typed socket operation");
+    assert!(matches!(syscall.phase, Phase::Syscall(name) if name == connect_syscall()));
+    let os_error = syscall
+        .source()
+        .unwrap()
+        .downcast_ref::<io::Error>()
+        .unwrap();
+    assert!(os_error.raw_os_error().is_some());
     assert_eq!(
         failure.diagnostic().as_bytes(),
         format!(
-            "dial tcp {address}: connect: {}",
-            compat::io_text(dial.source().unwrap().downcast_ref::<io::Error>().unwrap())
+            "dial tcp {address}: {}: {}",
+            connect_syscall(),
+            compat::io_text(os_error)
         )
         .as_bytes()
     );
@@ -588,9 +607,7 @@ fn connect_error_does_not_receive_a_proxy_dial_wrapper() {
 #[cfg(feature = "characterization")]
 #[test]
 fn only_proxy_tcp_dial_receives_proxyconnect_wrapper() {
-    let socket = tokio::net::TcpSocket::new_v4().unwrap();
-    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
-    let address = socket.local_addr().unwrap();
+    let (address, _outgoing, _incoming) = closed_port();
     for scheme in ["http", "socks5", "socks5h"] {
         let client = Client::fixture_with_proxy(
             None,
@@ -602,10 +619,13 @@ fn only_proxy_tcp_dial_receives_proxyconnect_wrapper() {
         .unwrap();
         let failure = error(get(&client, "http://api.verifier.test/"));
         assert!(
-            failure
-                .diagnostic()
+            failure.diagnostic().as_bytes().starts_with(
+                format!(
+                    "proxyconnect tcp: dial tcp {address}: {}: ",
+                    connect_syscall()
+                )
                 .as_bytes()
-                .starts_with(format!("proxyconnect tcp: dial tcp {address}: connect: ").as_bytes())
+            )
         );
         let proxy =
             find(&failure, |phase| matches!(phase, Phase::ProxyConnect)).expect("proxy dial phase");

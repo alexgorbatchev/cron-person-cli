@@ -21,7 +21,30 @@ qualify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qualify)
 
 
+def invoke_python_script(command, *args, **kwargs):
+    """Run real script fixtures through Python on every supported host."""
+    return qualify.invoke([sys.executable, "-B", *command], *args, **kwargs)
+
+
 class FixtureContracts(unittest.TestCase):
+    def test_refusal_fixture_closes_listener_and_retains_connections(self):
+        source = (
+            "import errno,json,socket,sys,urllib.parse\n"
+            "case=json.loads(sys.stdin.readline())\n"
+            "url=urllib.parse.urlsplit(case['endpoint'])\n"
+            "try:\n"
+            " with socket.create_connection((url.hostname,url.port),timeout=3):\n"
+            "  refused=False\n"
+            "except ConnectionRefusedError:\n"
+            " refused=True\n"
+            "print(json.dumps({'error':'','stdout':'','value':{'refused':refused}}),flush=True)\n"
+        )
+        case = {"id": "refused-setup", "network_route": "refused",
+                "input": {"endpoint": "<refused>"}}
+        observed = qualify.invoke([sys.executable, "-B", "-c", source], [case])
+        self.assertEqual(observed[0]["reply"]["value"], {"refused": True})
+        self.assertEqual(observed[0]["requests"], [])
+
     def test_recording_environment_applies_to_every_case_without_mutating_capture(self):
         command = [sys.executable, "-B", "-u", "-c", "import sys,json,os\nfor line in sys.stdin:\n json.loads(line);print(json.dumps({'error':'','stdout':'','value':{'root':os.environ.get('GOROOT'),'tz':os.environ.get('TZ')}}),flush=True)"]
         environment = dict(qualify.os.environ, GOROOT="/captured-reference-root", TZ="UTC")
@@ -75,6 +98,9 @@ class FixtureContracts(unittest.TestCase):
                 build = qualify.build_go(directory)
             self.assertEqual(calls, ["capture", "build-go-reference", "go-reference-version", "go-reference-build-info"])
             self.assertEqual(build["receipt"]["timezone_build"], identity)
+            self.assertEqual(set(build["receipt"]["sources"]), {
+                "scripts/verify-release/main.go", "scripts/verify-release/native.go",
+                "rust/verify-release-rs/reference/adapter.go.txt"})
             self.assertEqual(build["environment"]["GOROOT"], "/captured-reference-root")
             self.assertEqual(json.loads((directory / "build-evidence/timezone-build.json").read_text()), identity)
 
@@ -189,7 +215,8 @@ class FixtureContracts(unittest.TestCase):
             build = {"binary": str(program), "receipt": {"synthetic": "Python capture plumbing only"},
                      "environment": dict(qualify.os.environ, TZ="UTC")}
             directory = root / "replay"
-            summary = module.record(directory, build, [str(program)], vars(qualify), review=True)
+            capture = dict(vars(qualify), invoke=invoke_python_script)
+            summary = module.record(directory, build, [str(program)], capture, review=True)
             self.assertEqual(summary, {"cases": 25, "differences": [], "unstable_originals": [], "ordering_waivers": []})
             self.assertEqual((directory / "inputs.jsonl").read_bytes(), module.REVIEW_INPUTS.read_bytes())
             original = (directory / "original-1.jsonl").read_bytes()
@@ -207,13 +234,13 @@ class FixtureContracts(unittest.TestCase):
             self.assertEqual(proof["inputs_sha256"], module.REVIEW_INPUT_SHA256)
             for name in ("original-1", "original-2", "candidate"):
                 receipt = json.loads((directory / (name + "-transport") / "transport.json").read_text())
-                self.assertEqual(receipt["argv"], [str(program)])
+                self.assertEqual(receipt["argv"], [sys.executable, "-B", str(program)])
                 self.assertEqual(receipt["observations"], 25)
                 self.assertEqual(receipt["exit"], 0)
                 self.assertEqual(receipt["cleanup_errors"], [])
 
             numeric = root / "numeric-replay"
-            summary = module.record(numeric, build, [str(program)], vars(qualify), numeric=True)
+            summary = module.record(numeric, build, [str(program)], capture, numeric=True)
             self.assertEqual(summary, {"cases": 28, "differences": [], "unstable_originals": [], "ordering_waivers": []})
             self.assertEqual((numeric / "inputs.jsonl").read_bytes(), module.NUMERIC_INPUTS.read_bytes())
             original = (numeric / "original-1.jsonl").read_bytes()
@@ -242,8 +269,9 @@ class FixtureContracts(unittest.TestCase):
             program.chmod(0o700)
             directory = root / "replay"
             build = {"binary": str(program), "receipt": {"synthetic": "Python failure plumbing only"}}
+            capture = dict(vars(qualify), invoke=invoke_python_script)
             with self.assertRaisesRegex(RuntimeError, "transport ended during"):
-                module.record(directory, build, [str(program)], vars(qualify), review=True)
+                module.record(directory, build, [str(program)], capture, review=True)
             self.assertFalse((directory / "original-1.jsonl").exists())
             self.assertFalse((directory / "candidate.jsonl").exists())
             self.assertFalse((directory / "diff.json").exists())
@@ -261,7 +289,7 @@ class FixtureContracts(unittest.TestCase):
 
             numeric = root / "numeric-replay"
             with self.assertRaisesRegex(RuntimeError, "transport ended during"):
-                module.record(numeric, build, [str(program)], vars(qualify), numeric=True)
+                module.record(numeric, build, [str(program)], capture, numeric=True)
             self.assertFalse((numeric / "diff.json").exists())
             transport = numeric / "original-1-transport"
             partial = [json.loads(line) for line in (transport / "observations.partial.jsonl").read_text().split("\n") if line]
@@ -379,9 +407,10 @@ class FixtureContracts(unittest.TestCase):
 
     def test_new_compatibility_cases_append_without_replacing_inputs(self):
         corpus = qualify.cases()
-        self.assertEqual(len(corpus[:235]), 235)
-        self.assertEqual(corpus[235:], qualify.compatibility_cases())
-        cases = {case["id"]: case for case in corpus[235:]}
+        prefix = 233 if qualify.os.name == "nt" else 235
+        self.assertEqual(len(corpus[:prefix]), prefix)
+        self.assertEqual(corpus[prefix:], qualify.compatibility_cases())
+        cases = {case["id"]: case for case in corpus[prefix:]}
         self.assertEqual([cases[f"errno-{code}"]["input"]["code"] for code in (2, 3, 5, 32)], [2, 3, 5, 32])
         self.assertTrue(all(cases[f"redirect-same-host-{status}"]["observe_headers"] for status in (301, 302, 303, 307, 308)))
         sticky = cases["redirect-sticky-stripping"]
@@ -406,6 +435,7 @@ class FixtureContracts(unittest.TestCase):
 
     def test_transport_timeout_reaps_the_owned_process(self):
         launched = []
+        command = [sys.executable, "-c", "import time;time.sleep(60)"]
         real_popen = qualify.subprocess.Popen
         def start(*args, **kwargs):
             process = real_popen(*args, **kwargs)
@@ -413,13 +443,13 @@ class FixtureContracts(unittest.TestCase):
             return process
         with mock.patch.object(qualify.subprocess, "Popen", side_effect=start):
             with self.assertRaisesRegex(RuntimeError, "timed out during silent"):
-                qualify.invoke([sys.executable, "-c", "import time;time.sleep(60)"],
+                qualify.invoke(command,
                                [{"id": "silent", "input": {"op": "unused"}}], timeout=0.1)
-        self.assertEqual(len(launched), 1)
-        self.assertIsNotNone(launched[0].poll())
-        self.assertTrue(launched[0].stdin.closed)
-        self.assertTrue(launched[0].stdout.closed)
-        self.assertTrue(launched[0].stderr.closed)
+        applications = [child for child in launched if child.args == command]
+        self.assertEqual(len(applications), 1)
+        self.assertTrue(all(child.poll() is not None for child in launched))
+        self.assertTrue(all(stream.closed for stream in (
+            applications[0].stdin, applications[0].stdout, applications[0].stderr)))
 
     def test_extra_transport_output_is_a_failure(self):
         command = [sys.executable, "-u", "-c", "import sys,json\nfor line in sys.stdin:print(json.dumps({'error':'','stdout':'','value':None}),flush=True)\nprint('unexpected',flush=True)"]
