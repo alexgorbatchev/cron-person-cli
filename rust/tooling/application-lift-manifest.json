@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "af3dd6e5e695fdbd214a461bf1833af902056a3ac1590fafd4966d12b0df0fbd"
+      "sha256": "b3cf84c33a954318259fff79f8d5fab0b11eacb9a31bf9d84cca20e35c00efe4"
     }
   ],
   "files": [
@@ -69,7 +69,7 @@
     {
       "path": "tests/app.rs",
       "beforeSha256": "47f2aba82b4858c1ed503122ef2af9c243b87dc16ca65eecfa15ab138a6798f5",
-      "afterSha256": "f7bfd0de6f8743a17acb9769928a2f5cad2b6df34362f0f2b8cff1d5aec12ef5"
+      "afterSha256": "2c5aa8c19df097afae3f9c30d6fb45967579e2d32025eec167cac45572550413"
     },
     {
       "path": "tests/library.rs",
@@ -126,10 +126,10 @@
     "src/process_child.rs": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
     "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
     "src/source_attribution.rs": "9b3dbed814dd19eaac4a9e80648d966e1d5834925209961bff4a57cadde57959",
-    "tests/app.rs": "f7bfd0de6f8743a17acb9769928a2f5cad2b6df34362f0f2b8cff1d5aec12ef5",
+    "tests/app.rs": "2c5aa8c19df097afae3f9c30d6fb45967579e2d32025eec167cac45572550413",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
     "tests/support/go_managed_reference.rs": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
     "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
   },
-  "qualification": "Independent source review and strict three-patch composition pass. The first hosted run passed 422 library tests, then failed strict Clippy; its five mechanical lint repairs are included. Fresh full hosted acceptance remains required."
+  "qualification": "Independent source review and exact three-patch composition pass. Two hosted runs passed all 422 library tests. Strict Clippy exposed five original reports and then two integration-test expressions; equivalent corrections are included. Fresh full hosted acceptance remains required."
 }

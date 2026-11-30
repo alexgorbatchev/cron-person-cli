@@ -4095,7 +4095,7 @@
  
 --- a/tests/app.rs
 +++ b/tests/app.rs
-@@ -996,6 +996,506 @@
+@@ -996,6 +996,504 @@
      std::fs::remove_dir_all(&base).unwrap();
  }
  
@@ -4353,8 +4353,7 @@
 +            }
 +            let before: Vec<_> = watched.iter().map(|p| snapshot(p)).collect();
 +            let error = lift::lift(&LiftOptions { repo: &repo })
-+                .err()
-+                .expect("forwarded macro must fail before staged builds");
++                .expect_err("forwarded macro must fail before staged builds");
 +            assert!(format!("{error:#}").contains("unresolved Rust macro metavariable"));
 +            let message = error.to_string();
 +            let retained = PathBuf::from(
@@ -4442,8 +4441,7 @@
 +    std::fs::write(repo.join("rust/leaf/unreadable.inc"), [0xff]).unwrap();
 +    let before: Vec<_> = watched.iter().map(|p| snapshot(p)).collect();
 +    let error = lift::lift(&LiftOptions { repo: &repo })
-+        .err()
-+        .expect("unreadable Rust input must fail before staged builds");
++        .expect_err("unreadable Rust input must fail before staged builds");
 +    assert!(format!("{error:#}").contains("unreadable.inc"));
 +    let message = error.to_string();
 +    let retained = PathBuf::from(
