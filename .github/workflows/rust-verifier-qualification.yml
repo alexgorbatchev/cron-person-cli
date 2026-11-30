@@ -21,19 +21,61 @@ concurrency:
   group: rust-verifier-qualification-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: pwsh
+
 jobs:
   verifier:
-    name: Linux x64 verifier and two fresh Go originals
-    runs-on: ubuntu-24.04
+    name: Verifier ${{ matrix.target }} and two fresh Go originals
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux/amd64
+            host: x86_64-unknown-linux-gnu
+            artifact: linux-amd64
+            python: x86_64
+          - runner: ubuntu-24.04-arm
+            target: linux/arm64
+            host: aarch64-unknown-linux-gnu
+            artifact: linux-arm64
+            python: aarch64
+          - runner: macos-15-intel
+            target: darwin/amd64
+            host: x86_64-apple-darwin
+            artifact: darwin-amd64
+            python: x86_64
+          - runner: macos-15
+            target: darwin/arm64
+            host: aarch64-apple-darwin
+            artifact: darwin-arm64
+            python: aarch64
+          - runner: windows-2025
+            target: windows/amd64
+            host: x86_64-pc-windows-msvc
+            artifact: windows-amd64
+            python: x86_64
+          - runner: windows-11-arm
+            target: windows/arm64
+            host: aarch64-pc-windows-msvc
+            artifact: windows-arm64
+            python: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
-      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-verifier-qualification
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
-      VERIFIER_EVIDENCE: .state/verifier-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+      VERIFIER_EVIDENCE: .state/verifier-qualification-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
       VERIFIER_PHASE: ${{ inputs.phase }}
+      VERIFIER_TARGET: ${{ matrix.target }}
     steps:
+      - name: Preserve source bytes on Windows
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -46,29 +88,30 @@ jobs:
         with:
           version: latest-known
           python-version: '3.14'
+          python-arch: ${{ matrix.python }}
           enable-cache: true
 
-      # No target cache precedes the first resolved lockfile. Registry entries
-      # are content-addressed; the controller retains the exact resolved graph.
+      # Cargo validates cached artifacts against the freshly retained graph.
       - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git/db
-            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
-          key: verifier-deps-v1-linux-x64-1.100.0-${{ hashFiles('rust/verify-release-rs/Cargo.toml', 'rust/go-timezone-rs/Cargo.toml', 'rust/go-timezone-rs/Cargo.lock', 'go.sum') }}
+            ~/.rustup/toolchains/1.100.0-${{ matrix.host }}
+            .cache/rust-verifier-qualification
+          key: verifier-deps-v2-${{ matrix.artifact }}-1.100.0-${{ hashFiles('rust/verify-release-rs/Cargo.toml', 'rust/verify-release-rs/Cargo.lock', 'rust/go-timezone-rs/Cargo.toml', 'rust/go-timezone-rs/Cargo.lock', 'go.sum') }}
 
       - name: Install pinned native toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+        run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
 
       - name: Resolve, compile and compare the actual standalone verifier
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/verifier-qualification.py --evidence "$VERIFIER_EVIDENCE" --phase "$VERIFIER_PHASE"
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/verifier-qualification.py --target "$env:VERIFIER_TARGET" --evidence "$env:VERIFIER_EVIDENCE" --phase "$env:VERIFIER_PHASE"
 
       - name: Retain first lockfile, binaries and every produced observation or failure
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: standalone-verifier-linux-x64-${{ github.run_attempt }}
+          name: standalone-verifier-${{ matrix.artifact }}-${{ github.run_attempt }}
           path: |
             ${{ env.VERIFIER_EVIDENCE }}/
             rust/verify-release-rs/Cargo.lock

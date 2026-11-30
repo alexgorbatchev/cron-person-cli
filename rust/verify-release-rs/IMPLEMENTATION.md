@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 15:31
-last_modified: 2026-11-30 14:55
+last_modified: 2026-11-30 15:05
 status: current
 ---
 
@@ -210,11 +210,20 @@ or an explicit shared target directory:
 python -B rust/verify-release-rs/reference/qualify.py --output .state/verifier-hosted-fresh --candidate /absolute/path/to/verify-release-probe
 ```
 
+The opt-in workflow runs native Linux, macOS and Windows, each x64 and ARM64.
+Select a specific host with `--target linux/amd64` (or the corresponding
+`linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64` or
+`windows/arm64` value). The controller rejects foreign Rust, Go, Python or runner
+architecture, attributes Cargo's actual `.exe` paths on Windows and retains each
+host's source, binary and timezone identity separately. This workflow extension
+requires fresh hosted results; the passing Linux run above remains its baseline.
+
 That command captures the pinned Go compiler, source hashes and linked GOROOT
 before building fresh Go reference source. The same environment supplies both
 executables, and every corpus must retain the same validated timezone identity.
 It records the reference twice, executes the
-candidate over the unchanged 256 cases and the separate 82 review, 94 YAML,
+candidate over the unchanged 256 Unix cases (254 on Windows, where the two raw
+Unix-path inputs are inapplicable) and the separate 82 review, 94 YAML,
 56 network, 38 gzip, one gzip dictionary-boundary, 25 YAML review and 28 numeric
 merge-key cases, and fails on
 any unequal reply or unstable original except the one

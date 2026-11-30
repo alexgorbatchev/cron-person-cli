@@ -45,7 +45,7 @@ class ReplayContracts(unittest.TestCase):
     def test_network_retry_selects_only_failed_native_target_and_is_not_full_acceptance(self):
         with tempfile.TemporaryDirectory(prefix="verifier-network-phase-test-") as temporary:
             directory = Path(temporary)
-            run = mock.Mock(state=directory, failures=[], results=[], env={})
+            run = mock.Mock(state=directory, failures=[], results=[], env={}, platform_target="linux/amd64")
             run.identity.side_effect = lambda: controller.write_json(
                 directory / "identity.json", {"rust": f"release: {controller.TOOLCHAIN}\n"})
             expected_go = next(line.split()[1] for line in (ROOT / "go.mod").read_text().split("\n")
@@ -702,33 +702,42 @@ class DecoderBackendContracts(unittest.TestCase):
 
 
 class CargoAttributionContracts(unittest.TestCase):
-    def events(self, output):
+    def events(self, output, suffix=""):
         result = []
         for name in sorted(controller.BINARIES):
-            path = output / name
+            path = output / (name + suffix)
             path.write_bytes(name.encode())
             result.append({"reason": "compiler-artifact", "manifest_path": str(controller.MANIFEST),
                            "target": {"name": name, "kind": ["bin"]}, "executable": str(path)})
         return result
 
     def test_actual_cargo_target_paths_are_retained_and_hashed(self):
+        for suffix in ("", ".exe"):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
+                output = Path(temporary) / "debug"
+                output.mkdir()
+                run = SimpleNamespace(output=output, state=Path(temporary), executable_suffix=suffix)
+                events = self.events(output, suffix)
+                found = controller.compiled_binaries("\n".join(json.dumps(event) for event in events).encode(), run)
+                self.assertEqual(set(found), controller.BINARIES)
+                receipt = json.loads((run.state / "binaries.json").read_text())
+                for name in controller.BINARIES:
+                    self.assertEqual(receipt[name]["sha256"], receipt[name]["retained_sha256"])
+                    self.assertEqual((run.state / "binaries" / (name + suffix)).read_bytes(), name.encode())
+
+    def test_windows_artifact_requires_exe_suffix(self):
         with tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
-            output = Path(temporary) / "debug"
-            output.mkdir()
-            run = SimpleNamespace(output=output, state=Path(temporary))
-            events = self.events(output)
-            found = controller.compiled_binaries("\n".join(json.dumps(event) for event in events).encode(), run)
-            self.assertEqual(set(found), controller.BINARIES)
-            receipt = json.loads((run.state / "binaries.json").read_text())
-            for name in controller.BINARIES:
-                self.assertEqual(receipt[name]["sha256"], receipt[name]["retained_sha256"])
-                self.assertEqual((run.state / "binaries" / name).read_bytes(), name.encode())
+            directory = Path(temporary)
+            run = SimpleNamespace(output=directory, state=directory, executable_suffix=".exe")
+            events = self.events(directory)
+            with self.assertRaisesRegex(RuntimeError, "untrusted Cargo executable attribution"):
+                controller.compiled_binaries("\n".join(json.dumps(event) for event in events).encode(), run)
 
     def test_foreign_duplicate_and_missing_artifacts_fail(self):
         for mutation in ("manifest", "kind", "path", "duplicate", "missing"):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory(prefix="verifier-qualification-test-") as temporary:
                 directory = Path(temporary)
-                run = SimpleNamespace(output=directory, state=directory)
+                run = SimpleNamespace(output=directory, state=directory, executable_suffix="")
                 events = self.events(directory)
                 if mutation == "manifest":
                     events[0]["manifest_path"] = str(directory / "other-Cargo.toml")
@@ -750,6 +759,33 @@ class CargoAttributionContracts(unittest.TestCase):
                 self.assertIsNone(run.attempt("lockfile-freshness", lambda: controller.require_lock("4" * 64)))
             self.assertEqual(run.failures[0]["name"], "lockfile-freshness")
             self.assertTrue((run.state / "lockfile-freshness-failure.log").is_file())
+
+
+class NativeHostContracts(unittest.TestCase):
+    def test_explicit_hosts_bind_go_compiler_architecture_and_binary_suffix(self):
+        self.assertEqual(len(controller.TARGETS), 6)
+        for key, (host, architecture) in controller.TARGETS.items():
+            with self.subTest(target=key), tempfile.TemporaryDirectory(prefix="verifier-host-test-") as temporary:
+                run = controller.Run(Path(temporary) / "evidence", key)
+                self.assertEqual(run.args.target, host)
+                self.assertEqual(f"{run.args.goos}/{run.args.goarch}", key)
+                self.assertEqual(run.args.runner_arch, architecture)
+                self.assertEqual(run.executable_suffix, ".exe" if key.startswith("windows/") else "")
+
+    def test_automatic_host_selection_rejects_unsupported_architecture(self):
+        with mock.patch.object(controller.platform, "system", return_value="Linux"), mock.patch.object(
+                controller.platform, "machine", return_value="riscv64"):
+            with self.assertRaisesRegex(ValueError, "unsupported native verifier host"):
+                controller.native_target()
+
+    def test_windows_timeout_uses_owned_tree_cleanup_without_unix_signals(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-host-test-") as temporary:
+            run = controller.Run(Path(temporary) / "evidence", "windows/arm64")
+            child = object()
+            with mock.patch.object(run, "stop") as stop, mock.patch.object(controller.os, "killpg", create=True) as killpg:
+                run.terminate_replay(child)
+            stop.assert_called_once_with(child)
+            killpg.assert_not_called()
 
 
 class TransportContracts(unittest.TestCase):
@@ -843,8 +879,8 @@ class TransportContracts(unittest.TestCase):
                 with mock.patch.object(controller.subprocess, "Popen", side_effect=start):
                     self.assertIsNone(run.check("failing", transport(source), timeout=timeout))
                 self.assertEqual(len(run.failures), 1)
-                self.assertEqual((run.state / "failing.stdout.log").read_bytes(), b"partial\n")
-                self.assertEqual((run.state / "failing.stderr.log").read_bytes(), b"diagnostic\n")
+                self.assertEqual((run.state / "failing.stdout.log").read_bytes(), b"partial" + os.linesep.encode())
+                self.assertEqual((run.state / "failing.stderr.log").read_bytes(), b"diagnostic" + os.linesep.encode())
                 self.assertEqual(len(launched), 1)
                 self.assertIsNotNone(launched[0].poll())
                 self.assertTrue(all(stream.closed for stream in (launched[0].stdin, launched[0].stdout, launched[0].stderr)))

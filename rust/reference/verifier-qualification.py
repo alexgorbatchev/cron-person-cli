@@ -1,4 +1,4 @@
-"""Opt-in Linux x64 qualification of the standalone published-release verifier.
+"""Opt-in native qualification of the standalone published-release verifier.
 
 Only dependency preparation uses the network. Keep both genuine Go originals,
 every native reply and every failure; this controller grants no known differences.
@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import signal
 import subprocess
@@ -22,9 +23,16 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 CRATE = ROOT / "rust/verify-release-rs"
 MANIFEST = CRATE / "Cargo.toml"
-HOST = "x86_64-unknown-linux-gnu"
+TARGETS = {
+    "linux/amd64": ("x86_64-unknown-linux-gnu", "X64"),
+    "linux/arm64": ("aarch64-unknown-linux-gnu", "ARM64"),
+    "darwin/amd64": ("x86_64-apple-darwin", "X64"),
+    "darwin/arm64": ("aarch64-apple-darwin", "ARM64"),
+    "windows/amd64": ("x86_64-pc-windows-msvc", "X64"),
+    "windows/arm64": ("aarch64-pc-windows-msvc", "ARM64"),
+}
 TOOLCHAIN = "1.100.0"
-CASE_COUNT = 256
+CASE_COUNT = 254 if os.name == "nt" else 256
 BINARIES = frozenset(("verify-release", "verify-release-probe", "verify-release-version-fixture"))
 SPEC = importlib.util.spec_from_file_location("verifier_qualification_native", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(SPEC)
@@ -35,8 +43,8 @@ REPLAY_SPEC.loader.exec_module(REPLAY)
 HISTORY_SPEC = importlib.util.spec_from_file_location("verifier_history_build", ROOT / "rust/reference/history-build.py")
 HISTORY = importlib.util.module_from_spec(HISTORY_SPEC)
 HISTORY_SPEC.loader.exec_module(HISTORY)
-LIMITS = ("Standalone verifier Linux x64 compile/tests/paired observations only; "
-          "full decoder compatibility, SDK gates, coverage, shadow/benchmark, six-host "
+LIMITS = ("Standalone verifier compile/tests/paired observations on the recorded native host only; "
+          "full decoder compatibility, SDK gates, coverage, shadow/benchmark, aggregate six-host "
           "and actual twelve-archive acceptance remain separate requirements.")
 
 
@@ -53,12 +61,37 @@ class Cancelled(BaseException):
     pass
 
 
+def native_target():
+    goos = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}.get(platform.system())
+    goarch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(
+        platform.machine().lower())
+    key = f"{goos}/{goarch}"
+    if key not in TARGETS:
+        raise ValueError("unsupported native verifier host")
+    return key
+
+
 class Run(NATIVE.Run):
-    def __init__(self, evidence):
+    def __init__(self, evidence, target=None):
+        target = native_target() if target is None else target
+        host, runner_arch = TARGETS[target]
+        goos, goarch = target.split("/")
         evidence.resolve().mkdir(parents=True, exist_ok=False)
-        super().__init__(SimpleNamespace(evidence=evidence, target=HOST, goos="linux",
-                                         goarch="amd64", runner_arch="X64"))
+        super().__init__(SimpleNamespace(evidence=evidence, target=host, goos=goos,
+                                         goarch=goarch, runner_arch=runner_arch))
+        self.platform_target = target
+        self.executable_suffix = ".exe" if goos == "windows" else ""
         self.failures = []
+
+    def terminate_replay(self, child):
+        if self.args.goos == "windows":
+            # Windows SIGTERM kills only the leader; taskkill must own its tree.
+            self.stop(child)
+        else:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
 
     def attempt(self, name, operation):
         try:
@@ -79,10 +112,7 @@ class Run(NATIVE.Run):
                 except BaseException:
                     # A replay child owns a further session. Let its signal
                     # handler unwind and reap that session before final cleanup.
-                    try:
-                        os.killpg(child.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
+                    self.terminate_replay(child)
                     try:
                         out, err = child.communicate(timeout=10)
                     except subprocess.TimeoutExpired:
@@ -135,7 +165,7 @@ def compiled_binaries(output, run):
             continue
         path = Path(event["executable"]).resolve()
         if (Path(event["manifest_path"]).resolve() != MANIFEST.resolve()
-                or target.get("kind") != ["bin"] or path != run.output / name
+                or target.get("kind") != ["bin"] or path != run.output / (name + run.executable_suffix)
                 or name in found or not path.is_file()):
             raise RuntimeError(f"untrusted Cargo executable attribution for {name}")
         found[name] = path
@@ -145,9 +175,10 @@ def compiled_binaries(output, run):
     destination = run.state / "binaries"
     destination.mkdir()
     for name, path in sorted(found.items()):
-        shutil.copy2(path, destination / name)
+        retained = destination / (name + run.executable_suffix)
+        shutil.copy2(path, retained)
         records[name] = {"path": str(path), "sha256": digest(path),
-                         "retained_sha256": digest(destination / name)}
+                         "retained_path": str(retained), "retained_sha256": digest(retained)}
         if records[name]["sha256"] != records[name]["retained_sha256"]:
             raise RuntimeError("retained executable changed during copy")
     write_json(run.state / "binaries.json", records)
@@ -433,8 +464,8 @@ def focused_checks(run, cargo):
         run.check(name, cargo("test", "--locked", "--offline", "--all-features", *args), 900)
 
 
-def qualify(evidence, *, phase="full"):
-    run = Run(evidence)
+def qualify(evidence, *, phase="full", target=None):
+    run = Run(evidence, target)
     before, lock_hash, binaries = None, None, None
     try:
         before = source_identity()
@@ -443,6 +474,7 @@ def qualify(evidence, *, phase="full"):
         identity = json.loads((run.state / "identity.json").read_text())
         identity.pop("coverage_limits", None)
         identity["scope"] = LIMITS
+        identity["platform_target"] = run.platform_target
         write_json(run.state / "identity.json", identity)
         if f"release: {TOOLCHAIN}\n" not in identity["rust"]:
             raise RuntimeError("Rust toolchain differs from the qualification pin")
@@ -519,7 +551,8 @@ def qualify(evidence, *, phase="full"):
             run.attempt("source-freshness", lambda: require_sources(before))
         write_json(run.state / "result.json", {"complete": not run.failures, "failures": run.failures,
                    "commands": run.results, "lock_sha256": lock_hash, "scope": LIMITS,
-                   "phase": phase, "full_replay": phase == "full"})
+                   "phase": phase, "full_replay": phase == "full",
+                   "platform_target": run.platform_target, "core_case_count": CASE_COUNT})
     return run.failures
 
 
@@ -537,12 +570,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--phase", choices=("focused", "network", "full"), default="full")
+    parser.add_argument("--target", choices=TARGETS, default=None)
     options = parser.parse_args()
     def cancel(number, _frame):
         raise Cancelled(f"verifier qualification cancelled by signal {number}")
     previous = {number: signal.signal(number, cancel) for number in (signal.SIGINT, signal.SIGTERM)}
     try:
-        errors = qualify(options.evidence, phase=options.phase)
+        errors = qualify(options.evidence, phase=options.phase, target=options.target)
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
