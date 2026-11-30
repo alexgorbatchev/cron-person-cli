@@ -551,7 +551,7 @@ class Qualification(DASHBOARD.Qualification):
         with LINUX.coverage_profile_directory(self.run.state, ROOT / ".tmp") as scratch:
             before = self.run.env
             self.run.env = dict(before, CARGO_INCREMENTAL="0",
-                RUSTC_WORKSPACE_WRAPPER=str(ROOT / "rust/reference/linux-coverage-rustc.py"),
+                RUSTC_WRAPPER=str(ROOT / "rust/reference/application-coverage-rustc.py"),
                 LLVM_PROFILE_FILE=str(scratch / "%p.profraw"))
             paths = {}
             try:

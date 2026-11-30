@@ -25,6 +25,11 @@ SPEC = importlib.util.spec_from_file_location(
 COVERAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(COVERAGE)
 
+WRAPPER_SPEC = importlib.util.spec_from_file_location(
+    "application_coverage_rustc", Path(__file__).with_name("application-coverage-rustc.py"))
+WRAPPER = importlib.util.module_from_spec(WRAPPER_SPEC)
+WRAPPER_SPEC.loader.exec_module(WRAPPER)
+
 
 def llvm_fixture(rows):
     files, functions, details = [], [], {}
@@ -41,6 +46,24 @@ def llvm_fixture(rows):
 
 
 class ApplicationCoverageContracts(unittest.TestCase):
+    def test_instrument_application_and_shared_path_dependency_without_registry_or_build_scripts(self):
+        arguments = ["/toolchain/rustc", "--crate-name", "cron_person", "--emit=link", "src/main.rs"]
+        for manifest in ("rust/app", "rust/go-timezone-rs", "rust/app/../go-timezone-rs"):
+            environment = {"CARGO_MANIFEST_DIR": str(WRAPPER.ROOT / manifest)}
+            self.assertEqual(WRAPPER.compiler_arguments(arguments, environment),
+                             [*arguments, "-Cinstrument-coverage"])
+        for manifest in ("rust/history-rs", "rust/app-extra", "/registry/timezone"):
+            environment = {"CARGO_MANIFEST_DIR": str(WRAPPER.ROOT / manifest)}
+            self.assertEqual(WRAPPER.compiler_arguments(arguments, environment), arguments)
+        self.assertEqual(WRAPPER.compiler_arguments(arguments, {}), arguments)
+        environment = {"CARGO_MANIFEST_DIR": str(WRAPPER.ROOT / "rust/app")}
+        build_script = ["/toolchain/rustc", "--crate-name", "build_script_build", "build.rs"]
+        for command in (build_script, ["/toolchain/rustc", "-vV"],
+                        [*arguments, "--print=file-names"], [*arguments, "--print", "cfg"]):
+            self.assertEqual(WRAPPER.compiler_arguments(command, environment), command)
+        self.assertEqual(arguments, ["/toolchain/rustc", "--crate-name", "cron_person",
+                                     "--emit=link", "src/main.rs"])
+
     def test_exact_aliases_reconstruct_before_conservative_source_merge(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -554,6 +577,7 @@ class ApplicationCoverageContracts(unittest.TestCase):
     def test_failed_real_suite_still_exports_denominator_and_cannot_become_success(self):
         class FixtureQualification(COVERAGE.Qualification):
             def consumers(self, _reference):
+                self.assert_wrapper_environment = dict(self.run.env)
                 self.check("fixture-suite", lambda: self.command("fixture-suite",
                     [sys.executable, "-c", "raise SystemExit(7)"]))
                 Path(self.run.env["LLVM_PROFILE_FILE"].replace("%p", "fixture")).write_bytes(b"fixture")
@@ -566,7 +590,12 @@ class ApplicationCoverageContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             qualification = FixtureQualification(root / "evidence", root / "unused-tool")
+            original_environment = dict(qualification.run.env)
             qualification.coverage(None)
+            self.assertEqual(qualification.assert_wrapper_environment["RUSTC_WRAPPER"],
+                             str(COVERAGE.ROOT / "rust/reference/application-coverage-rustc.py"))
+            self.assertNotIn("RUSTC_WORKSPACE_WRAPPER", qualification.assert_wrapper_environment)
+            self.assertEqual(qualification.run.env, original_environment)
             result = json.loads((qualification.run.state / "coverage-summary.json").read_text())
             self.assertTrue(result["fixture_denominator_exported"])
             scope = json.loads((qualification.run.state / "coverage-source-scope.json").read_text())
