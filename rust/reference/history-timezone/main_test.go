@@ -34,7 +34,7 @@ func input(t *testing.T, req request) io.Reader {
 func TestRawByteProtocolAndFirstUse(t *testing.T) {
 	t.Setenv("TZ", "UTC")
 	change := "Pacific/Honolulu"
-	req := request{Data: fixedData(), Timestamps: []string{"2020-01-01T00:00:00Z", "2020-01-01T00:00:01Z"}, ChangeTZ: &change}
+	req := request{Data: fixedData(), Timestamps: []string{"2020-01-01T00:00:00Z", "2020-01-01T00:00:01Z"}, ChangeTZ: &change, Lookup: true}
 	var output bytes.Buffer
 	if err := run(input(t, req), &output); err != nil {
 		t.Fatal(err)
@@ -45,6 +45,14 @@ func TestRawByteProtocolAndFirstUse(t *testing.T) {
 	}
 	if !got.Valid || len(got.Formatted) != 2 {
 		t.Fatalf("response: %+v", got)
+	}
+	if len(got.Lookups) != 2 {
+		t.Fatalf("lookup response: %+v", got.Lookups)
+	}
+	for _, info := range got.Lookups {
+		if info.Offset != 3601 || !bytes.Equal(uint16Bytes(info.Name), []byte("RAW-\xff")) {
+			t.Fatalf("lookup response: %+v", info)
+		}
 	}
 	for i, want := range []string{"2020-01-01 01:00:01 RAW-\xff", "2020-01-01 01:00:02 RAW-\xff"} {
 		var raw []byte
@@ -58,6 +66,14 @@ func TestRawByteProtocolAndFirstUse(t *testing.T) {
 	if os.Getenv("TZ") != change {
 		t.Fatal("first-output environment change was not applied")
 	}
+}
+
+func uint16Bytes(values []uint16) []byte {
+	result := make([]byte, len(values))
+	for i, value := range values {
+		result[i] = byte(value)
+	}
+	return result
 }
 
 func TestLocalAndProtocolErrors(t *testing.T) {

@@ -14,11 +14,18 @@ type request struct {
 	Timestamps []string `json:"timestamps"`
 	Local      bool     `json:"local"`
 	ChangeTZ   *string  `json:"change_tz"`
+	Lookup     bool     `json:"lookup"`
+}
+
+type lookup struct {
+	Offset int      `json:"offset"`
+	Name   []uint16 `json:"name"`
 }
 
 type response struct {
 	Valid     bool       `json:"valid"`
 	Formatted [][]uint16 `json:"formatted"`
+	Lookups   []lookup   `json:"lookups,omitempty"`
 }
 
 func main() {
@@ -52,6 +59,14 @@ func run(input io.Reader, output io.Writer) error {
 			bytes = append(bytes, uint16(b))
 		}
 		result.Formatted = append(result.Formatted, bytes)
+		if req.Lookup {
+			name, offset := stamp.In(location).Zone()
+			raw := make([]uint16, 0, len(name))
+			for _, b := range []byte(name) {
+				raw = append(raw, uint16(b))
+			}
+			result.Lookups = append(result.Lookups, lookup{Offset: offset, Name: raw})
+		}
 		// First output initializes Local. Changing TZ must not refresh it.
 		if i == 0 && req.ChangeTZ != nil {
 			if err := os.Setenv("TZ", *req.ChangeTZ); err != nil {

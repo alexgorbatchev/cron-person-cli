@@ -32,8 +32,8 @@ LIMITS = (
     "Windows terminal/dashboard cancellation and Unix-only suite gaps remain explicit.")
 
 
-def cargo(verb, triple, *arguments):
-    command = ["cargo", verb, "--manifest-path", "rust/app/Cargo.toml"]
+def cargo(verb, triple, *arguments, manifest="rust/app/Cargo.toml"):
+    command = ["cargo", verb, "--manifest-path", manifest]
     if verb != "fmt":
         command += ["--locked", "--offline", "--target", triple]
     return command + list(arguments)
@@ -118,8 +118,8 @@ def qualify(evidence, target_key):
     result = {"target": target.key, "triple": target.triple, "complete": False,
               "limits": LIMITS, "tests": {}, "explicit_empty_suites": {}}
 
-    def tests(name, arguments, allow_empty=False, expected_passed=None):
-        output = run.check(name, cargo("test", target.triple, *arguments), 600)
+    def tests(name, arguments, allow_empty=False, expected_passed=None, manifest="rust/app/Cargo.toml"):
+        output = run.check(name, cargo("test", target.triple, *arguments, manifest=manifest), 600)
         if output is not None:
             counts = run.attempt(name + "-counts", lambda: test_counts(
                 output, allow_empty, expected_passed))
@@ -148,6 +148,11 @@ def qualify(evidence, target_key):
         run.check("app-build", cargo("build", target.triple), 1200)
         run.check("app-clippy", cargo("clippy", target.triple, "--all-targets", "--",
                                     "-D", "warnings"), 1200)
+        shared = "rust/go-timezone-rs/Cargo.toml"
+        run.check("shared-timezone-format", cargo("fmt", target.triple, "--all", "--", "--check", manifest=shared))
+        run.check("shared-timezone-clippy", cargo("clippy", target.triple, "--all-targets", "--",
+                  "-D", "warnings", manifest=shared), 1200)
+        tests("shared-timezone-unit", ["--lib"], manifest=shared)
         binary = Path(run.env["CARGO_TARGET_DIR"]) / target.triple / "debug" / target.executable
         if binary.is_file():
             # No version/help fallback can pass this probe: the Go path is absent.
@@ -167,9 +172,9 @@ def qualify(evidence, target_key):
                 }
         else:
             run.failures.append({"name": "native-binary", "error": "current native executable absent"})
-        result["explicit_empty_suites"]["app-unit"] = (
-            "The binary unit target may be empty; executed integration cases are required.")
-        tests("app-unit", ["--bin", "cron-person"], True)
+        # The app's private history formatter and shared timezone comparisons
+        # execute here on every host; an empty binary target is no longer valid.
+        tests("app-unit", ["--bin", "cron-person"])
         targets = sorted(path.stem for path in (ROOT / "rust/app/tests").glob("*.rs"))
         result["integration_targets"] = targets
         for name in targets:

@@ -45,6 +45,8 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertEqual(expected["go_version"], "go1.26.11")
         self.assertEqual(set(expected["sources"]), set(BUILD.SOURCES))
         self.assertEqual(len(expected["sources"]), 9)
+        library = (BUILD.ROOT / "rust/go-timezone-rs/src/lib.rs").read_text()
+        self.assertIn(f'pub const REFERENCE_GO_VERSION: &str = "{expected["go_version"]}";', library)
 
     def test_actual_reference_root_replaces_inherited_value_and_records_source_bytes(self):
         archive = self.root / "lib/time/zoneinfo.zip"
@@ -129,10 +131,10 @@ class BuildIdentityTests(unittest.TestCase):
     def test_receipt_schema_rejects_omitted_malformed_and_unsupported_identity(self):
         identity = self.capture()
         variants = [None, {}, [], {k: v for k, v in identity.items() if k != "GOFLAGS"}]
-        for key, value in (("schema", True), ("schema", 2), ("GOENV", None), ("GOVERSION", "go1.26.2"),
+        for key, value in (("schema", True), ("schema", 1), ("GOENV", None), ("GOVERSION", "go1.26.2"),
                            ("GOFLAGS", "-trimpath"), ("GOEXPERIMENT", "rangefunc"), ("GOTOOLCHAIN", "auto"),
                            ("installed_goroot", "relative/go"), ("compiled_goroot", ""),
-                           ("sources", {}), ("zoneinfo_zip_sha256", "invalid")):
+                           ("sources", {}), ("shared_sources", {}), ("zoneinfo_zip_sha256", "invalid")):
             variants.append(dict(identity, **{key: value}))
         for value in variants:
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -149,6 +151,34 @@ class BuildIdentityTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.capture()
             self.assertEqual(self.environment["GOROOT"], "stale")
+
+    def test_shared_source_inventory_rejects_stale_proofs_and_escaping_sources(self):
+        identity = self.capture()
+        inventory = BUILD.shared_source_identity()
+        self.assertEqual(identity["shared_sources"], inventory)
+        self.assertTrue(any(name.endswith("/unix.rs") for name in inventory))
+        self.assertTrue(any(name.endswith("/windows.rs") for name in inventory))
+        for name in inventory:
+            changed = copy.deepcopy(identity)
+            changed["shared_sources"][name] = "0" * 64
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "shared source identity differs"):
+                BUILD.validate_identity(changed)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            crate = root / "rust/go-timezone-rs"
+            (crate / "src").mkdir(parents=True)
+            for name in ("Cargo.toml", "Cargo.lock", "build.rs", "LICENSE", "NOTICES.md", "src/lib.rs", "src/new.rs"):
+                (crate / name).write_bytes(name.encode())
+            self.assertEqual(len(BUILD.shared_source_identity(root)), 7)
+            with mock.patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(ValueError, "contains a symlink"):
+                    BUILD.shared_source_identity(root)
+
+    def test_all_five_controllers_capture_the_shared_build_identity(self):
+        for name in ("application-native.py", "application-qualification.py", "application-coverage.py",
+                     "daemon-qualification.py", "release-qualification.py"):
+            with self.subTest(controller=name):
+                self.assertIn("HISTORY.capture(", Path(__file__).with_name(name).read_text())
 
     def test_oracle_requires_actual_built_bytes_and_preserves_failure(self):
         environment, calls = {}, []

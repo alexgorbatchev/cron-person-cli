@@ -390,6 +390,7 @@ def package(binary: Path, version: str, target: Target, directory: Path) -> list
     for pattern in ("*/NOTICES.md", "*/THIRD_PARTY_NOTICES.txt", "*/THIRD-PARTY-NOTICES.md", "*/LICENSE-GO"):
         notices.update((ROOT / "rust").glob(pattern))
     notices.add(ROOT / "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt")
+    notices.add(ROOT / "rust/go-timezone-rs/LICENSE")
     files.extend((path, path.relative_to(ROOT).as_posix()) for path in sorted(notices) if path.is_file())
     archives = target.archives(version)
     for name in archives:

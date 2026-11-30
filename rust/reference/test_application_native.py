@@ -42,6 +42,12 @@ class NativeControllerTests(unittest.TestCase):
             self.assertIn("--locked", command)
             self.assertIn("--offline", command)
             self.assertEqual(command[command.index("--target") + 1], "aarch64-unknown-linux-musl")
+            shared = NATIVE.cargo(verb, "aarch64-unknown-linux-musl", "--lib",
+                                  manifest="rust/go-timezone-rs/Cargo.toml")
+            self.assertEqual(shared[shared.index("--manifest-path") + 1], "rust/go-timezone-rs/Cargo.toml")
+            self.assertIn("--locked", shared)
+            self.assertIn("--offline", shared)
+            self.assertEqual(shared[shared.index("--target") + 1], "aarch64-unknown-linux-musl")
 
     def test_cross_and_migration_overrides_cannot_select_old_or_foreign_code(self):
         with tempfile.TemporaryDirectory(prefix="native-controller-contract-") as scratch:

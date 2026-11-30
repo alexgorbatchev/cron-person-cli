@@ -260,6 +260,7 @@ dependencies = [
  "dashboard-rs",
  "display-rs",
  "filelock-rs",
+ "go-timezone-rs",
  "history-rs",
  "hook-export-rs",
  "hook-rs",
@@ -451,6 +452,14 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
+]
+
+[[package]]
+name = "go-timezone-rs"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "windows-sys",
 ]
 
 [[package]]

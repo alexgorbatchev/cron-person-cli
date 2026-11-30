@@ -22,6 +22,7 @@ config-rs = { path = "../config-rs", default-features = false }
 crontab-rs = { path = "../crontab-rs", default-features = false }
 crontab-sync-rs = { path = "../crontab-sync-rs", default-features = false }
 history-rs = { path = "../history-rs", default-features = false }
+go-timezone-rs = { path = "../go-timezone-rs" }
 runner-rs = { path = "../runner-rs", default-features = false }
 dashboard-rs = { path = "../dashboard-rs", default-features = false }
 tokio = { version = "=1.54.1", features = ["rt", "process", "io-util", "io-std", "net", "time", "sync", "macros", "signal"] }
@@ -34,7 +35,7 @@ chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_System_Time", "Win32_System_Registry", "Win32_System_Environment"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security"] }
 
 [dev-dependencies]
 serde_json = "=1.0.154"

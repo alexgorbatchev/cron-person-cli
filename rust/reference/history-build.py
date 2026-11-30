@@ -6,13 +6,14 @@ import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 MANIFEST = Path(__file__).with_name("history-timezone") / "go-source-identity.json"
-MODULE = Path(__file__).resolve().parents[2] / "go.mod"
+ROOT = Path(__file__).resolve().parents[2]
+MODULE = ROOT / "go.mod"
 CAPTURE_NAME = "history-go-build-environment"
 CAPTURE_ENV = ("GOROOT", "GOVERSION", "GOFLAGS", "GOENV", "GOTOOLCHAIN", "GOEXPERIMENT")
 CAPTURE_ARGV = ("go", "env", "-json", *CAPTURE_ENV)
 IDENTITY_FIELDS = frozenset(("schema", "installed_goroot", "compiled_goroot",
     "GOVERSION", "GOFLAGS", "GOENV", "GOTOOLCHAIN", "GOEXPERIMENT", "sources",
-    "zoneinfo_zip_sha256"))
+    "zoneinfo_zip_sha256", "shared_sources"))
 
 SOURCES = (
     "src/time/zoneinfo.go", "src/time/zoneinfo_read.go", "src/time/zoneinfo_unix.go",
@@ -29,6 +30,18 @@ def digest(path):
 
 def is_digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def shared_source_identity(root=ROOT):
+    """Bind all history controllers and foreign-host proofs to one shared source tree."""
+    directory = root / "rust/go-timezone-rs"
+    if directory.is_symlink() or any(path.is_symlink() for path in directory.rglob("*")):
+        raise ValueError("Go timezone shared source tree contains a symlink")
+    required = [directory / name for name in ("Cargo.toml", "Cargo.lock", "build.rs", "LICENSE", "NOTICES.md")]
+    sources = sorted((directory / "src").rglob("*.rs"))
+    if not sources or not (directory / "src/lib.rs").is_file():
+        raise ValueError("Go timezone shared production sources are absent")
+    return {path.relative_to(root).as_posix(): digest(path) for path in required + sources}
 
 
 def expected_identity():
@@ -62,7 +75,7 @@ def validate_environment(value, expected):
 def validate_identity(value):
     """Validate foreign-host receipts without consulting their local paths."""
     if (not isinstance(value, dict) or set(value) != IDENTITY_FIELDS
-            or type(value["schema"]) is not int or value["schema"] != 1
+            or type(value["schema"]) is not int or value["schema"] != 2
             or not all(isinstance(value[key], str) for key in CAPTURE_ENV if key != "GOROOT")):
         raise ValueError("malformed Go timezone build identity schema")
     expected = expected_identity()
@@ -74,6 +87,8 @@ def validate_identity(value):
         raise ValueError("Go timezone installed/compiled GOROOT identity differs from the supported build")
     if value["sources"] != expected["sources"]:
         raise ValueError("Go timezone reference source hashes differ from the public reviewed manifest")
+    if value["shared_sources"] != shared_source_identity():
+        raise ValueError("Go timezone shared source identity differs from this extraction")
     archive = value["zoneinfo_zip_sha256"]
     if archive is not None and not is_digest(archive):
         raise ValueError("malformed Go timezone archive identity")
@@ -92,7 +107,8 @@ def capture(command, environment):
     if not isinstance(root, str) or not root or not Path(root).is_dir():
         raise ValueError("actual Go reference GOROOT must name its installed source root")
     identity = {key: value for key, value in captured.items() if key != "GOROOT"}
-    identity.update(schema=1, installed_goroot=root, compiled_goroot=root)
+    identity.update(schema=2, installed_goroot=root, compiled_goroot=root)
+    identity["shared_sources"] = shared_source_identity()
     identity["sources"] = {name: digest(Path(root) / name) for name in SOURCES}
     archive = Path(root) / "lib/time/zoneinfo.zip"
     identity["zoneinfo_zip_sha256"] = digest(archive) if archive.is_file() else None

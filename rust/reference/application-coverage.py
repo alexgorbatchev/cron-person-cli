@@ -1,7 +1,8 @@
 """Measure the assembled Linux application without replacing failed acceptance checks.
 
 Invoke with uv run --no-project python. Setup alone fetches dependencies. The app
-workspace is instrumented; dependency libraries keep their separate coverage gates.
+and shared Go timezone source form the measured production inventory; other
+dependency libraries keep their separate coverage gates.
 All LLVM mappings and raw child profiles are retained, including unsuccessful runs.
 """
 
@@ -29,34 +30,38 @@ REPLAY = DASHBOARD.module("coverage_app_replay", "application-replay.py")
 MANIFEST = ROOT / "rust/app/Cargo.toml"
 LIMITS = {
     "scope": "assembled application production source on native Linux x64",
-    "libraries": "dependency libraries retain their separate unchanged coverage and migration gates",
+    "libraries": "shared Go timezone source stays in this first-party denominator; other dependency libraries retain their separate unchanged gates",
     "other_acceptance": "six-host application behavior, exact custom TZif, managed SDK provenance, real cron and UI evidence remain separate; no waiver is added",
 }
 # Audited module reachability on native Linux. Do not infer omissions from a
 # filename, a cfg string elsewhere in a file, or the absence of LLVM mappings.
 LINUX_CFG_SOURCES = {
-    "rust/app/src/units/history_timezone/mod.rs": "6082c1606762e753983aad760c9bb135f56a6172cf108596becceaa92312e6f1",
-    "rust/app/src/units/history_timezone/windows.rs": "aff01375ffe413cf60b9232277e8460a02ba27df8946b11e1630d3b636efa2fd",
+    "rust/go-timezone-rs/src/lib.rs": "30e5b5ca3cedeb98b6acf0dc2797eb2b0d38eb6d4976808f60b4fd3ef5dac9bd",
+    "rust/go-timezone-rs/src/windows.rs": "ff7b92546f4e40e0cc65fc939b0419a9ed4d6d2b71e05af92eb5257c080bb5d4",
 }
 LINUX_PLATFORM_EXCLUSIONS = {
-    "rust/app/src/units/history_timezone/windows.rs": {
-        "reason": "The history_timezone windows module is gated by #[cfg(windows)].",
-        "cfg_sources": ("rust/app/src/units/history_timezone/mod.rs",),
+    "rust/go-timezone-rs/src/windows.rs": {
+        "reason": "The shared timezone windows module is gated by #[cfg(windows)].",
+        "cfg_sources": ("rust/go-timezone-rs/src/lib.rs",),
     },
-    "rust/app/src/units/history_timezone/windows_abbreviations.rs": {
+    "rust/go-timezone-rs/src/windows_abbreviations.rs": {
         "reason": "The abbreviations module is reachable only through the #[cfg(windows)] windows module.",
-        "cfg_sources": ("rust/app/src/units/history_timezone/mod.rs",
-                        "rust/app/src/units/history_timezone/windows.rs"),
+        "cfg_sources": ("rust/go-timezone-rs/src/lib.rs", "rust/go-timezone-rs/src/windows.rs"),
     },
 }
+SOURCE_DIRECTORIES = ("rust/app/src", "rust/go-timezone-rs/src")
 
 
 def source_inventory(root=ROOT):
-    directory = root / "rust/app/src"
-    if any(path.is_symlink() for path in directory.rglob("*")):
-        raise ValueError("application source escapes its inventory through a symlink")
+    directories = [root / name for name in SOURCE_DIRECTORIES]
+    for directory in directories:
+        if directory.is_symlink() or any(path.is_symlink() for path in directory.rglob("*")):
+            raise ValueError("application source escapes its inventory through a symlink")
+        if not directory.is_dir():
+            raise ValueError(f"application production source directory is absent: {directory}")
     sources, excluded = [], []
-    for path in sorted(directory.rglob("*.rs")):
+    for directory, path in sorted((directory, path) for directory in directories
+                                   for path in directory.rglob("*.rs")):
         resolved = path.resolve(strict=True)
         if path.is_symlink() or not resolved.is_relative_to(directory.resolve()):
             raise ValueError(f"application source escapes its inventory: {path}")
@@ -279,7 +284,7 @@ def application_summary(report, details, sources, root=ROOT):
         "Unique uncovered alias definitions remain in the denominator.")
     summary["attribution"] = (
         "The complete export retains test, dependency, generated and macro mappings. "
-        "Only application src definition groups form this independent denominator; "
+        "Application and shared Go timezone src definition groups form this independent denominator; "
         "every inventoried application file must map and reconstruct exactly. "
         "Build scripts are build-tool source, outside the linked application scope.")
     return summary

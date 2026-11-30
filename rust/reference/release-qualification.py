@@ -120,6 +120,7 @@ def qualification_version(revision):
 
 def verify_packaged_notices(archives):
     expected = {name: (ROOT / name).read_bytes() for name in (
+        "rust/go-timezone-rs/NOTICES.md", "rust/go-timezone-rs/LICENSE",
         "rust/app/THIRD_PARTY_NOTICES.txt", "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt")}
     for path in archives:
         if path.name.endswith(".zip"):

@@ -1,5 +1,5 @@
 // Copyright 2009 The Go Authors. All rights reserved.
-// BSD-3-Clause; see rust/app/NOTICES.md.
+// BSD-3-Clause; see ../NOTICES.md and ../LICENSE.
 // Modified: Rust translation of time/zoneinfo_unix.go and stored ZIP loading.
 use super::{Location, decode};
 use std::{
@@ -126,10 +126,11 @@ fn load_from(name: &[u8], roots: &[&Path], goroot: Option<OsString>) -> Option<L
 }
 
 fn goroot() -> Option<OsString> {
-    std::env::var_os("GOROOT").filter(|root| !root.is_empty())
+    std::env::var_os("GOROOT")
+        .filter(|root| !root.is_empty())
         // Capture the reference build's GOROOT; runtime override remains first.
         .or_else(|| {
-            let root = env!("GOROOT", "Set build GOROOT to the Go reference's effective GOROOT (go env GOROOT); timezone fallback identity is required");
+            let root = super::COMPILED_GOROOT;
             (!root.is_empty()).then(|| OsString::from(root))
         })
 }

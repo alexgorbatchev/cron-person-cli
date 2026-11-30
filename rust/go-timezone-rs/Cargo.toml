@@ -1,0 +1,22 @@
+[package]
+name = "go-timezone-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "BSD-3-Clause"
+description = "Narrow Go 1.26.11-compatible UTC-instant timezone queries"
+
+[dependencies]
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Time", "Win32_System_Registry", "Win32_System_Environment"] }
+
+[workspace]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"

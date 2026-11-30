@@ -1,5 +1,5 @@
 // Copyright 2009 The Go Authors. All rights reserved.
-// BSD-3-Clause; see rust/app/NOTICES.md.
+// BSD-3-Clause; see ../NOTICES.md and ../LICENSE.
 // Modified: UTC-only Rust translation of time/zoneinfo.go tzset and rule helpers.
 use super::Zone;
 use chrono::{Datelike, NaiveDate};

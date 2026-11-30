@@ -91,6 +91,11 @@ def qualify(evidence, tool):
         check("app-binary", command("build", "--locked", "--offline"), 900)
         check("app-clippy", command("clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warnings"), 900)
         check("app-tests", command("test", "--locked", "--offline", "--no-fail-fast"), 900)
+        shared = ["--manifest-path", "rust/go-timezone-rs/Cargo.toml"]
+        check("shared-timezone-format", ["cargo", "fmt", *shared, "--all", "--", "--check"])
+        check("shared-timezone-clippy", ["cargo", "clippy", *shared, "--locked", "--offline",
+              "--all-targets", "--", "-D", "warnings"], 900)
+        check("shared-timezone-tests", ["cargo", "test", *shared, "--locked", "--offline", "--lib"], 900)
         for suite in ("help", "help_parser", "completion"):
             check("app-" + suite + "-fresh-go", command("test", "--locked", "--offline",
                   "--test", suite, "--", "--ignored"), 600)

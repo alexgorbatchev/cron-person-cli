@@ -1,6 +1,5 @@
 //! Real Go time comparisons. Every Local observation runs in a fresh process.
-#[path = "../src/units/history_timezone/mod.rs"]
-mod timezone;
+use go_timezone_rs as timezone;
 
 use history_rs::history::Time;
 use serde_json::{Value, json};
@@ -13,7 +12,7 @@ use std::{
 
 // Shared with the end-to-end CLI fixtures so the same byte-level cases exercise
 // both the lookup boundary and the actual history/log consumers.
-#[path = "support/history_tzif.rs"]
+#[path = "history_tzif.rs"]
 mod tzif;
 
 fn oracle() -> PathBuf {
@@ -57,24 +56,49 @@ fn original(
 
 fn formatted(location: &timezone::Location, request: &Value) -> io::Result<Value> {
     let mut rows = Vec::new();
+    let mut lookups = Vec::new();
     for text in request["timestamps"]
         .as_array()
         .ok_or_else(|| io::Error::other("timestamps"))?
     {
         let time = Time::parse(text.as_str().ok_or_else(|| io::Error::other("timestamp"))?)
             .map_err(io::Error::other)?;
-        rows.push(timezone::format(&time, location));
+        rows.push(super::format(&time, location));
+        if request["lookup"] == true {
+            lookups.push(lookup(location, &time)?);
+        }
     }
-    Ok(json!({"valid": true, "formatted": rows}))
+    let mut result = json!({"valid": true, "formatted": rows});
+    if !lookups.is_empty() {
+        result["lookups"] = json!(lookups);
+    }
+    Ok(result)
+}
+
+fn lookup(location: &timezone::Location, time: &Time) -> io::Result<Value> {
+    // Parse only the calendar and numeric offset: no second timezone decoder.
+    let text = time.format();
+    let civil = chrono::NaiveDateTime::parse_from_str(&text[..19], "%Y-%m-%dT%H:%M:%S")
+        .map_err(io::Error::other)?;
+    let offset = if text.ends_with('Z') {
+        0
+    } else {
+        let tail = &text[text.len() - 6..];
+        let hours: i64 = tail[1..3].parse().map_err(io::Error::other)?;
+        let minutes: i64 = tail[4..6].parse().map_err(io::Error::other)?;
+        (hours * 3600 + minutes * 60) * if tail.starts_with('-') { -1 } else { 1 }
+    };
+    let info = location.lookup(civil.and_utc().timestamp() - offset);
+    Ok(json!({"offset":info.offset_seconds(), "name":info.abbreviation()}))
 }
 
 #[test]
 fn permissive_decoder_and_posix_boundaries_match_real_go() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     for (label, bytes) in tzif::cases() {
-        let request = json!({"data": bytes, "timestamps": tzif::dates()});
+        let request = json!({"data": bytes, "timestamps": tzif::dates(), "lookup":true});
         let expected = original(root.path(), &request, Some(OsStr::new("UTC")), None)?;
-        let actual = match timezone::decode(&bytes) {
+        let actual = match timezone::Location::from_tzif(&bytes) {
             Some(zone) => formatted(&zone, &request)?,
             None => json!({"valid":false, "formatted":null}),
         };
@@ -90,8 +114,9 @@ fn local_probe_child() -> io::Result<()> {
         return Ok(());
     };
     let request: Value = serde_json::from_slice(&fs::read(input)?)?;
-    let location = timezone::local();
+    let location = super::local();
     let mut rows = Vec::new();
+    let mut lookups = Vec::new();
     for (index, text) in request["timestamps"]
         .as_array()
         .ok_or_else(|| io::Error::other("timestamps"))?
@@ -100,7 +125,10 @@ fn local_probe_child() -> io::Result<()> {
     {
         let time = Time::parse(text.as_str().ok_or_else(|| io::Error::other("timestamp"))?)
             .map_err(io::Error::other)?;
-        rows.push(timezone::format(&time, location));
+        rows.push(super::format(&time, location));
+        if request["lookup"] == true {
+            lookups.push(lookup(location, &time)?);
+        }
         if index == 0
             && let Some(tz) = request["change_tz"].as_str()
         {
@@ -110,14 +138,15 @@ fn local_probe_child() -> io::Result<()> {
                 std::env::set_var("TZ", tz);
             }
         }
-        assert!(std::ptr::eq(location, timezone::local()));
+        assert!(std::ptr::eq(location, super::local()));
     }
     let output = std::env::var_os("HISTORY_TIMEZONE_RESPONSE")
         .ok_or_else(|| io::Error::other("response path"))?;
-    fs::write(
-        output,
-        serde_json::to_vec(&json!({"valid":true,"formatted":rows}))?,
-    )
+    let mut result = json!({"valid":true,"formatted":rows});
+    if !lookups.is_empty() {
+        result["lookups"] = json!(lookups);
+    }
+    fs::write(output, serde_json::to_vec(&result)?)
 }
 
 fn compare_local(
@@ -126,13 +155,21 @@ fn compare_local(
     tz: Option<&OsStr>,
     goroot: Option<&OsStr>,
 ) -> io::Result<Value> {
-    let expected = original(root, request, tz, goroot)?;
+    let mut request = request.clone();
+    request["lookup"] = json!(true);
+    let expected = original(root, &request, tz, goroot)?;
     let input = root.join("request.json");
     let output = root.join("response.json");
-    fs::write(&input, serde_json::to_vec(request)?)?;
+    fs::write(&input, serde_json::to_vec(&request)?)?;
     let mut child = Command::new(std::env::current_exe()?);
+    // Rust's harness omits the crate prefix from module_path!(). Keep the
+    // fresh-process protocol attached to this same-crate unit-test module.
+    let probe = concat!(module_path!(), "::local_probe_child")
+        .split_once("::")
+        .ok_or_else(|| io::Error::other("qualified probe test name"))?
+        .1;
     child
-        .args(["--exact", "local_probe_child", "--test-threads=1"])
+        .args(["--exact", probe, "--test-threads=1"])
         .env("HISTORY_TIMEZONE_REQUEST", input)
         .env("HISTORY_TIMEZONE_RESPONSE", &output)
         .env("ZONEINFO", root.join("ignored-zoneinfo"))

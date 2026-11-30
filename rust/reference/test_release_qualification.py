@@ -33,7 +33,8 @@ class ControllerContracts(unittest.TestCase):
                   "self_contained_objects": dict.fromkeys(QUALIFY.MUSL_OBJECTS, "crt-sha256")}
         expected = QUALIFY.HISTORY.expected_identity()
         root = r"C:\host\Go" if target.goos == "windows" else "/host/" + target.key + "/go"
-        history = {"schema": 1, "installed_goroot": root, "compiled_goroot": root,
+        history = {"schema": 2, "installed_goroot": root, "compiled_goroot": root,
+                   "shared_sources": QUALIFY.HISTORY.shared_source_identity(),
                    "GOVERSION": expected["go_version"], "sources": expected["sources"],
                    "GOFLAGS": "", "GOEXPERIMENT": "", "GOENV": "off", "GOTOOLCHAIN": "local",
                    "zoneinfo_zip_sha256": None if target.goos == "windows" else "a" * 64}
@@ -162,11 +163,15 @@ class ControllerContracts(unittest.TestCase):
         variants = [{key: value for key, value in original.items() if key != "history_build"}]
         for value in (None, [], {}, {"GOROOT": None, "GOVERSION": "not a Go build", "sources": {}}):
             variants.append(dict(original, history_build=value))
-        for key, value in (("schema", True), ("schema", 2), ("GOVERSION", "go1.26.2"),
+        for key, value in (("schema", True), ("schema", 1), ("GOVERSION", "go1.26.2"),
                            ("GOFLAGS", "-trimpath"), ("GOEXPERIMENT", "rangefunc"), ("GOTOOLCHAIN", "auto"),
-                           ("sources", {}), ("compiled_goroot", ""), ("zoneinfo_zip_sha256", "bad-hash")):
+                           ("sources", {}), ("shared_sources", {}), ("compiled_goroot", ""), ("zoneinfo_zip_sha256", "bad-hash")):
             variant = copy.deepcopy(original)
             variant["history_build"][key] = value
+            variants.append(variant)
+        for name in QUALIFY.HISTORY.shared_source_identity():
+            variant = copy.deepcopy(original)
+            variant["history_build"]["shared_sources"][name] = "0" * 64
             variants.append(variant)
         for name in QUALIFY.HISTORY.SOURCES:
             variant = copy.deepcopy(original)
@@ -299,7 +304,8 @@ class ControllerContracts(unittest.TestCase):
 
     def test_packaged_notices_must_be_present_once_with_exact_bytes(self):
         source = self.root / "source"
-        names = ("rust/app/THIRD_PARTY_NOTICES.txt", "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt")
+        names = ("rust/go-timezone-rs/NOTICES.md", "rust/go-timezone-rs/LICENSE",
+                 "rust/app/THIRD_PARTY_NOTICES.txt", "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt")
         for name in names:
             path = source / name
             path.parent.mkdir(parents=True, exist_ok=True)

@@ -427,17 +427,20 @@ class ApplicationCoverageContracts(unittest.TestCase):
             root = Path(directory)
             app = root / "rust/app/src"
             app.mkdir(parents=True)
+            shared = root / "rust/go-timezone-rs/src/lib.rs"
+            shared.parent.mkdir(parents=True)
+            shared.write_text("pub fn lookup() {\n" + "\n" * 4 + "}\n")
             main, original = app / "main.rs", app / "original.rs"
             main.write_text("fn main() {}\n")
             original.write_text("pub fn run() {\n" + "\n" * 8 + "}\n")
             dependency = root / "rust/runner-rs/src/runner.rs"
             dependency.parent.mkdir(parents=True)
             dependency.write_text("pub fn run() {}\n")
-            report, details = llvm_fixture([(main, 1, 1), (original, 10, 0), (dependency, 500, 500)])
+            report, details = llvm_fixture([(main, 1, 1), (original, 10, 0), (shared, 6, 0), (dependency, 500, 500)])
             sources = COVERAGE.source_scope(root)
             summary = COVERAGE.application_summary(report, details, sources, root)
             self.assertEqual(summary["groups"]["first_party"]["lines"], {
-                "count": 11, "covered": 1, "percent": 100 / 11})
+                "count": 17, "covered": 1, "percent": 100 / 17})
             self.assertEqual(summary["other_mapped_files"], [str(dependency)])
             with self.assertRaisesRegex(ValueError, "below 90"):
                 COVERAGE.LINUX.enforce(summary)
@@ -463,6 +466,7 @@ class ApplicationCoverageContracts(unittest.TestCase):
             root = Path(directory)
             app = root / "rust/app/src"
             (app / "units").mkdir(parents=True)
+            (root / "rust/go-timezone-rs/src").mkdir(parents=True)
             for name in ("main.rs", "original.rs", "units/mod.rs"):
                 (app / name).write_text("fn production() {}\n")
             self.assertEqual(len(COVERAGE.source_scope(root)), 3)
@@ -475,6 +479,8 @@ class ApplicationCoverageContracts(unittest.TestCase):
     def timezone_inventory_fixture(self, root):
         names = set(COVERAGE.LINUX_PLATFORM_EXCLUSIONS) | set(COVERAGE.LINUX_CFG_SOURCES)
         names.add("rust/app/src/main.rs")
+        names.update(("rust/app/src/units/history_timezone/mod.rs", "rust/go-timezone-rs/src/unix.rs",
+                      "rust/go-timezone-rs/src/posix.rs"))
         for name in names:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -490,13 +496,16 @@ class ApplicationCoverageContracts(unittest.TestCase):
             sources, excluded = COVERAGE.source_inventory(root)
             omitted = {item["path"]: item for item in excluded}
             self.assertEqual(set(omitted), {
-                "rust/app/src/units/history_timezone/windows.rs",
-                "rust/app/src/units/history_timezone/windows_abbreviations.rs"})
+                "rust/go-timezone-rs/src/windows.rs",
+                "rust/go-timezone-rs/src/windows_abbreviations.rs"})
             self.assertIn(unknown, sources)
             included = {path.relative_to(root).as_posix() for path in sources}
-            all_files = {path.relative_to(root).as_posix() for path in (root / "rust/app/src").rglob("*.rs")}
+            all_files = {path.relative_to(root).as_posix() for name in COVERAGE.SOURCE_DIRECTORIES
+                         for path in (root / name).rglob("*.rs")}
             self.assertEqual(included | set(omitted), all_files)
             self.assertFalse(included & set(omitted))
+            self.assertTrue({"rust/go-timezone-rs/src/lib.rs", "rust/go-timezone-rs/src/posix.rs",
+                             "rust/go-timezone-rs/src/unix.rs", "rust/app/src/units/history_timezone/mod.rs"} <= included)
             for name, item in omitted.items():
                 self.assertEqual(item["sha256"], COVERAGE.DASHBOARD.digest(root / name))
                 self.assertTrue(item["reason"])
@@ -517,7 +526,7 @@ class ApplicationCoverageContracts(unittest.TestCase):
                 path = root / name
                 original = path.read_bytes()
                 path.write_bytes(original.replace(b"#[cfg(windows)]", b"#[cfg(unix)]")
-                    if name.endswith("mod.rs") else original + b"\nmod another_module;\n")
+                    if name.endswith("lib.rs") else original + b"\nmod another_module;\n")
                 try:
                     with self.subTest(source=name), self.assertRaisesRegex(ValueError, "fresh module reachability audit"):
                         COVERAGE.source_inventory(root)

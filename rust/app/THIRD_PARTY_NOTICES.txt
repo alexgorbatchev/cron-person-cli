@@ -10,7 +10,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
   "format": "cron-person-rust-notices/1",
   "root": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
   "selection": "resolved normal/build dependencies, all target edges, no default root features",
-  "cargo_lock_sha256": "5d9f262e13c306b1287edebbdf19e9d2bc591151f3732040a7bef8f7710ec110",
+  "cargo_lock_sha256": "5e6f84b9d050e5a5e47b8d9c35e1004313aaf933725d3d39f420beba2775bc8d",
   "bridge_enabled": false,
   "local_packages": [
     {
@@ -67,6 +67,13 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       "name": "filelock-rs",
       "version": "0.1.0",
       "manifest": "rust/filelock-rs/Cargo.toml",
+      "features": []
+    },
+    {
+      "id": "path+repository:rust/go-timezone-rs/Cargo.toml#go-timezone-rs@0.1.0",
+      "name": "go-timezone-rs",
+      "version": "0.1.0",
+      "manifest": "rust/go-timezone-rs/Cargo.toml",
       "features": []
     },
     {
@@ -3002,11 +3009,14 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
         "Win32_System_Diagnostics",
         "Win32_System_Diagnostics_Debug",
         "Win32_System_Diagnostics_ToolHelp",
+        "Win32_System_Environment",
         "Win32_System_IO",
         "Win32_System_JobObjects",
         "Win32_System_Pipes",
+        "Win32_System_Registry",
         "Win32_System_SystemServices",
         "Win32_System_Threading",
+        "Win32_System_Time",
         "Win32_System_WindowsProgramming",
         "default"
       ],
@@ -3108,6 +3118,13 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
+      "to": "path+repository:rust/go-timezone-rs/Cargo.toml#go-timezone-rs@0.1.0",
+      "name": "go_timezone_rs",
+      "kind": "normal",
+      "target": null
+    },
+    {
+      "from": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
       "to": "path+repository:rust/history-rs/Cargo.toml#history-rs@0.1.0",
       "name": "history_rs",
       "kind": "normal",
@@ -3124,13 +3141,6 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       "from": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
       "to": "path+repository:rust/hook-rs/Cargo.toml#hook-rs@0.1.0",
       "name": "hook_rs",
-      "kind": "normal",
-      "target": null
-    },
-    {
-      "from": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#jiff@1.0.3",
-      "name": "jiff",
       "kind": "normal",
       "target": null
     },
@@ -3507,6 +3517,20 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/filelock-rs/Cargo.toml#filelock-rs@0.1.0",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#windows-sys@0.61.2",
+      "name": "windows_sys",
+      "kind": "normal",
+      "target": "cfg(windows)"
+    },
+    {
+      "from": "path+repository:rust/go-timezone-rs/Cargo.toml#go-timezone-rs@0.1.0",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#chrono@0.4.45",
+      "name": "chrono",
+      "kind": "normal",
+      "target": null
+    },
+    {
+      "from": "path+repository:rust/go-timezone-rs/Cargo.toml#go-timezone-rs@0.1.0",
       "to": "registry+https://github.com/rust-lang/crates.io-index#windows-sys@0.61.2",
       "name": "windows_sys",
       "kind": "normal",

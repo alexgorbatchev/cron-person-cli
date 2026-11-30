@@ -226,6 +226,7 @@ class ArchiveContracts(unittest.TestCase):
                 self.assertEqual(release.archive_binary(self.assets / name, target.executable), binary_fixture(target))
         with tarfile.open(self.assets / release.target_for("linux/amd64").archives(VERSION)[0], "r:gz") as archive:
             for name in ("LICENSE", "README.md", "rust/app/NOTICES.md",
+                         "rust/go-timezone-rs/NOTICES.md", "rust/go-timezone-rs/LICENSE",
                          "rust/cronrc-rs/THIRD-PARTY-NOTICES.md", "rust/display-rs/THIRD_PARTY_NOTICES.txt",
                          "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt"):
                 with archive.extractfile(name) as source:

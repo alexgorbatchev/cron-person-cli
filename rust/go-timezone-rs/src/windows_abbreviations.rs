@@ -1,5 +1,5 @@
 // Copyright 2013 The Go Authors. All rights reserved.
-// BSD-3-Clause; see rust/app/NOTICES.md.
+// BSD-3-Clause; see ../NOTICES.md and ../LICENSE.
 // Modified: Go 1.26.11 zoneinfo_abbrs_windows.go table expressed as a Rust match.
 pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static str)> {
     Some(match name {

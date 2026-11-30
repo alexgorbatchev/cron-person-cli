@@ -1,6 +1,6 @@
 // Copyright 2009 The Go Authors. All rights reserved.
 // Copyright 2015 The Go Authors. All rights reserved.
-// BSD-3-Clause; see rust/app/NOTICES.md.
+// BSD-3-Clause; see ../NOTICES.md and ../LICENSE.
 // Modified: Rust translation of time/zoneinfo_windows.go. Deliberately use
 // GetTimeZoneInformation's current rules for the same 200-year table as Go.
 use super::{Location, Transition, Zone};
@@ -299,7 +299,6 @@ pub(super) fn load() -> Location {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use history_rs::history::Time;
 
     fn info(standard: &str, daylight: &str, bias: i32) -> TIME_ZONE_INFORMATION {
         let mut result = TIME_ZONE_INFORMATION {
@@ -317,7 +316,22 @@ mod tests {
         result
     }
     fn rendered(location: &Location, time: &str) -> Vec<u8> {
-        super::super::format(&Time::parse(time).expect("fixture time"), location)
+        let utc = chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%SZ")
+            .expect("fixture UTC time")
+            .and_utc()
+            .timestamp();
+        let zone = location.lookup(utc);
+        let date = chrono::DateTime::from_timestamp(utc + zone.offset_seconds(), 0)
+            .expect("fixture calendar plus offset");
+        let mut rendered = format!(
+            "{}{:04}{}",
+            if date.year() < 0 { "-" } else { "" },
+            date.year().unsigned_abs(),
+            date.format("-%m-%d %H:%M:%S ")
+        )
+        .into_bytes();
+        rendered.extend_from_slice(zone.abbreviation());
+        rendered
     }
 
     #[test]
