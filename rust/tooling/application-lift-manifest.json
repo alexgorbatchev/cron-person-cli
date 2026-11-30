@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "dacfde24fd31ab15a5afb38ed939197a4d03ec8088f84f6cb1c7b4ce8e9e33d2"
+      "sha256": "af3dd6e5e695fdbd214a461bf1833af902056a3ac1590fafd4966d12b0df0fbd"
     }
   ],
   "files": [
@@ -24,12 +24,12 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "f0ccabb852b16eba95d3230734bbf9b8b799144f1bd60185c258e85b32ed8462",
-      "afterSha256": "67931a9c959833b9c44363a118f984a10625a081c8ea09ab9e889c6e11bde007"
+      "afterSha256": "9682860a371706547400889aaf77391a27b7443f0c4d07987df830d57ebb029c"
     },
     {
       "path": "src/lift/cargo.rs",
       "beforeSha256": null,
-      "afterSha256": "9971de2d03b696584e56dcf64210013e6bff3f0a713ce4f35ee261b19383af2c"
+      "afterSha256": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7"
     },
     {
       "path": "src/lift/sources.rs",
@@ -116,9 +116,9 @@
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
     "src/lib.rs": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "67931a9c959833b9c44363a118f984a10625a081c8ea09ab9e889c6e11bde007",
+    "src/lift.rs": "9682860a371706547400889aaf77391a27b7443f0c4d07987df830d57ebb029c",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
-    "src/lift/cargo.rs": "9971de2d03b696584e56dcf64210013e6bff3f0a713ce4f35ee261b19383af2c",
+    "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
     "src/lift/sources.rs": "b0f6b208602860940d39be9736b96a50a46828576f02d7dc97934d7ce12dcd19",
     "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
     "src/managed_go_reference.rs": "00c39edfba41301bbf04df4f2c54cfd0ddd5492cbf4c05c3aaf178b7d7601ad2",
@@ -131,5 +131,5 @@
     "tests/support/go_managed_reference.rs": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
     "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
   },
-  "qualification": "Independent source review and strict three-patch composition pass. Hosted compilation, full application/library tests and actual application acceptance remain required before activation."
+  "qualification": "Independent source review and strict three-patch composition pass. The first hosted run passed 422 library tests, then failed strict Clippy; its five mechanical lint repairs are included. Fresh full hosted acceptance remains required."
 }

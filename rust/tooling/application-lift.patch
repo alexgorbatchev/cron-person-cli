@@ -1189,7 +1189,7 @@
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -925,89 +1108,538 @@
+@@ -925,89 +1108,537 @@
                  ),
              },
          ));
@@ -1589,13 +1589,13 @@
 +        );
 +        fixture.write("main.rs", "fn main() {}\n");
 +        assert!(
-+            super::standalone_blockers(&[fixture.0.clone()])
++            super::standalone_blockers(std::slice::from_ref(&fixture.0))
 +                .unwrap()
 +                .is_empty()
 +        );
 +        fixture.write("main.rs", "mod original; fn main() {}\n");
 +        assert_eq!(
-+            super::standalone_blockers(&[fixture.0.clone()])
++            super::standalone_blockers(std::slice::from_ref(&fixture.0))
 +                .unwrap()
 +                .len(),
 +            1
@@ -1673,8 +1673,7 @@
 +            fixture.write("native/lib.rs", &root);
 +            for _pass in 0..2 {
 +                let error = super::standalone_blockers(&crates)
-+                    .err()
-+                    .expect("forwarded source must refuse each fresh scan");
++                    .expect_err("forwarded source must refuse each fresh scan");
 +                assert!(format!("{error:#}").contains("unresolved Rust macro metavariable"));
 +            }
 +        }
@@ -1797,7 +1796,7 @@
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1018,8 +1650,8 @@
+@@ -1018,8 +1649,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -1808,7 +1807,7 @@
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1029,16 +1661,14 @@
+@@ -1029,16 +1660,14 @@
              )
              .unwrap();
          };
@@ -1829,7 +1828,7 @@
  
 --- /dev/null
 +++ b/src/lift/cargo.rs
-@@ -0,0 +1,884 @@
+@@ -0,0 +1,882 @@
 +//! Cargo configuration boundary for lift's staged checks. Ordinary tool invocations keep their
 +//! existing defaults; a marker installed only after preflight enables the staged command path.
 +
@@ -2414,7 +2413,7 @@
 +    // Environment paths are relative to the caller's cwd. Preserve that meaning after staging.
 +    for (key, val) in vars {
 +        let key_text = key.to_string_lossy();
-+        if [
++        if ([
 +            "RUSTC",
 +            "RUSTDOC",
 +            "RUSTC_WRAPPER",
@@ -2428,16 +2427,14 @@
 +            || key_text.ends_with("_LINKER")
 +            || key_text.ends_with("_RUNNER")
 +            || key_text.starts_with("CARGO_BUILD_RUSTC")
-+            || key_text == "CARGO_BUILD_RUSTDOC"
++            || key_text == "CARGO_BUILD_RUSTDOC")
++            && !val.is_empty()
++            && (val.to_string_lossy().contains(['/', '\\'])
++                || key_text.ends_with("_DIR")
++                || key_text.ends_with("BASEDIR"))
++            && Path::new(&val).is_relative()
 +        {
-+            if !val.is_empty()
-+                && (val.to_string_lossy().contains(['/', '\\'])
-+                    || key_text.ends_with("_DIR")
-+                    || key_text.ends_with("BASEDIR"))
-+                && Path::new(&val).is_relative()
-+            {
-+                cmd.env(key, cwd.join(val));
-+            }
++            cmd.env(key, cwd.join(val));
 +        }
 +    }
 +    Ok(cmd)
