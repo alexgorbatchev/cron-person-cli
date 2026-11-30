@@ -1,0 +1,105 @@
+{
+  "schema": "cron-person/replay-tool-patch@1",
+  "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
+  "basePatchSha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb",
+  "patchSha256": "93faafb73584e5eac9fe7b89ce9e5d116b2838f63cb935948c74010757cb3603",
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "beforeSha256": "978ea566c7aaf1c9dd5cb67130b7aaa2f75f4526ed1b839c97fab1bb3a02e974",
+      "afterSha256": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
+      "bytes": 39193
+    },
+    {
+      "path": "Cargo.toml",
+      "beforeSha256": "abbc0ceba14d9f8d5c49f5a238673936e3cd0ae59ab1397ed09b46ced6c8fb69",
+      "afterSha256": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
+      "bytes": 1828
+    },
+    {
+      "path": "docs/source-attribution.md",
+      "beforeSha256": "4f2606165f6d56e069af2790feeb064de78de49ac71824e90d834e882f9f9c62",
+      "afterSha256": "068277c9ef5d5455dad0e5601d600cfa109afb1b856d26610289c9799795c205",
+      "bytes": 11076
+    },
+    {
+      "path": "src/cancellation.rs",
+      "beforeSha256": null,
+      "afterSha256": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
+      "bytes": 3616
+    },
+    {
+      "path": "src/harness.rs",
+      "beforeSha256": "3e8cc516d59e2c31ac4d4e28041205d61f18662e1d093c703df925ececa08c9b",
+      "afterSha256": "3d64baead4000ecd9de5e3df12c34bb91fd51fcffb38088757dea2f6836dee5c",
+      "bytes": 96644
+    },
+    {
+      "path": "src/harness_go.rs",
+      "beforeSha256": "e5b3c63e77a19a9bf25decee416ec4e0ed4f11dae24357b5a013dc7156f03aea",
+      "afterSha256": "a23d736b4a18653bf7e604c72d8626d4a9c9e97302c9e17fe344caac71f7a36a",
+      "bytes": 10101
+    },
+    {
+      "path": "src/lib.rs",
+      "beforeSha256": "ee1f5766bca51536031f26743f8cf101311c929184de1d03e41df68b35a8e420",
+      "afterSha256": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
+      "bytes": 1807
+    },
+    {
+      "path": "src/main.rs",
+      "beforeSha256": "899f3f76a432285033eba0f3fb67616216363e6380a7bbd4316d7060e97ad177",
+      "afterSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
+      "bytes": 74807
+    },
+    {
+      "path": "src/managed_go_reference.rs",
+      "beforeSha256": null,
+      "afterSha256": "00c39edfba41301bbf04df4f2c54cfd0ddd5492cbf4c05c3aaf178b7d7601ad2",
+      "bytes": 32763
+    },
+    {
+      "path": "src/process.rs",
+      "beforeSha256": "25499409a7af0bda4e4e84207207e2277db5360563f155f782ea7597c21f389f",
+      "afterSha256": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
+      "bytes": 5568
+    },
+    {
+      "path": "src/process_child.rs",
+      "beforeSha256": null,
+      "afterSha256": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
+      "bytes": 5799
+    },
+    {
+      "path": "src/recording.rs",
+      "beforeSha256": "83525923332f0e459391db7cb64fd090bf0ea271c70e18df0e42c8415a6fa7fa",
+      "afterSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
+      "bytes": 22595
+    },
+    {
+      "path": "src/source_attribution.rs",
+      "beforeSha256": "4fecb15a6c89cc58e80ee03a0d1bff7fd561f7ebb5dc743ec597ad2ea0950a80",
+      "afterSha256": "9b3dbed814dd19eaac4a9e80648d966e1d5834925209961bff4a57cadde57959",
+      "bytes": 27215
+    },
+    {
+      "path": "tests/support/go_managed_reference.rs",
+      "beforeSha256": null,
+      "afterSha256": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
+      "bytes": 17807
+    },
+    {
+      "path": "tests/support/process_owned.rs",
+      "beforeSha256": null,
+      "afterSha256": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de",
+      "bytes": 4465
+    }
+  ],
+  "packaging": {
+    "applyCheck": true,
+    "appliedBytesMatch": true,
+    "manifest": "Upstream Git Cargo.toml plus the reviewed platform dependencies; registry normalization is not published.",
+    "privateTests": "Relocated below tests/support with assertions byte-identical to the reviewed snapshot. Only module path attributes change.",
+    "runtime": "Other reviewed production modules are byte-identical to the final snapshot. Tool remains uninstalled; hosted packaging/native validation pending."
+  }
+}

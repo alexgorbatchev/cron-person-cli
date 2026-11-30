@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-29 08:00
+last_modified: 2026-11-30 09:30
 status: current
 ---
 
@@ -85,3 +85,15 @@ Status: accepted architecture (2026-11-29), implementation and activation pendin
 Context: Dashboard characterization invokes the original Go main package as a process; direct-import source attribution cannot qualify it.
 Decision: Extend the migration tool with an opt-in managed executable/provenance mode rather than extracting the Go HTTP implementation.
 Consequences: The tool must own the original build and execution lease, validate complete build-input/toolchain provenance and recording freshness, and retain the existing size formula and direct-import behavior. Native SDK inputs and external shadow execution require explicit validated coverage. Architecture approval does not establish implementation acceptance or authorize activation before review.
+
+## ADR-014: Bounded managed Go reference controls
+Status: agent implementation decision (2026-11-30), validation pending.
+Context: The application under test must remain comparable with its ordinary cgo-enabled Go build. Closing native compiler, SDK and linker provenance would add a separate subsystem to the migration tool. The user's current operating instructions require the agent to decide internal technical choices while preserving intended behavior.
+Decision: Use a managed pure-Go reference for the migration gate. Before accepting it, compare its complete dashboard observations with a freshly built ordinary cgo-enabled Go control from the same source. Retain existing recordings and require two identical fresh originals. Keep managed cgo builds explicitly rejected until their provenance is qualified.
+Consequences: This changes test-build plumbing, not runtime dependencies or accepted dashboard behavior. A mismatch fails qualification; no behavior waiver or native SDK claim follows from this decision. The standalone application still requires no Go runtime.
+
+## ADR-015: Complete internal compatibility repairs without new waivers
+Status: agent implementation decisions (2026-11-30), implementation and acceptance pending.
+Context: The current operating instructions require the agent to resolve implementation choices already settled by the compatibility contract and existing gates. Earlier unanswered architecture questions did not constitute user decisions.
+Decision: Preserve Go's existing history timezone behavior through a narrow compatible decoder and local-source lookup. Preserve stable published-release verification behavior through maintained parser adaptation and a transport that carries existing raw authorization header bytes. For the single demonstrated unstable missing-asset diagnostic, compare complete messages and multiplicity without imposing Go map iteration order. Keep every other byte/status comparison exact. Preserve the application-owned dispatcher and real dependency features during staged lift. Keep the three-times-plus-fifty size allowance unchanged.
+Consequences: These are agent implementation choices, not additional user-approved differences. They supersede the implementation-question escalation language in ADR-003 and ADR-005 where the user's current decision rule applies. Product behavior changes, substantial scope/cost changes and destructive actions still require a user decision. Existing failing tests, native execution, coverage and lift gates remain mandatory; no choice alone establishes acceptance.

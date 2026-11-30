@@ -1,0 +1,65 @@
+// This fixture executes the generated shadow wrapper; it supplies no expected replies.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+
+	shadow "rust-anything.local/dashboard_rs/shadow"
+)
+
+func run() (resultErr error) {
+	input, err := os.Open(os.Args[1])
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, input.Close()) }()
+	output, err := os.Create(os.Args[2])
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, output.Close()) }()
+	scanner := bufio.NewScanner(input)
+	scanner.Buffer(make([]byte, 4096), 8*1024*1024)
+	encoder := json.NewEncoder(output)
+	for scanner.Scan() {
+		var request struct {
+			Fn   string   `json:"fn"`
+			Args []string `json:"args"`
+		}
+		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+			return err
+		}
+		if request.Fn != "Scenario" || len(request.Args) != 1 {
+			return fmt.Errorf("unexpected fixture request")
+		}
+		result, callErr := shadow.Scenario(request.Args[0])
+		reply := map[string]any{"fn": request.Fn, "args": request.Args}
+		if callErr != nil {
+			reply["error"] = callErr.Error()
+		} else {
+			reply["ok"] = result
+		}
+		if err := encoder.Encode(reply); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	stats, err := json.Marshal(map[string]int64{"calls": shadow.Calls.Load(), "mismatches": shadow.Mismatches.Load()})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(os.Getenv("DASHBOARD_SHADOW_REPORT"), stats, 0o600)
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

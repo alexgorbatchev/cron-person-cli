@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 16:49
+last_modified: 2026-11-30 10:08
 status: current
 ---
 
@@ -13,11 +13,35 @@ display, filelock, hook, crontab, development bootstrap, cronrc, config, history
 store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
 
+## Managed dashboard reference qualification
+
+The dispatcher input `managed_reference_qualification_only=true` selects
+[`rust-managed-reference-qualification.yml`](../../.github/workflows/rust-managed-reference-qualification.yml)
+and takes precedence over all other lanes. It reproduces the pinned migration
+tool with the base attribution patch plus the separate managed-reference patch;
+the installed tool and ordinary qualification consumers stay unchanged.
+
+The controller copies the dashboard crate into an invocation-owned sibling,
+preserves its published recordings and provenance, and records all 140 original
+inputs twice through the tool-owned pure-Go build/lease. The recordings must be
+byte-identical. The actual original adapter then observes a freshly built
+ordinary cgo-enabled Go control and must match every reply exactly. Both Go
+builds also replay the unchanged 337-request HTTP corpus. Missing or reordered
+replies, a behavior difference or a missing receipt fails qualification.
+
+The staged candidate then runs the genuine build, diff, unchanged gate and
+generated Go shadow wrapper in old/shadow/new modes. Shadow must execute all 140
+calls with zero mismatches. The benchmark measures only the fixture boundary.
+Actual receipts, originals, tool/source identities and command failures are
+retained. This Linux lane does not qualify native SDK provenance, managed cgo,
+other native hosts, application cutover or a tagged release. No original SDK
+recording is overwritten, and no new behavior difference is accepted.
+
 ## Standalone release verifier qualification
 
 The dispatcher input `verifier_qualification_only=true` selects
 [`rust-verifier-qualification.yml`](../../.github/workflows/rust-verifier-qualification.yml)
-on native Linux x64 and takes precedence over the other lanes. This is an
+on native Linux x64, after the managed-reference selection in precedence. This is an
 isolated qualification candidate; ordinary release verification remains Go.
 The [`verifier-qualification.py`](../reference/verifier-qualification.py)
 controller retains the first generated lockfile before compiling, verifies
@@ -40,7 +64,7 @@ twelve-archive verifier acceptance.
 The dispatcher input `application_native_only=true` selects
 [`rust-application-native.yml`](../../.github/workflows/rust-application-native.yml)
 and takes precedence over its other behavior lanes. Verifier qualification and
-application coverage have precedence when their inputs are also set. It uses the six native hosts
+application coverage and managed-reference qualification have precedence when their inputs are also set. It uses the six native hosts
 below and a freshly compiled, fingerprinted Go reference on each host. The
 [`application-native.py`](../reference/application-native.py) controller requires
 native Python/Rust/Go identities, formats the app, builds it, runs strict

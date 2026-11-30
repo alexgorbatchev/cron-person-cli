@@ -1,0 +1,2956 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ef6e03e..dbcdf1f 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -85,6 +85,15 @@ version = "2.13.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+ 
++[[package]]
++name = "block2"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
++dependencies = [
++ "objc2",
++]
++
+ [[package]]
+ name = "bstr"
+ version = "1.13.1"
+@@ -126,6 +135,12 @@ version = "1.0.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+ 
++[[package]]
++name = "cfg_aliases"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
++
+ [[package]]
+ name = "clap"
+ version = "4.6.7"
+@@ -216,6 +231,29 @@ version = "0.8.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
+ 
++[[package]]
++name = "ctrlc"
++version = "3.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11247e6c4f83c2b15748f4873805483deaa2bbc855e773817c07a9f987f55c62"
++dependencies = [
++ "dispatch2",
++ "nix 0.32.0",
++ "windows-sys",
++]
++
++[[package]]
++name = "dispatch2"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
++dependencies = [
++ "bitflags",
++ "block2",
++ "libc",
++ "objc2",
++]
++
+ [[package]]
+ name = "displaydoc"
+ version = "0.2.7"
+@@ -233,6 +271,16 @@ version = "1.0.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+ 
++[[package]]
++name = "errno"
++version = "0.3.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
++dependencies = [
++ "libc",
++ "windows-sys",
++]
++
+ [[package]]
+ name = "fastrand"
+ version = "2.5.0"
+@@ -415,6 +463,12 @@ dependencies = [
+  "ucd-trie",
+ ]
+ 
++[[package]]
++name = "libc"
++version = "0.2.191"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
++
+ [[package]]
+ name = "litemap"
+ version = "0.8.3"
+@@ -433,6 +487,30 @@ version = "2.8.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+ 
++[[package]]
++name = "nix"
++version = "0.31.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
++dependencies = [
++ "bitflags",
++ "cfg-if",
++ "cfg_aliases",
++ "libc",
++]
++
++[[package]]
++name = "nix"
++version = "0.32.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
++dependencies = [
++ "bitflags",
++ "cfg-if",
++ "cfg_aliases",
++ "libc",
++]
++
+ [[package]]
+ name = "nonmax"
+ version = "0.5.5"
+@@ -467,6 +545,21 @@ dependencies = [
+  "autocfg",
+ ]
+ 
++[[package]]
++name = "objc2"
++version = "0.6.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
++dependencies = [
++ "objc2-encode",
++]
++
++[[package]]
++name = "objc2-encode"
++version = "4.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
++
+ [[package]]
+ name = "once_cell_polyfill"
+ version = "1.70.2"
+@@ -741,6 +834,17 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "process-wrap"
++version = "10.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "89291549ac1d51b93677833a3de18d4ad0bc97b25cbea8a7b3dc5377c3990dab"
++dependencies = [
++ "indexmap",
++ "nix 0.31.4",
++ "windows",
++]
++
+ [[package]]
+ name = "quote"
+ version = "1.0.47"
+@@ -785,8 +889,10 @@ version = "4.1.0"
+ dependencies = [
+  "anyhow",
+  "clap",
++ "ctrlc",
+  "ignore",
+  "json5",
++ "nix 0.31.4",
+  "oxc_allocator",
+  "oxc_ast",
+  "oxc_ast_visit",
+@@ -794,9 +900,11 @@ dependencies = [
+  "oxc_span",
+  "oxc_syntax",
+  "percent-encoding",
++ "process-wrap",
+  "regex",
+  "serde",
+  "serde_json",
++ "signal-hook",
+  "toml_edit",
+  "tree-sitter",
+  "tree-sitter-c",
+@@ -888,6 +996,26 @@ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+ 
++[[package]]
++name = "signal-hook"
++version = "0.4.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b29ffa27d3d59a049bb328258de100f8012848d1b08d444e08bbc02ac468435e"
++dependencies = [
++ "libc",
++ "signal-hook-registry",
++]
++
++[[package]]
++name = "signal-hook-registry"
++version = "1.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
++dependencies = [
++ "errno",
++ "libc",
++]
++
+ [[package]]
+ name = "siphasher"
+ version = "1.0.4"
+@@ -1204,12 +1332,107 @@ dependencies = [
+  "windows-sys",
+ ]
+ 
++[[package]]
++name = "windows"
++version = "0.62.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580"
++dependencies = [
++ "windows-collections",
++ "windows-core",
++ "windows-future",
++ "windows-numerics",
++]
++
++[[package]]
++name = "windows-collections"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610"
++dependencies = [
++ "windows-core",
++]
++
++[[package]]
++name = "windows-core"
++version = "0.62.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb"
++dependencies = [
++ "windows-implement",
++ "windows-interface",
++ "windows-link",
++ "windows-result",
++ "windows-strings",
++]
++
++[[package]]
++name = "windows-future"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb"
++dependencies = [
++ "windows-core",
++ "windows-link",
++ "windows-threading",
++]
++
++[[package]]
++name = "windows-implement"
++version = "0.60.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "windows-interface"
++version = "0.59.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+ 
++[[package]]
++name = "windows-numerics"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
++dependencies = [
++ "windows-core",
++ "windows-link",
++]
++
++[[package]]
++name = "windows-result"
++version = "0.4.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
++dependencies = [
++ "windows-link",
++]
++
++[[package]]
++name = "windows-strings"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
++dependencies = [
++ "windows-link",
++]
++
+ [[package]]
+ name = "windows-sys"
+ version = "0.61.2"
+@@ -1219,6 +1442,15 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows-threading"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
++dependencies = [
++ "windows-link",
++]
++
+ [[package]]
+ name = "winnow"
+ version = "1.0.5"
+diff --git a/Cargo.toml b/Cargo.toml
+index 3e98c0e..e0ff791 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -42,5 +42,13 @@ tree-sitter-ruby = "0.23.1"
+ [lints.rust]
+ unsafe_code = "forbid"
+ 
++[target.'cfg(unix)'.dependencies]
++nix = { version = "0.31.4", features = ["signal", "process"] }
++signal-hook = "0.4.5"
++
++[target.'cfg(windows)'.dependencies]
++ctrlc = { version = "3.5.3", features = ["termination"] }
++process-wrap = { version = "10.0.2", default-features = false, features = ["std", "job-object"] }
++
+ [lints.clippy]
+ all = { level = "warn", priority = -1 }
+diff --git a/docs/source-attribution.md b/docs/source-attribution.md
+index 514a6ae..2eca209 100644
+--- a/docs/source-attribution.md
++++ b/docs/source-attribution.md
+@@ -1,6 +1,6 @@
+ ---
+ created_on: 2026-11-25 10:25
+-last_modified: 2026-11-25 10:25
++last_modified: 2026-11-30 09:33
+ status: current
+ ---
+ 
+@@ -103,3 +103,90 @@ Removing the inventory from an attributed recording makes that recording stale.
+ intentional return to the default workflow, re-record without the inventory; the default size
+ denominator applies again. No source-attribution file grants broader publication or migration
+ approval.
++
++
++## Managed main-package references (version two)
++
++Version one retains its direct-import contract. Version two is an explicit opt-in for a Go
++adapter that starts a main package through a reference executable environment variable. It
++counts only the explicitly mapped production files and selected adapter files; the limit
++remains three times those original lines plus 50. Resolving dependencies adds no source credit.
++
++Use the version-one inventory fields with `schema` set to
++`rust-anything/source-attribution@2`, and add this required object:
++
++```json
++"reference": {
++  "kind": "go-main-subprocess",
++  "package": "cmd/example",
++  "executable_env": "EXAMPLE_GO_REFERENCE",
++  "cgo_enabled": false
++}
++```
++
++All fields are required; unknown fields and build customization fail. The package is a normalized
++directory in the root module, not a command or import pattern. It must resolve as `main` for every
++declared target, including the native host. Each credited production file must be selected on
++every target. Test files, ignored files, symlinks, nested modules, local replacements, adapter
++self-attribution and mixed imported/main-package credit are rejected. The environment key must
++match `[A-Z][A-Z0-9_]*_REFERENCE` and cannot start with `GO`, `CGO_`, `RUST`, `CARGO`, `LD_`,
++`DYLD_` or `RUST_ANYTHING_`.
++
++This implementation rejects `cgo_enabled: true`, cgo inputs and native object inputs. Go package
++listing does not enumerate a complete system-header, SDK or native-linker closure. Hashing a C
++compiler is insufficient. An ordinary reference that requires cgo remains unsupported; changing
++its inventory to false does not establish acceptance of that reference.
++
++### Controlled build and freshness
++
++The tool resolves ordinary Go's effective GOROOT and version, pins its absolute `bin/go`, then
++uses `GOTOOLCHAIN=local`. Package discovery and builds share a cleared environment, explicit host
++architecture settings, disabled workspaces/environment files, read-only modules and offline
++proxy/checksum lookup. Go caches are preserved. Inherited tags, overlays, flags, compiler/linker
++options, tool executors and loader injection are excluded from these commands.
++
++The input manifest binds the exact inventory and port manifest, root go.mod/go.sum, selected
++package and module identities, source/dependency/embed bytes, controlled settings, effective Go
++and compiler/helper/configuration bytes, and VCS revision/time/dirty state. Symlinked, missing,
++unreadable or unsupported inputs fail closed. Each operation builds with fixed arguments
++`go build -buildvcs=auto -o <owned-executable> ./<package>` in an exclusive temporary directory.
++The owned executable overrides any inherited reference path and is shared across that operation's
++batches. Build time is outside benchmark scenario timing.
++
++After successful original execution, the tool rechecks input and executable hashes and saves
++`rust-anything/managed-go-reference@1` provenance. Recording saves it in `recorded-from.json`,
++including the full versioned input manifest. Missing, corrupt, partial, unknown-field or stale
++receipts reject freshness. A changed adapter, dependency, embed, module, inventory, build setting,
++toolchain, host or VCS identity requires a genuine new recording. Never replace receipt hashes
++to qualify old observations. Compare two genuine new recordings with retained original behavior.
++
++### External shadow and replay
++
++`shadow` generates a Go package; generation alone is not managed execution evidence. Run an
++external shadow or replay consumer with an explicit argv:
++
++```sh
++rust-anything reference-run rust/example-rs -- go test ./path/to/shadow
++```
++
++The runner does not insert a shell. It owns the same build, reference-variable binding and input
++checks, returns the child's exit status, and writes `managed-reference-run.json` only on success.
++A later failure removes the prior runner receipt. Original-side bench similarly writes
++`managed-reference-bench.json` after success. Neither receipt substitutes for a fresh original
++recording or native-platform acceptance.
++
++### Trust and activation limits
++
++This is provenance for a trusted local toolchain, not a sandbox against a malicious compiler or
++concurrent repository writes. Receipts are host-specific; cross-target package selection does
++not constitute native execution on those targets. On Linux, managed operations use scoped
++signal handling and supervised process groups. Cancellation and early leader exit escalate from
++TERM to KILL, require the group to disappear, and bound pipe-worker shutdown. An unverified
++shutdown retains scratch and prevents a success receipt. Actual CLI probes cover reference-run,
++record, benchmark, active and idle MCP cancellation, and an unreaped descendant failure. These
++results do not establish native Windows or macOS behavior. The managed-reference implementation
++remains inactive pending packaged-tool qualification and remaining activation checks. A pure-Go
++managed reference must match a freshly built ordinary cgo-enabled application control across
++the complete characterization corpus before acceptance. This comparison does not qualify
++native SDK provenance or waive any observable difference. Preserve the installed tool and
++original observations until those checks pass.
+diff --git a/src/cancellation.rs b/src/cancellation.rs
+new file mode 100644
+index 0000000..16524e8
+--- /dev/null
++++ b/src/cancellation.rs
+@@ -0,0 +1,114 @@
++//! Cooperative cancellation for operations that own managed reference leases.
++
++use std::sync::{
++    Arc, Mutex, OnceLock,
++    atomic::{AtomicBool, AtomicUsize, Ordering},
++};
++
++use anyhow::{Result, bail};
++
++struct State {
++    signal: Arc<AtomicUsize>,
++    idle: Arc<AtomicBool>,
++    active: Mutex<usize>,
++}
++
++static STATE: OnceLock<Result<State, String>> = OnceLock::new();
++
++fn state() -> Result<&'static State> {
++    let result = STATE.get_or_init(|| {
++        let flag = Arc::new(AtomicUsize::new(0));
++        let idle = Arc::new(AtomicBool::new(true));
++        #[cfg(unix)]
++        for signal in [
++            signal_hook::consts::SIGINT,
++            signal_hook::consts::SIGTERM,
++            signal_hook::consts::SIGHUP,
++        ] {
++            signal_hook::flag::register_usize(signal, Arc::clone(&flag), signal as usize)
++                .map_err(|error| error.to_string())?;
++            signal_hook::flag::register_conditional_default(signal, Arc::clone(&idle))
++                .map_err(|error| error.to_string())?;
++        }
++        #[cfg(windows)]
++        {
++            let handler_flag = Arc::clone(&flag);
++            let handler_idle = Arc::clone(&idle);
++            ctrlc::try_set_handler(move || {
++                handler_flag.store(2, Ordering::SeqCst);
++                if handler_idle.load(Ordering::SeqCst) {
++                    std::process::exit(130);
++                }
++            })
++            .map_err(|error| error.to_string())?;
++        }
++        Ok(State {
++            signal: flag,
++            idle,
++            active: Mutex::new(0),
++        })
++    });
++    match result {
++        Ok(state) => Ok(state),
++        Err(error) => bail!("installing managed-reference cancellation handler: {error}"),
++    }
++}
++
++/// Keep cooperative signal handling active until every lease has released its resources.
++pub(crate) struct Guard(&'static State);
++
++impl Guard {
++    pub(crate) fn acquire() -> Result<Self> {
++        let state = state()?;
++        let mut active = state
++            .active
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        state.idle.store(false, Ordering::SeqCst);
++        *active += 1;
++        drop(active);
++        let guard = Self(state);
++        check()?;
++        Ok(guard)
++    }
++}
++
++impl Drop for Guard {
++    fn drop(&mut self) {
++        let mut active = self
++            .0
++            .active
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        *active -= 1;
++        if *active != 0 {
++            return;
++        }
++        self.0.idle.store(true, Ordering::SeqCst);
++        let signal = self.0.signal.load(Ordering::SeqCst);
++        // The last lease drops this guard after its scratch. This also wakes an MCP server
++        // whose input thread is blocked while its managed worker handles cancellation.
++        if signal != 0 {
++            #[cfg(unix)]
++            if let Err(error) = signal_hook::low_level::emulate_default_handler(signal as i32) {
++                eprintln!("restoring signal termination: {error}");
++                std::process::exit(128 + signal as i32);
++            }
++            #[cfg(not(unix))]
++            std::process::exit(128 + signal as i32);
++        }
++    }
++}
++
++/// The conventional signal exit code after an interrupted managed operation.
++pub fn exit_code() -> Option<u8> {
++    let signal = STATE.get()?.as_ref().ok()?.signal.load(Ordering::SeqCst);
++    (signal != 0).then_some(128 + signal as u8)
++}
++
++pub(crate) fn check() -> Result<()> {
++    if let Some(code) = exit_code() {
++        bail!("managed reference operation cancelled (exit {code})");
++    }
++    Ok(())
++}
+diff --git a/src/harness.rs b/src/harness.rs
+index bc55290..a41f912 100644
+--- a/src/harness.rs
++++ b/src/harness.rs
+@@ -1760,44 +1760,36 @@ pub(crate) fn record_cases(
+             .stdin(Stdio::null())
+             .stdout(Stdio::null())
+             .stderr(std::fs::File::create(&stderr_path)?);
+-        #[cfg(unix)]
+-        {
+-            use std::os::unix::process::CommandExt as _;
+-            cmd.process_group(0);
+-        }
+         let _scratch = scratch_cwd(&mut cmd)?;
+-        let mut child = cmd.spawn().with_context(|| format!("running {what}"))?;
++        let mut child = crate::process_child::Child::spawn(&mut cmd)
++            .with_context(|| format!("running {what}"))?;
+         let mut current: Option<(usize, Instant)> = None;
+-        let status = loop {
+-            if let Some(status) = child.try_wait()? {
+-                break Some(status);
+-            }
+-            let started = std::fs::read_to_string(&progress).ok().and_then(|p| {
+-                p.lines()
+-                    .last()
+-                    .and_then(|l| l.trim().parse::<usize>().ok())
+-            });
+-            match (started, current) {
+-                (Some(i), Some((j, _))) if i == j => {}
+-                (Some(i), _) => current = Some((i, Instant::now())),
+-                (None, _) => {}
+-            }
+-            if let Some((_, since)) = current
+-                && since.elapsed() > timeout
+-            {
+-                #[cfg(unix)]
++        let status = (|| -> Result<Option<std::process::ExitStatus>> {
++            loop {
++                crate::cancellation::check()?;
++                if let Some(status) = child.try_wait()? {
++                    return Ok(Some(status));
++                }
++                let started = std::fs::read_to_string(&progress).ok().and_then(|p| {
++                    p.lines()
++                        .last()
++                        .and_then(|l| l.trim().parse::<usize>().ok())
++                });
++                match (started, current) {
++                    (Some(i), Some((j, _))) if i == j => {}
++                    (Some(i), _) => current = Some((i, Instant::now())),
++                    (None, _) => {}
++                }
++                if let Some((_, since)) = current
++                    && since.elapsed() > timeout
+                 {
+-                    let _ = Command::new("/bin/kill")
+-                        .args(["-KILL", "--", &format!("-{}", child.id())])
+-                        .stderr(Stdio::null())
+-                        .status();
++                    return Ok(None);
+                 }
+-                let _ = child.kill();
+-                let _ = child.wait();
+-                break None;
++                std::thread::sleep(std::time::Duration::from_millis(20));
+             }
+-            std::thread::sleep(std::time::Duration::from_millis(20));
+-        };
++        })();
++        child.stop()?;
++        let status = status?;
+         let written = std::fs::read_to_string(&part).unwrap_or_default();
+         let complete = written.rfind('\n').map_or("", |end| &written[..=end]);
+         recorded.push_str(complete);
+@@ -1830,6 +1822,13 @@ pub(crate) struct Scratch(PathBuf);
+ 
+ impl Drop for Scratch {
+     fn drop(&mut self) {
++        if crate::process::cleanup_failed() {
++            eprintln!(
++                "working directory retained after process cleanup failure: {}",
++                self.0.display()
++            );
++            return;
++        }
+         let _ = std::fs::remove_dir_all(&self.0);
+     }
+ }
+diff --git a/src/harness_go.rs b/src/harness_go.rs
+index f041e7b..8c4782a 100644
+--- a/src/harness_go.rs
++++ b/src/harness_go.rs
+@@ -17,7 +17,8 @@ const WORK_DIR: &str = ".rust-anything";
+ 
+ fn run(cmd: &mut Command, what: &str) -> Result<()> {
+     let _scratch = crate::harness::scratch_cwd(cmd)?;
+-    let output = cmd.output().with_context(|| format!("running {what}"))?;
++    let output = crate::process::output(cmd, crate::process::BUILD)
++        .with_context(|| format!("running {what}"))?;
+     if !output.status.success() {
+         let stderr = String::from_utf8_lossy(&output.stderr);
+         let tail: Vec<&str> = stderr.lines().rev().take(30).collect();
+@@ -103,7 +104,12 @@ fn local_module_version(module: &str) -> String {
+ }
+ 
+ /// Writes and builds a driver module for the original (`rust: false`) or the wrapper.
+-fn build_driver(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
++fn build_driver(
++    crate_dir: &Path,
++    m: &Manifest,
++    rust: bool,
++    lease: Option<&crate::managed_go_reference::Lease>,
++) -> Result<PathBuf> {
+     let crate_dir = &crate_dir.canonical()?;
+     let (module_dir, go_mod, module) = module_of(m)?;
+     let name = if rust { "go-rust" } else { "go-original" };
+@@ -145,7 +151,7 @@ fn build_driver(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
+         }
+     }
+     let bin = dir.join("driver");
+-    let mut command = go();
++    let mut command = lease.map_or_else(go, |lease| lease.go_command());
+     command
+         .args(["build", "-o"])
+         .arg(&bin)
+@@ -182,13 +188,24 @@ fn driver_command(crate_dir: &Path, bin: &Path) -> Command {
+ }
+ 
+ pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf> {
+-    let bin = build_driver(crate_dir, m, false)?;
++    if crate::managed_go_reference::enabled(crate_dir)? {
++        let path = crate_dir.join(crate::recording::RECORDED_FROM);
++        if path.exists() {
++            std::fs::remove_file(path)?;
++        }
++        anyhow::ensure!(
++            !cases.is_empty(),
++            "managed recording requires original cases"
++        );
++    }
++    let lease = crate::managed_go_reference::Lease::acquire(crate_dir, m)?;
++    let bin = build_driver(crate_dir, m, false, lease.as_ref())?;
+     let slim: Vec<Value> = cases
+         .iter()
+         .map(|c| serde_json::json!({ "fn": c["fn"], "args": c["args"] }))
+         .collect();
+     let out = crate_dir.join(CASES);
+-    crate::harness::record_cases(
++    let timed_out = crate::harness::record_cases(
+         &slim,
+         &crate_dir.join(WORK_DIR),
+         &out,
+@@ -196,9 +213,20 @@ pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf
+         |inputs, part| {
+             let mut cmd = Command::new(&bin);
+             cmd.arg("record").arg(inputs).arg(part);
++            if let Some(lease) = &lease {
++                lease.bind(&mut cmd);
++            }
+             Ok(cmd)
+         },
+     )?;
++    if let Some(lease) = &lease {
++        anyhow::ensure!(
++            timed_out.is_empty(),
++            "managed original cases timed out; no successful receipt saved"
++        );
++        let receipt = lease.finish("record")?;
++        crate::recording::save_managed_fingerprint(crate_dir, m, &receipt)?;
++    }
+     Ok(out)
+ }
+ 
+@@ -210,7 +238,7 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
+             crate_dir.display()
+         );
+     }
+-    let bin = build_driver(crate_dir, m, true)?;
++    let bin = build_driver(crate_dir, m, true, None)?;
+     let out = crate_dir.join(WORK_DIR).join("diff.json");
+     run(
+         driver_command(crate_dir, &bin)
+@@ -223,6 +251,13 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
+ }
+ 
+ pub fn bench(crate_dir: &Path, m: &Manifest, min_ms: u64) -> Result<Vec<BenchRow>> {
++    if crate::managed_go_reference::enabled(crate_dir)? {
++        let path = crate_dir.join("managed-reference-bench.json");
++        if path.exists() {
++            std::fs::remove_file(path)?;
++        }
++    }
++    let lease = crate::managed_go_reference::Lease::acquire(crate_dir, m)?;
+     let cases = crate_dir.join(CASES);
+     if !cases.exists() {
+         bail!(
+@@ -232,23 +267,31 @@ pub fn bench(crate_dir: &Path, m: &Manifest, min_ms: u64) -> Result<Vec<BenchRow
+     }
+     let mut timings = Vec::new();
+     for rust in [false, true] {
+-        let bin = build_driver(crate_dir, m, rust)?;
++        let bin = build_driver(crate_dir, m, rust, if rust { None } else { lease.as_ref() })?;
+         let out = crate_dir.join(WORK_DIR).join(if rust {
+             "bench-rust.json"
+         } else {
+             "bench-original.json"
+         });
+-        run(
+-            driver_command(crate_dir, &bin)
+-                .arg("bench")
+-                .arg(&cases)
+-                .arg(&out)
+-                .arg(min_ms.to_string()),
+-            "Go driver (bench)",
+-        )?;
++        let mut command = driver_command(crate_dir, &bin);
++        command
++            .arg("bench")
++            .arg(&cases)
++            .arg(&out)
++            .arg(min_ms.to_string());
++        if !rust && let Some(lease) = &lease {
++            lease.bind(&mut command);
++        }
++        run(&mut command, "Go driver (bench)")?;
+         let parsed: serde_json::Map<String, Value> =
+             serde_json::from_str(&std::fs::read_to_string(&out)?)?;
+         timings.push(parsed);
+     }
++    if let Some(lease) = &lease {
++        std::fs::write(
++            crate_dir.join("managed-reference-bench.json"),
++            serde_json::to_vec_pretty(&lease.finish("bench")?)?,
++        )?;
++    }
+     Ok(crate::harness::bench_rows(m, &timings[0], &timings[1]))
+ }
+diff --git a/src/lib.rs b/src/lib.rs
+index c37687e..874ec6c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -13,6 +13,7 @@ pub mod android_device;
+ pub mod app;
+ pub mod bridge;
+ pub mod cache;
++pub mod cancellation;
+ pub mod card;
+ pub mod codegen;
+ pub mod codegen_batch;
+@@ -55,13 +56,18 @@ mod js_number;
+ pub mod lang;
+ pub mod library;
+ pub mod lift;
++mod managed_go_reference;
+ pub mod mcp;
+ pub mod mcp_prompts;
+ mod mime;
++
++/// Executes an external shadow/replay caller with a tool-owned Go reference executable.
++pub use managed_go_reference::reference_run;
+ pub mod package;
+ pub mod pin;
+ pub mod port_map;
+ pub mod process;
++mod process_child;
+ pub mod profile;
+ pub mod recording;
+ pub mod report;
+diff --git a/src/main.rs b/src/main.rs
+index 674bbef..06c5cac 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -49,6 +49,12 @@ enum Profile {
+ 
+ #[derive(Subcommand)]
+ enum Cmd {
++    /// Run an external shadow/replay program with a tool-owned Go main reference.
++    ReferenceRun {
++        crate_dir: PathBuf,
++        #[arg(last = true, required = true, num_args = 1..)]
++        argv: Vec<std::ffi::OsString>,
++    },
+     /// 1. Map a repository and write a ranked, ordered migration plan.
+     Analyze {
+         /// Repository root.
+@@ -695,17 +701,33 @@ fn counted(n: usize, word: &str) -> String {
+ }
+ 
+ fn main() -> ExitCode {
+-    match run() {
++    let result = match run() {
+         Ok(code) => code,
+         Err(e) => {
+             eprintln!("error: {e:#}");
+             ExitCode::from(2)
+         }
+-    }
++    };
++    rust_anything::cancellation::exit_code()
++        .map(ExitCode::from)
++        .unwrap_or(result)
+ }
+ 
+ fn run() -> Result<ExitCode> {
+     match Cli::parse().command {
++        Cmd::ReferenceRun { crate_dir, argv } => {
++            let status = rust_anything::reference_run(&crate_dir, &argv)?;
++            #[cfg(unix)]
++            let code = {
++                use std::os::unix::process::ExitStatusExt;
++                status
++                    .code()
++                    .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
++            };
++            #[cfg(not(unix))]
++            let code = status.code().unwrap_or(1);
++            return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
++        }
+         Cmd::Analyze {
+             root,
+             json,
+diff --git a/src/managed_go_reference.rs b/src/managed_go_reference.rs
+new file mode 100644
+index 0000000..525069e
+--- /dev/null
++++ b/src/managed_go_reference.rs
+@@ -0,0 +1,928 @@
++//! Opt-in, tool-owned main-package references. Native SDKs are deliberately unsupported.
++//! The local toolchain and repository are trusted; this is provenance, not a sandbox.
++use crate::{
++    bridge::Manifest,
++    lang::{Lang, go},
++    source_attribution::{self, Attribution},
++};
++
++#[cfg(test)]
++#[path = "../tests/support/go_managed_reference.rs"]
++mod tests;
++use anyhow::{Context, Result, ensure};
++use serde::{Deserialize, Serialize};
++use serde_json::{Value, json};
++use std::{
++    collections::{BTreeMap, BTreeSet},
++    fs,
++    path::{Path, PathBuf},
++    process::{Command, ExitStatus, Stdio},
++};
++
++const SCHEMA: &str = "rust-anything/source-attribution@2";
++const RECEIPT: &str = "rust-anything/managed-go-reference@1";
++const INPUTS: &str = "rust-anything/managed-go-inputs@1";
++
++struct Scratch(PathBuf);
++impl Scratch {
++    fn new(label: &str) -> Result<Self> {
++        let path = std::env::temp_dir().join(format!(
++            "rust-anything-{label}-{}-{}",
++            std::process::id(),
++            std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)?
++                .as_nanos()
++        ));
++        fs::create_dir(&path)?;
++        Ok(Self(path))
++    }
++}
++impl Drop for Scratch {
++    fn drop(&mut self) {
++        if crate::process::cleanup_failed() {
++            eprintln!(
++                "managed reference scratch retained after process cleanup failure: {}",
++                self.0.display()
++            );
++            return;
++        }
++        if let Err(error) = fs::remove_dir_all(&self.0) {
++            eprintln!(
++                "managed reference scratch cleanup failed ({}): {error}",
++                self.0.display()
++            );
++        }
++    }
++}
++
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
++#[serde(deny_unknown_fields)]
++struct Target {
++    goos: String,
++    goarch: String,
++}
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(deny_unknown_fields)]
++struct Reference {
++    kind: String,
++    package: String,
++    executable_env: String,
++    cgo_enabled: bool,
++}
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Source {
++    path: String,
++    fingerprint: String,
++    adapter_exports: Vec<String>,
++    rationale: String,
++}
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Inventory {
++    schema: String,
++    adapter_unit: String,
++    targets: Vec<Target>,
++    reference: Reference,
++    files: Vec<Source>,
++}
++
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(deny_unknown_fields)]
++struct Identity {
++    path: PathBuf,
++    version: String,
++    sha256: String,
++}
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(deny_unknown_fields)]
++struct InputManifest {
++    schema: String,
++    entries: BTreeMap<String, String>,
++}
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(deny_unknown_fields)]
++pub(crate) struct Receipt {
++    schema: String,
++    reference: Reference,
++    host: Target,
++    effective_go: Identity,
++    native_toolchain: String,
++    settings: BTreeMap<String, String>,
++    build_argv: Vec<String>,
++    vcs: BTreeMap<String, String>,
++    input_count: usize,
++    input_sha256: String,
++    executable_sha256: String,
++    operation: String,
++    success: bool,
++    inputs: InputManifest,
++}
++
++struct Selection {
++    root: PathBuf,
++    go: PathBuf,
++    settings: BTreeMap<String, String>,
++    reference: Reference,
++    host: Target,
++    identity: Identity,
++    inputs: InputManifest,
++    vcs: BTreeMap<String, String>,
++    adapter_files: Vec<PathBuf>,
++    files: Vec<PathBuf>,
++}
++
++fn normal(path: &str) -> bool {
++    !path.contains(['\\', ':'])
++        && path.split('/').all(|p| {
++            !matches!(
++                p,
++                "" | "." | ".." | "vendor" | "testdata" | ".git" | "node_modules" | "target"
++            )
++        })
++}
++fn canonical(path: &Path) -> Result<PathBuf> {
++    let real = path
++        .canonicalize()
++        .with_context(|| format!("resolving {}", path.display()))?;
++    ensure!(
++        real == path && !fs::symlink_metadata(path)?.is_symlink(),
++        "symlinked or non-normal input: {}",
++        path.display()
++    );
++    Ok(real)
++}
++fn read(path: &Path) -> Result<Vec<u8>> {
++    canonical(path)?;
++    ensure!(path.is_file(), "input is not a regular file");
++    Ok(fs::read(path)?)
++}
++fn add(entries: &mut BTreeMap<String, String>, key: String, bytes: &[u8]) {
++    entries.insert(key, sha256(bytes));
++}
++fn file(entries: &mut BTreeMap<String, String>, path: &Path) -> Result<()> {
++    add(
++        entries,
++        path.to_str().context("non-UTF8 input path")?.to_owned(),
++        &read(path)?,
++    );
++    Ok(())
++}
++fn tree(entries: &mut BTreeMap<String, String>, path: &Path) -> Result<()> {
++    canonical(path)?;
++    if path.is_dir() {
++        for entry in fs::read_dir(path)? {
++            tree(entries, &entry?.path())?;
++        }
++    } else {
++        file(entries, path)?;
++    }
++    Ok(())
++}
++fn digest(inputs: &InputManifest) -> Result<String> {
++    let mut bytes = Vec::new();
++    for (key, value) in &inputs.entries {
++        for part in [key.as_bytes(), value.as_bytes()] {
++            bytes.extend_from_slice(&(part.len() as u64).to_be_bytes());
++            bytes.extend_from_slice(part);
++        }
++    }
++    Ok(sha256(&bytes))
++}
++
++/// Clear build substitution, dynamic-loader injection and all unlisted Go settings.
++fn base(program: &Path, root: &Path) -> Command {
++    let mut c = Command::new(program);
++    c.current_dir(root).env_clear();
++    for key in [
++        "HOME",
++        "USERPROFILE",
++        "SystemRoot",
++        "PATH",
++        "GOCACHE",
++        "GOPATH",
++        "GOMODCACHE",
++    ] {
++        if let Some(value) = std::env::var_os(key) {
++            c.env(key, value);
++        }
++    }
++    for (key, value) in [
++        ("GOWORK", "off"),
++        ("GOENV", "off"),
++        ("GOFLAGS", "-mod=readonly"),
++        ("GOPROXY", "off"),
++        ("GOSUMDB", "off"),
++        ("GOTOOLCHAIN", "local"),
++        ("CGO_ENABLED", "0"),
++    ] {
++        c.env(key, value);
++    }
++    c
++}
++fn output(c: &mut Command) -> Result<Vec<u8>> {
++    // go list's complete JSON exceeds the generic process helper's 1 MiB output cap.
++    let scratch = Scratch::new("managed-discovery")?;
++    let stdout = scratch.0.join("stdout");
++    let stderr = scratch.0.join("stderr");
++    c.stdout(Stdio::from(fs::File::create(&stdout)?))
++        .stderr(Stdio::from(fs::File::create(&stderr)?));
++    let status = crate::process::status(c, crate::process::BUILD)?;
++    ensure!(
++        fs::metadata(&stdout)?.len() <= 64 * 1024 * 1024
++            && fs::metadata(&stderr)?.len() <= 64 * 1024 * 1024,
++        "managed discovery output exceeds 64 MiB per stream"
++    );
++    ensure!(
++        status.success(),
++        "controlled Go command failed: {}",
++        String::from_utf8_lossy(&fs::read(&stderr)?)
++    );
++    Ok(fs::read(stdout)?)
++}
++impl Selection {
++    fn command(&self) -> Command {
++        let mut c = base(&self.go, &self.root);
++        c.envs(&self.settings);
++        c
++    }
++}
++fn vcs(root: &Path) -> Result<BTreeMap<String, String>> {
++    // An absent repository is the ordinary buildvcs=auto case. An existing broken repository fails.
++    if !root.ancestors().any(|p| p.join(".git").exists()) {
++        return Ok(BTreeMap::new());
++    }
++    let log = output(base(Path::new("git"), root).env("TZ", "UTC").args([
++        "log",
++        "-1",
++        "--format=%H%n%cd",
++        "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
++    ]))?;
++    let log = std::str::from_utf8(&log)?;
++    let mut lines = log.lines();
++    let revision = lines.next().context("missing VCS revision")?;
++    let time = lines.next().context("missing VCS time")?;
++    let status = output(base(Path::new("git"), root).args([
++        "status",
++        "--porcelain=v1",
++        "--untracked-files=all",
++    ]))?;
++    Ok(BTreeMap::from([
++        ("vcs".into(), "git".into()),
++        ("vcs.revision".into(), revision.into()),
++        ("vcs.time".into(), time.into()),
++        ("vcs.modified".into(), (!status.is_empty()).to_string()),
++    ]))
++}
++fn ignored(root: &Path, path: &Path) -> Result<bool> {
++    // Use the same repository-aware walker as attribution v1's surrounding size gate.
++    for entry in crate::walk::filtered(root, |_| true).build() {
++        if entry?.path() == path {
++            return Ok(false);
++        }
++    }
++    Ok(true)
++}
++fn module_boundary(root: &Path, dir: &Path) -> Result<()> {
++    ensure!(dir.starts_with(root), "package escapes root module");
++    for p in dir.ancestors().take_while(|p| *p != root) {
++        ensure!(!p.join("go.mod").exists(), "nested source module");
++    }
++    Ok(())
++}
++
++fn select(crate_dir: &Path, m: &Manifest) -> Result<Selection> {
++    let _cancellation = crate::cancellation::Guard::acquire()?;
++    ensure!(
++        m.language == Lang::Go,
++        "managed references require a Go manifest"
++    );
++    let inventory_bytes = read(&crate_dir.canonicalize()?.join(source_attribution::FILE))?;
++    let i: Inventory = serde_json::from_slice(&inventory_bytes)?;
++    ensure!(
++        i.schema == SCHEMA && i.adapter_unit == m.unit,
++        "wrong managed schema or adapter"
++    );
++    ensure!(
++        !m.exports.is_empty() && !i.files.is_empty(),
++        "managed references require exports and credited files"
++    );
++    ensure!(
++        i.reference.kind == "go-main-subprocess" && normal(&i.reference.package),
++        "invalid managed main package"
++    );
++    let key = &i.reference.executable_env;
++    ensure!(
++        regex::Regex::new(r"^[A-Z][A-Z0-9_]*_REFERENCE$")?.is_match(key)
++            && ![
++                "GO",
++                "CGO_",
++                "RUST",
++                "CARGO",
++                "LD_",
++                "DYLD_",
++                "RUST_ANYTHING_"
++            ]
++            .iter()
++            .any(|p| key.starts_with(p)),
++        "invalid reference executable environment key"
++    );
++    ensure!(
++        !i.reference.cgo_enabled,
++        "managed cgo reference rejected: no verified bounded native SDK/header/linker boundary; CGO_ENABLED=true must not be silently changed"
++    );
++    let root = m.root.canonicalize()?;
++    let main = canonical(&root.join(&i.reference.package))?;
++    ensure!(main.is_dir(), "main package must be a directory");
++    module_boundary(&root, &main)?;
++    let unit = canonical(&root.join(m.unit.trim_end_matches('/')))?;
++    let adapter = if unit.is_dir() {
++        unit.clone()
++    } else {
++        unit.parent()
++            .context("adapter has no parent")?
++            .to_path_buf()
++    };
++    module_boundary(&root, &adapter)?;
++    let module = go::module_path(std::str::from_utf8(&read(&root.join("go.mod"))?)?)
++        .context("missing root module identity")?;
++    // Resolve the ordinary invocation before disabling automatic toolchain selection.
++    let ordinary: Value =
++        serde_json::from_slice(&output(Command::new("go").current_dir(&root).args([
++            "env",
++            "-json",
++            "GOROOT",
++            "GOVERSION",
++            "GOHOSTOS",
++            "GOHOSTARCH",
++        ]))?)?;
++    let goroot = PathBuf::from(
++        ordinary["GOROOT"]
++            .as_str()
++            .context("missing effective GOROOT")?,
++    );
++    let go = canonical(&goroot.join(if cfg!(windows) {
++        "bin/go.exe"
++    } else {
++        "bin/go"
++    }))?;
++    let version = ordinary["GOVERSION"]
++        .as_str()
++        .context("missing effective Go version")?
++        .to_owned();
++    let pinned = output(base(&go, &root).args(["env", "GOVERSION"]))?;
++    ensure!(
++        std::str::from_utf8(&pinned)?.trim() == version,
++        "effective Go changed after pinning"
++    );
++    let host = Target {
++        goos: ordinary["GOHOSTOS"]
++            .as_str()
++            .context("missing host OS")?
++            .into(),
++        goarch: ordinary["GOHOSTARCH"]
++            .as_str()
++            .context("missing host architecture")?
++            .into(),
++    };
++    let mut targets = BTreeSet::new();
++    ensure!(
++        !i.targets.is_empty() && i.targets.len() <= 64,
++        "need 1 to 64 targets"
++    );
++    for t in &i.targets {
++        ensure!(
++            [&t.goos, &t.goarch].iter().all(|s| !s.is_empty()
++                && s.bytes()
++                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
++                && targets.insert(t.clone()),
++            "invalid or duplicate target"
++        );
++    }
++    ensure!(
++        targets.contains(&host),
++        "declared targets must include the native host"
++    );
++    let settings = BTreeMap::from([
++        ("GOOS".into(), host.goos.clone()),
++        ("GOARCH".into(), host.goarch.clone()),
++        ("GOAMD64".into(), "v1".into()),
++        ("GOARM".into(), "7".into()),
++        ("GOARM64".into(), "v8.0".into()),
++        ("GO386".into(), "sse2".into()),
++        ("GOMIPS".into(), "hardfloat".into()),
++        ("GOMIPS64".into(), "hardfloat".into()),
++        ("GOPPC64".into(), "power8".into()),
++        ("GORISCV64".into(), "rva20u64".into()),
++        ("GOWASM".into(), String::new()),
++        ("GOFIPS140".into(), "off".into()),
++        ("GOEXPERIMENT".into(), String::new()),
++        ("CGO_ENABLED".into(), "0".into()),
++        ("GOTOOLCHAIN".into(), "local".into()),
++        ("GOFLAGS".into(), "-mod=readonly".into()),
++        ("GOWORK".into(), "off".into()),
++        ("GOENV".into(), "off".into()),
++        ("GOPROXY".into(), "off".into()),
++        ("GOSUMDB".into(), "off".into()),
++    ]);
++    let identity = Identity {
++        path: go.clone(),
++        version,
++        sha256: sha256(&read(&go)?),
++    };
++    let mut s = Selection {
++        root: root.clone(),
++        go,
++        settings,
++        reference: i.reference.clone(),
++        host,
++        identity,
++        inputs: InputManifest {
++            schema: INPUTS.into(),
++            entries: BTreeMap::new(),
++        },
++        vcs: vcs(&root)?,
++        adapter_files: Vec::new(),
++        files: Vec::new(),
++    };
++    let module_config: Value =
++        serde_json::from_slice(&output(s.command().args(["mod", "edit", "-json"]))?)?;
++    ensure!(
++        module_config["Replace"]
++            .as_array()
++            .is_none_or(Vec::is_empty),
++        "module replacements unsupported"
++    );
++    add(&mut s.inputs.entries, "inventory".into(), &inventory_bytes);
++    add(
++        &mut s.inputs.entries,
++        "manifest".into(),
++        &serde_json::to_vec(m)?,
++    );
++    add(
++        &mut s.inputs.entries,
++        "settings".into(),
++        &serde_json::to_vec(&s.settings)?,
++    );
++    add(
++        &mut s.inputs.entries,
++        "vcs".into(),
++        &serde_json::to_vec(&s.vcs)?,
++    );
++    for name in ["go.mod", "go.sum"] {
++        let p = root.join(name);
++        if p.exists() {
++            file(&mut s.inputs.entries, &p)?;
++        } else {
++            add(&mut s.inputs.entries, name.into(), b"absent");
++        }
++    }
++    // Pin all compiler/helper/configuration bytes, beyond merely bin/go.
++    // gofmt is not a build input (managed installations may symlink it separately).
++    file(&mut s.inputs.entries, &s.go)?;
++    for name in ["pkg/tool", "pkg/include", "lib", "VERSION", "go.env"] {
++        let p = goroot.join(name);
++        if p.exists() {
++            tree(&mut s.inputs.entries, &p)?;
++        }
++    }
++    let mut adapters = BTreeSet::new();
++    let mut credited = BTreeSet::new();
++    let known: BTreeSet<_> = m.exports.iter().map(|e| e.name.as_str()).collect();
++    for source in &i.files {
++        ensure!(
++            normal(&source.path)
++                && source.path.ends_with(".go")
++                && !source.path.ends_with("_test.go")
++                && !source.rationale.trim().is_empty(),
++            "invalid production mapping"
++        );
++        let p = canonical(&root.join(&source.path))?;
++        ensure!(
++            p.parent() == Some(main.as_path())
++                && credited.insert(p.clone())
++                && !ignored(&root, &p)?,
++            "unrelated, ignored or duplicate credited source"
++        );
++        let mut mapped = BTreeSet::new();
++        ensure!(!source.adapter_exports.is_empty(), "missing export mapping");
++        for export in &source.adapter_exports {
++            ensure!(
++                known.contains(export.as_str()) && mapped.insert(export),
++                "unknown or duplicate export"
++            );
++        }
++        ensure!(
++            source_attribution::fingerprint(&read(&p)?) == source.fingerprint,
++            "credited source fingerprint changed"
++        );
++    }
++    for target in targets {
++        for (dir, is_main) in [(&main, true), (&adapter, false)] {
++            let bytes = output(
++                s.command()
++                    .env("GOOS", &target.goos)
++                    .env("GOARCH", &target.goarch)
++                    .current_dir(dir)
++                    .args(["list", "-deps", "-json", "."]),
++            )?;
++            let packages = serde_json::Deserializer::from_slice(&bytes)
++                .into_iter::<Value>()
++                .collect::<std::result::Result<Vec<_>, _>>()?;
++            let selected = packages.last().context("empty Go package selection")?;
++            ensure!(
++                selected["Dir"].as_str() == dir.to_str()
++                    && selected["Module"]["Dir"].as_str() == root.to_str()
++                    && selected["Module"]["Path"].as_str() == Some(module.as_str()),
++                "wrong root module identity"
++            );
++            let relative = dir
++                .strip_prefix(&root)?
++                .to_str()
++                .context("non-UTF8 package")?
++                .replace('\\', "/");
++            let import = if relative.is_empty() {
++                module.clone()
++            } else {
++                format!("{module}/{relative}")
++            };
++            ensure!(
++                selected["ImportPath"] == import && (!is_main || selected["Name"] == "main"),
++                "wrong main/import identity"
++            );
++            let selected_files: BTreeSet<_> = selected["GoFiles"]
++                .as_array()
++                .context("no selected Go source")?
++                .iter()
++                .map(|v| {
++                    v.as_str()
++                        .context("invalid source filename")
++                        .map(|n| dir.join(n))
++                })
++                .collect::<Result<_>>()?;
++            if is_main {
++                ensure!(
++                    credited.is_subset(&selected_files),
++                    "credited source excluded for target"
++                );
++            } else {
++                let selected_files: BTreeSet<_> = selected_files
++                    .into_iter()
++                    .filter(|p| unit.is_dir() || p == &unit)
++                    .collect();
++                ensure!(
++                    !selected_files.is_empty() && selected_files.is_disjoint(&credited),
++                    "missing adapter or self-attribution"
++                );
++                adapters.extend(selected_files);
++            }
++            for p in packages {
++                ensure!(
++                    p["Incomplete"] != true
++                        && p.get("Error").is_none()
++                        && p.get("DepsErrors").is_none(),
++                    "incomplete Go dependency"
++                );
++                ensure!(
++                    p["CgoFiles"].as_array().is_none_or(Vec::is_empty)
++                        && p["SysoFiles"].as_array().is_none_or(Vec::is_empty),
++                    "native inputs lack a pinned boundary"
++                );
++                let pdir = PathBuf::from(
++                    p["Dir"]
++                        .as_str()
++                        .context("dependency without source directory")?,
++                );
++                canonical(&pdir)?;
++                let standard = p["Standard"] == true && pdir.starts_with(goroot.join("src"));
++                let first_party =
++                    pdir.starts_with(&root) && p["Module"]["Dir"].as_str() == root.to_str();
++                ensure!(
++                    standard || first_party || p.get("Module").is_some(),
++                    "dependency outside trust boundary"
++                );
++                if let Some(md) = p.get("Module") {
++                    ensure!(
++                        md.get("Replace").is_none(),
++                        "module replacements unsupported"
++                    );
++                    let module_dir = canonical(Path::new(
++                        md["Dir"].as_str().context("module without directory")?,
++                    ))?;
++                    ensure!(
++                        pdir.starts_with(&module_dir),
++                        "dependency escapes module directory"
++                    );
++                    if !first_party {
++                        ensure!(
++                            md["Version"].as_str().is_some_and(|s| !s.is_empty())
++                                && md["Sum"].as_str().is_some_and(|s| s.starts_with("h1:")),
++                            "dependency without version/checksum identity"
++                        );
++                    }
++                    if let Some(path) = md["GoMod"].as_str() {
++                        file(&mut s.inputs.entries, Path::new(path))?;
++                    }
++                }
++                let identity = json!({"target":target,"import":p["ImportPath"],"name":p["Name"],"module":p["Module"],"standard":p["Standard"]});
++                add(
++                    &mut s.inputs.entries,
++                    format!(
++                        "package:{}/{}:{}",
++                        target.goos, target.goarch, p["ImportPath"]
++                    ),
++                    &serde_json::to_vec(&identity)?,
++                );
++                for field in [
++                    "GoFiles",
++                    "CgoFiles",
++                    "CFiles",
++                    "CXXFiles",
++                    "MFiles",
++                    "HFiles",
++                    "FFiles",
++                    "SFiles",
++                    "SwigFiles",
++                    "SwigCXXFiles",
++                    "SysoFiles",
++                    "EmbedFiles",
++                ] {
++                    for name in p[field].as_array().into_iter().flatten() {
++                        let name = name.as_str().context("invalid build input path")?;
++                        ensure!(
++                            !Path::new(name).is_absolute() && !name.split('/').any(|p| p == ".."),
++                            "escaping build input"
++                        );
++                        file(&mut s.inputs.entries, &pdir.join(name))?;
++                    }
++                }
++            }
++        }
++    }
++    s.adapter_files = adapters.into_iter().collect();
++    s.files = credited.into_iter().collect();
++    Ok(s)
++}
++
++pub(crate) fn enabled(crate_dir: &Path) -> Result<bool> {
++    match fs::read(crate_dir.join(source_attribution::FILE)) {
++        Ok(b) => {
++            let v: Value = serde_json::from_slice(&b)?;
++            Ok(v["schema"] == SCHEMA)
++        }
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
++        Err(e) => Err(e.into()),
++    }
++}
++pub(crate) fn attribution(crate_dir: &Path, m: &Manifest) -> Result<Attribution> {
++    let s = select(crate_dir, m)?;
++    Ok(Attribution {
++        adapter_files: s.adapter_files,
++        files: s.files,
++        fingerprint: digest(&s.inputs)?,
++    })
++}
++
++pub(crate) struct Lease {
++    _dir: Scratch,
++    bin: PathBuf,
++    selection: Selection,
++    crate_dir: PathBuf,
++    manifest: Manifest,
++    executable_sha256: String,
++    // Fields drop in declaration order; release resources before restoring signal termination.
++    _cancellation: crate::cancellation::Guard,
++}
++impl Lease {
++    pub(crate) fn go_command(&self) -> Command {
++        self.selection.command()
++    }
++    pub(crate) fn acquire(crate_dir: &Path, m: &Manifest) -> Result<Option<Self>> {
++        if !enabled(crate_dir)? {
++            return Ok(None);
++        }
++        let cancellation = crate::cancellation::Guard::acquire()?;
++        let selection = select(crate_dir, m)?;
++        let dir = Scratch::new("managed-go-reference")?;
++        let bin = dir.0.join(if cfg!(windows) {
++            "reference.exe"
++        } else {
++            "reference"
++        });
++        let mut lease = Self {
++            _dir: dir,
++            bin,
++            selection,
++            crate_dir: crate_dir.to_path_buf(),
++            manifest: m.clone(),
++            executable_sha256: String::new(),
++            _cancellation: cancellation,
++        };
++        let mut c = lease.selection.command();
++        c.args(["build", "-buildvcs=auto", "-o"])
++            .arg(&lease.bin)
++            .arg(format!("./{}", lease.selection.reference.package));
++        let o = crate::process::output(&mut c, crate::process::BUILD)?;
++        ensure!(o.success(), "managed Go build failed: {}", o.stderr_text());
++        lease.executable_sha256 = sha256(&read(&lease.bin)?);
++        lease.check()?;
++        Ok(Some(lease))
++    }
++    pub(crate) fn bind(&self, c: &mut Command) {
++        c.env(&self.selection.reference.executable_env, &self.bin);
++    }
++    fn check(&self) -> Result<()> {
++        crate::cancellation::check()?;
++        ensure!(
++            sha256(&read(&self.bin)?) == self.executable_sha256,
++            "managed executable changed during operation"
++        );
++        let now = select(&self.crate_dir, &self.manifest)?;
++        ensure!(
++            now.inputs == self.selection.inputs && now.identity == self.selection.identity,
++            "managed build inputs changed during operation"
++        );
++        Ok(())
++    }
++    pub(crate) fn finish(&self, operation: &str) -> Result<Receipt> {
++        self.check()?;
++        let build_info = output(
++            self.selection
++                .command()
++                .args(["version", "-m"])
++                .arg(&self.bin),
++        )?;
++        let embedded_vcs: BTreeMap<String, String> = std::str::from_utf8(&build_info)?
++            .lines()
++            .skip(1)
++            .filter_map(|line| {
++                line.strip_prefix("\tbuild\t")
++                    .and_then(|s| s.split_once('='))
++            })
++            .filter(|(key, _)| *key == "vcs" || key.starts_with("vcs."))
++            .map(|(key, value)| (key.to_owned(), value.to_owned()))
++            .collect();
++        ensure!(
++            embedded_vcs == self.selection.vcs,
++            "embedded VCS provenance differs from source snapshot"
++        );
++        Ok(Receipt {
++            schema: RECEIPT.into(),
++            reference: self.selection.reference.clone(),
++            host: self.selection.host.clone(),
++            effective_go: self.selection.identity.clone(),
++            native_toolchain: "not-applicable: CGO_ENABLED=0; native inputs rejected".into(),
++            settings: self.selection.settings.clone(),
++            build_argv: vec![
++                "build".into(),
++                "-buildvcs=auto".into(),
++                "-o".into(),
++                "<owned-executable>".into(),
++                format!("./{}", self.selection.reference.package),
++            ],
++            vcs: embedded_vcs,
++            input_count: self.selection.inputs.entries.len(),
++            input_sha256: digest(&self.selection.inputs)?,
++            executable_sha256: self.executable_sha256.clone(),
++            operation: operation.into(),
++            success: true,
++            inputs: self.selection.inputs.clone(),
++        })
++    }
++}
++pub(crate) fn validate(crate_dir: &Path, m: &Manifest, value: &Value) -> Result<()> {
++    let r: Receipt =
++        serde_json::from_value(value.clone()).context("invalid managed reference receipt")?;
++    let s = select(crate_dir, m)?;
++    ensure!(
++        r.schema == RECEIPT
++            && r.success
++            && r.operation == "record"
++            && r.inputs.schema == INPUTS
++            && r.inputs == s.inputs
++            && r.input_count == s.inputs.entries.len()
++            && r.input_sha256 == digest(&s.inputs)?
++            && r.effective_go == s.identity
++            && r.settings == s.settings
++            && r.reference == s.reference
++            && r.host == s.host,
++        "stale managed reference receipt"
++    );
++    ensure!(
++        r.executable_sha256.len() == 64
++            && r.executable_sha256.bytes().all(|b| b.is_ascii_hexdigit())
++            && r.vcs == s.vcs
++            && r.build_argv
++                == [
++                    "build",
++                    "-buildvcs=auto",
++                    "-o",
++                    "<owned-executable>",
++                    &format!("./{}", s.reference.package)
++                ]
++            && r.native_toolchain == "not-applicable: CGO_ENABLED=0; native inputs rejected",
++        "incomplete managed reference receipt"
++    );
++    Ok(())
++}
++
++/// Build one owned reference, bind it after inherited environment, run argv without a shell,
++/// and retain a successful receipt separately from recording provenance.
++pub fn reference_run(crate_dir: &Path, argv: &[std::ffi::OsString]) -> Result<ExitStatus> {
++    ensure!(
++        !argv.is_empty(),
++        "reference-run requires a program after --"
++    );
++    let m = Manifest::load(crate_dir)?;
++    let receipt_path = crate_dir.join("managed-reference-run.json");
++    match fs::remove_file(&receipt_path) {
++        Ok(()) => (),
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
++        Err(e) => return Err(e.into()),
++    }
++    let lease =
++        Lease::acquire(crate_dir, &m)?.context("reference-run requires source-attribution@2")?;
++    let mut c = Command::new(&argv[0]);
++    c.args(&argv[1..]);
++    lease.bind(&mut c);
++    let status = crate::process::status(&mut c, crate::process::TESTS)?;
++    if status.success() {
++        let receipt = lease.finish("reference-run")?;
++        fs::write(receipt_path, serde_json::to_vec_pretty(&receipt)?)?;
++    } else {
++        lease.check()?;
++    }
++    Ok(status)
++}
++
++// Same dependency-free SHA-256 implementation used by MIME attachment provenance.
++fn sha256(data: &[u8]) -> String {
++    const K: [u32; 64] = [
++        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
++        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
++        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
++        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
++        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
++        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
++        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
++        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
++        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
++        0xc67178f2,
++    ];
++    let mut h: [u32; 8] = [
++        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
++        0x5be0cd19,
++    ];
++    let bit_len = (data.len() as u64).wrapping_mul(8);
++    let mut msg = Vec::with_capacity(data.len() + 72);
++    msg.extend_from_slice(data);
++    msg.push(0x80);
++    while msg.len() % 64 != 56 {
++        msg.push(0);
++    }
++    msg.extend_from_slice(&bit_len.to_be_bytes());
++
++    for chunk in msg.as_chunks::<64>().0 {
++        let mut w = [0u32; 64];
++        for (i, &word) in chunk.as_chunks::<4>().0.iter().enumerate() {
++            w[i] = u32::from_be_bytes(word);
++        }
++        for i in 16..64 {
++            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
++            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
++            w[i] = w[i - 16]
++                .wrapping_add(s0)
++                .wrapping_add(w[i - 7])
++                .wrapping_add(s1);
++        }
++        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
++        for i in 0..64 {
++            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
++            let ch = (e & f) ^ ((!e) & g);
++            let t1 = hh
++                .wrapping_add(s1)
++                .wrapping_add(ch)
++                .wrapping_add(K[i])
++                .wrapping_add(w[i]);
++            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
++            let maj = (a & b) ^ (a & c) ^ (b & c);
++            let t2 = s0.wrapping_add(maj);
++            hh = g;
++            g = f;
++            f = e;
++            e = d.wrapping_add(t1);
++            d = c;
++            c = b;
++            b = a;
++            a = t1.wrapping_add(t2);
++        }
++        for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
++            *slot = slot.wrapping_add(delta);
++        }
++    }
++    let mut out = String::with_capacity(64);
++    for word in h {
++        out.push_str(&format!("{word:08x}"));
++    }
++    out
++}
+diff --git a/src/process.rs b/src/process.rs
+index 1635fe3..5dd53ad 100644
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -1,11 +1,14 @@
+ //! Every outside program runs with stdin closed, in its own process group, under a time limit.
+ 
+ use std::io::Read;
+-use std::process::{Child, Command, ExitStatus, Stdio};
++use std::process::{Command, ExitStatus, Stdio};
+ use std::time::{Duration, Instant};
+ 
++use crate::process_child::Child;
+ use anyhow::{Context, Result, bail};
+ 
++pub(crate) use crate::process_child::cleanup_failed;
++
+ const KEEP: usize = 1 << 20;
+ 
+ pub struct Output {
+@@ -54,13 +57,15 @@ pub const QUICK: Duration = Duration::from_secs(60);
+ pub fn output(cmd: &mut Command, default: Duration) -> Result<Output> {
+     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+     let mut child = spawn(cmd)?;
+-    let out = drain(child.stdout.take());
+-    let err = drain(child.stderr.take());
+-    let status = wait(&mut child, cmd, limit(default))?;
++    let out = drain(child.stdout());
++    let err = drain(child.stderr());
++    let status = wait(&mut child, cmd, limit(default));
++    let stdout = join_pipe(out, "stdout");
++    let stderr = join_pipe(err, "stderr");
+     Ok(Output {
+-        status,
+-        stdout: out.join().unwrap_or_default(),
+-        stderr: err.join().unwrap_or_default(),
++        status: status?,
++        stdout: stdout?,
++        stderr: stderr?,
+     })
+ }
+ 
+@@ -74,15 +79,31 @@ pub fn status(cmd: &mut Command, default: Duration) -> Result<ExitStatus> {
+ /// its prompt).
+ pub fn status_with_input(cmd: &mut Command, input: &[u8], default: Duration) -> Result<ExitStatus> {
+     let mut child = spawn_with(cmd, Stdio::piped())?;
+-    let mut stdin = child.stdin.take().context("no stdin")?;
++    let mut stdin = child.stdin().context("no stdin")?;
+     let input = input.to_vec();
+     let writer = std::thread::spawn(move || {
+         use std::io::Write as _;
+         let _ = stdin.write_all(&input);
+     });
+     let status = wait(&mut child, cmd, limit(default));
+-    let _ = writer.join();
+-    status
++    let written = join_pipe(writer, "stdin");
++    let status = status?;
++    written?;
++    Ok(status)
++}
++
++fn join_pipe<T>(worker: std::thread::JoinHandle<T>, stream: &str) -> Result<T> {
++    let started = Instant::now();
++    while !worker.is_finished() {
++        if started.elapsed() >= Duration::from_secs(2) {
++            crate::process_child::mark_cleanup_failed();
++            bail!("child {stream} worker did not stop within 2 seconds; scratch retained");
++        }
++        std::thread::sleep(Duration::from_millis(10));
++    }
++    worker
++        .join()
++        .map_err(|_| anyhow::anyhow!("child {stream} worker panicked"))
+ }
+ 
+ fn spawn(cmd: &mut Command) -> Result<Child> {
+@@ -91,13 +112,7 @@ fn spawn(cmd: &mut Command) -> Result<Child> {
+ 
+ fn spawn_with(cmd: &mut Command, stdin: Stdio) -> Result<Child> {
+     cmd.stdin(stdin);
+-    #[cfg(unix)]
+-    {
+-        use std::os::unix::process::CommandExt as _;
+-        cmd.process_group(0);
+-    }
+-    cmd.spawn()
+-        .with_context(|| format!("running `{}`", shown(cmd)))
++    Child::spawn(cmd).with_context(|| format!("running `{}`", shown(cmd)))
+ }
+ 
+ fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+@@ -124,14 +139,20 @@ fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<
+ }
+ 
+ fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus> {
++    let result = wait_leader(child, cmd, limit);
++    child.stop()?;
++    result
++}
++
++fn wait_leader(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus> {
+     let start = Instant::now();
+     let mut pause = Duration::from_millis(5);
+     loop {
++        crate::cancellation::check()?;
+         if let Some(status) = child.try_wait()? {
+             return Ok(status);
+         }
+         if start.elapsed() > limit {
+-            kill(child);
+             bail!(
+                 "`{}` was still running after {}s and was stopped (set RUST_ANYTHING_COMMAND_TIMEOUT to allow longer; a test runner in watch mode never ends, so run it once, e.g. `vitest run`)",
+                 shown(cmd),
+@@ -143,20 +164,6 @@ fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus>
+     }
+ }
+ 
+-fn kill(child: &mut Child) {
+-    #[cfg(unix)]
+-    {
+-        let _ = Command::new("/bin/kill")
+-            .args(["-KILL", "--", &format!("-{}", child.id())])
+-            .stdin(Stdio::null())
+-            .stdout(Stdio::null())
+-            .stderr(Stdio::null())
+-            .status();
+-    }
+-    let _ = child.kill();
+-    let _ = child.wait();
+-}
+-
+ fn shown(cmd: &Command) -> String {
+     std::iter::once(cmd.get_program())
+         .chain(cmd.get_args())
+@@ -166,52 +173,5 @@ fn shown(cmd: &Command) -> String {
+ }
+ 
+ #[cfg(test)]
+-mod tests {
+-    use super::*;
+-
+-    #[test]
+-    fn a_timeout_value_that_cannot_be_a_duration_falls_back_instead_of_panicking() {
+-        // `Duration::from_secs_f64(1e20)` panics; an over-large value is ignored, as a bad one is.
+-        assert_eq!(seconds(1e20), None);
+-        assert_eq!(seconds(f64::INFINITY), None);
+-        assert_eq!(seconds(f64::NAN), None);
+-        assert_eq!(seconds(-1.0), None);
+-        assert_eq!(seconds(0.0), None);
+-        assert_eq!(seconds(2.5), Some(Duration::from_secs_f64(2.5)));
+-    }
+-
+-    #[cfg(unix)]
+-    #[test]
+-    fn a_program_past_its_limit_is_stopped() {
+-        let start = Instant::now();
+-        let err = output(
+-            Command::new("sh").args(["-c", "sleep 30"]),
+-            Duration::from_millis(300),
+-        )
+-        .err()
+-        .map(|e| e.to_string())
+-        .unwrap_or_default();
+-        assert!(err.contains("still running"), "{err}");
+-        assert!(start.elapsed() < Duration::from_secs(5));
+-    }
+-
+-    #[cfg(unix)]
+-    #[test]
+-    fn stdin_is_closed() {
+-        let out = output(&mut Command::new("cat"), Duration::from_secs(5)).unwrap();
+-        assert!(out.success());
+-        assert!(out.stdout.is_empty());
+-    }
+-
+-    #[cfg(unix)]
+-    #[test]
+-    fn output_is_kept_and_capped() {
+-        let out = output(
+-            Command::new("sh").args(["-c", "yes | head -c 3000000; echo err >&2"]),
+-            Duration::from_secs(10),
+-        )
+-        .unwrap();
+-        assert_eq!(out.stdout.len(), KEEP);
+-        assert_eq!(out.stderr_text(), "err\n");
+-    }
+-}
++#[path = "../tests/support/process_owned.rs"]
++mod tests;
+diff --git a/src/process_child.rs b/src/process_child.rs
+new file mode 100644
+index 0000000..ba2b4c1
+--- /dev/null
++++ b/src/process_child.rs
+@@ -0,0 +1,194 @@
++//! Own a child and its process group or Windows job through final cleanup.
++
++use std::{
++    process::{ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus},
++    sync::atomic::{AtomicBool, Ordering},
++    time::{Duration, Instant},
++};
++
++use anyhow::{Context, Result, bail};
++
++static CLEANUP_FAILED: AtomicBool = AtomicBool::new(false);
++const GRACE: Duration = Duration::from_millis(250);
++const REAP_LIMIT: Duration = Duration::from_secs(2);
++
++pub(crate) fn cleanup_failed() -> bool {
++    CLEANUP_FAILED.load(Ordering::SeqCst)
++}
++
++pub(crate) fn mark_cleanup_failed() {
++    CLEANUP_FAILED.store(true, Ordering::SeqCst);
++}
++
++pub(crate) struct Child {
++    #[cfg(not(windows))]
++    inner: std::process::Child,
++    #[cfg(windows)]
++    inner: Box<dyn process_wrap::std::ChildWrapper>,
++    stopped: bool,
++}
++
++impl Child {
++    pub(crate) fn spawn(command: &mut Command) -> Result<Self> {
++        crate::cancellation::check()?;
++        #[cfg(unix)]
++        {
++            use std::os::unix::process::CommandExt as _;
++            command.process_group(0);
++        }
++        #[cfg(not(windows))]
++        let inner = command.spawn()?;
++        #[cfg(windows)]
++        let inner = {
++            use process_wrap::std::{CommandWrap, JobObject};
++            let owned = std::mem::replace(command, Command::new(""));
++            let mut wrapped = CommandWrap::from(owned);
++            wrapped.wrap(JobObject);
++            let result = wrapped.spawn();
++            *command = wrapped.into_command();
++            result?
++        };
++        Ok(Self {
++            inner,
++            stopped: false,
++        })
++    }
++
++    pub(crate) fn stdout(&mut self) -> Option<ChildStdout> {
++        #[cfg(not(windows))]
++        {
++            self.inner.stdout.take()
++        }
++        #[cfg(windows)]
++        {
++            self.inner.stdout().take()
++        }
++    }
++
++    pub(crate) fn stderr(&mut self) -> Option<ChildStderr> {
++        #[cfg(not(windows))]
++        {
++            self.inner.stderr.take()
++        }
++        #[cfg(windows)]
++        {
++            self.inner.stderr().take()
++        }
++    }
++
++    pub(crate) fn stdin(&mut self) -> Option<ChildStdin> {
++        #[cfg(not(windows))]
++        {
++            self.inner.stdin.take()
++        }
++        #[cfg(windows)]
++        {
++            self.inner.stdin().take()
++        }
++    }
++
++    pub(crate) fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
++        #[cfg(not(windows))]
++        {
++            self.inner.try_wait()
++        }
++        #[cfg(windows)]
++        {
++            self.inner.inner_mut().try_wait()
++        }
++    }
++
++    fn stop_inner(&mut self) -> Result<()> {
++        #[cfg(unix)]
++        {
++            use nix::{
++                errno::Errno,
++                sys::signal::{Signal, killpg},
++                unistd::Pid,
++            };
++            let group = Pid::from_raw(i32::try_from(self.inner.id())?);
++            let signal = |signal| match killpg(group, signal) {
++                Ok(()) | Err(Errno::ESRCH) => Ok(()),
++                Err(error) => Err(error),
++            };
++            match killpg(group, None) {
++                Err(Errno::ESRCH) => {}
++                Err(error) => return Err(error.into()),
++                Ok(()) => {
++                    signal(Some(Signal::SIGTERM))?;
++                    let start = Instant::now();
++                    while start.elapsed() < GRACE {
++                        self.inner.try_wait()?;
++                        if matches!(killpg(group, None), Err(Errno::ESRCH)) {
++                            break;
++                        }
++                        std::thread::sleep(Duration::from_millis(10));
++                    }
++                    // Always complete escalation, even if the leader already exited.
++                    signal(Some(Signal::SIGKILL))?;
++                }
++            }
++            let start = Instant::now();
++            loop {
++                let leader_reaped = self.inner.try_wait()?.is_some();
++                match killpg(group, None) {
++                    Err(Errno::ESRCH) if leader_reaped => return Ok(()),
++                    Err(Errno::ESRCH) | Ok(()) => {}
++                    Err(error) => return Err(error.into()),
++                }
++                if start.elapsed() >= REAP_LIMIT {
++                    bail!(
++                        "process group cleanup could not be verified within {} seconds",
++                        REAP_LIMIT.as_secs()
++                    );
++                }
++                std::thread::sleep(Duration::from_millis(10));
++            }
++        }
++        #[cfg(windows)]
++        self.inner.start_kill()?;
++        #[cfg(not(any(unix, windows)))]
++        if self.inner.try_wait()?.is_none() {
++            self.inner.kill()?;
++        }
++
++        #[cfg(not(unix))]
++        let start = Instant::now();
++        #[cfg(not(unix))]
++        loop {
++            // On Windows the job wrapper waits for all processes, not only its leader.
++            if self.inner.try_wait()?.is_some() {
++                return Ok(());
++            }
++            if start.elapsed() >= REAP_LIMIT {
++                bail!(
++                    "child cleanup did not complete within {} seconds",
++                    REAP_LIMIT.as_secs()
++                );
++            }
++            std::thread::sleep(Duration::from_millis(10));
++        }
++    }
++
++    pub(crate) fn stop(&mut self) -> Result<()> {
++        if self.stopped {
++            return Ok(());
++        }
++        let result = self
++            .stop_inner()
++            .context("stopping child process group/job");
++        self.stopped = result.is_ok();
++        if result.is_err() {
++            mark_cleanup_failed();
++        }
++        result
++    }
++}
++
++impl Drop for Child {
++    fn drop(&mut self) {
++        if let Err(error) = self.stop() {
++            eprintln!("process cleanup failed: {error:#}");
++        }
++    }
++}
+diff --git a/src/recording.rs b/src/recording.rs
+index 19076aa..5b729c4 100644
+--- a/src/recording.rs
++++ b/src/recording.rs
+@@ -67,6 +67,11 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
+     if let Some(attribution) = crate::source_attribution::load(crate_dir, m)? {
+         saved["source_attribution"] = json!(attribution.fingerprint);
+     }
++    if crate::managed_go_reference::enabled(crate_dir)? {
++        let previous: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
++        crate::managed_go_reference::validate(crate_dir, m, &previous["managed_reference"])?;
++        saved["managed_reference"] = previous["managed_reference"].clone();
++    }
+     if let Some(c) = coverage {
+         saved["coverage"] = c.clone();
+     }
+@@ -74,6 +79,25 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
+         .with_context(|| format!("writing {}", path.display()))
+ }
+ 
++pub(crate) fn save_managed_fingerprint(
++    crate_dir: &Path,
++    m: &Manifest,
++    receipt: &crate::managed_go_reference::Receipt,
++) -> Result<()> {
++    let (hash, files) = fingerprint(m).context("managed adapter source unavailable")?;
++    let attribution =
++        crate::source_attribution::load(crate_dir, m)?.context("managed attribution missing")?;
++    let value = serde_json::to_value(receipt)?;
++    crate::managed_go_reference::validate(crate_dir, m, &value)?;
++    std::fs::write(
++        crate_dir.join(RECORDED_FROM),
++        serde_json::to_vec_pretty(
++            &json!({"unit":m.unit,"files":files,"fingerprint":hash,"source_attribution":attribution.fingerprint,"managed_reference":value}),
++        )?,
++    )?;
++    Ok(())
++}
++
+ /// The coverage `record` saved: `{"lines", "reached", "files": [{"file", "lines", "reached",
+ /// "missed"}]}`.
+ pub fn saved_coverage(crate_dir: &Path) -> Option<Value> {
+@@ -320,6 +344,17 @@ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
+             crate_dir.display()
+         ));
+     }
++    match crate::managed_go_reference::enabled(crate_dir) {
++        Ok(true) => {
++            if let Err(error) =
++                crate::managed_go_reference::validate(crate_dir, m, &saved["managed_reference"])
++            {
++                return Some(format!("invalid managed recording provenance: {error:#}"));
++            }
++        }
++        Ok(false) => {}
++        Err(error) => return Some(format!("invalid managed source attribution: {error:#}")),
++    }
+     let (now, _) = fingerprint(m)?;
+     (saved["fingerprint"].as_str()? != now).then(|| {
+         format!(
+diff --git a/src/source_attribution.rs b/src/source_attribution.rs
+index df93060..fc3ebe1 100644
+--- a/src/source_attribution.rs
++++ b/src/source_attribution.rs
+@@ -175,6 +175,10 @@ pub fn load(crate_dir: &Path, manifest: &Manifest) -> Result<Option<Attribution>
+         "{FILE} supports Go adapters only"
+     );
+     let bytes = fs::read(&path).with_context(|| format!("reading {FILE}"))?;
++    let schema: serde_json::Value = serde_json::from_slice(&bytes)?;
++    if schema["schema"] == "rust-anything/source-attribution@2" {
++        return crate::managed_go_reference::attribution(crate_dir, manifest).map(Some);
++    }
+     let inventory: Inventory =
+         serde_json::from_slice(&bytes).with_context(|| format!("parsing {FILE}"))?;
+     ensure!(
+diff --git a/tests/support/go_managed_reference.rs b/tests/support/go_managed_reference.rs
+new file mode 100644
+index 0000000..f12bc83
+--- /dev/null
++++ b/tests/support/go_managed_reference.rs
+@@ -0,0 +1,501 @@
++//! Real local Go build/process/recording tests, compiled with the private module for receipt checks.
++use super::*;
++use std::sync::atomic::{AtomicU64, Ordering};
++static NEXT: AtomicU64 = AtomicU64::new(0);
++struct Fixture {
++    root: PathBuf,
++    port: PathBuf,
++    manifest: Manifest,
++    inventory: Value,
++}
++impl Fixture {
++    fn new() -> Self {
++        let root = crate::app::temp_dir(&format!(
++            "managed-test-{}",
++            NEXT.fetch_add(1, Ordering::Relaxed)
++        ))
++        .unwrap();
++        for dir in ["adapter", "cmd", "other", "port"] {
++            fs::create_dir(root.join(dir)).unwrap();
++        }
++        fs::write(
++            root.join("go.mod"),
++            "module example.org/managed\n\ngo 1.22\n",
++        )
++        .unwrap();
++        fs::write(root.join("cmd/main.go"),"package main\nimport (\"fmt\"; _ \"embed\"; _ \"example.org/managed/other\")\n//go:embed asset.txt\nvar data string\nfunc main() { fmt.Print(data) }\n").unwrap();
++        fs::write(root.join("cmd/asset.txt"), "genuine\n").unwrap();
++        fs::write(root.join("other/value.go"), "package other\nconst X = 1\n").unwrap();
++        fs::write(root.join("adapter/adapter.go"),"package adapter\nimport (\"os\"; \"os/exec\"; \"strings\")\nfunc Run() string { b, e := exec.Command(os.Getenv(\"FIXTURE_REFERENCE\")).Output(); if e != nil { return e.Error() }; return strings.TrimSpace(string(b)) }\n").unwrap();
++        let manifest:Manifest=serde_json::from_value(json!({"schema":"rust-anything/bridge@1","root":root,"unit":"adapter/","language":"go","kind":"ffi","crate_name":"test-rs","exports":[{"name":"Run","file":"adapter/adapter.go","line":3,"params":[],"returns":"string","is_async":false,"is_generator":false,"type_params":[],"uses_instanceof":false}],"classes":[],"js_only":[]})).unwrap();
++        let mut manifest = manifest;
++        manifest.exports[0].native_return = Some("string".into());
++        let host: Value = serde_json::from_slice(
++            &Command::new("go")
++                .args(["env", "-json", "GOHOSTOS", "GOHOSTARCH"])
++                .output()
++                .unwrap()
++                .stdout,
++        )
++        .unwrap();
++        let inventory = json!({"schema":SCHEMA,"adapter_unit":"adapter/","targets":[{"goos":host["GOHOSTOS"],"goarch":host["GOHOSTARCH"]}],"reference":{"kind":"go-main-subprocess","package":"cmd","executable_env":"FIXTURE_REFERENCE","cgo_enabled":false},"files":[{"path":"cmd/main.go","fingerprint":source_attribution::fingerprint(&fs::read(root.join("cmd/main.go")).unwrap()),"adapter_exports":["Run"],"rationale":"Run starts the actual main and records stdout"}]});
++        let port = root.join("port");
++        fs::write(
++            port.join("rust-anything.json"),
++            serde_json::to_vec(&manifest).unwrap(),
++        )
++        .unwrap();
++        let f = Self {
++            root,
++            port,
++            manifest,
++            inventory,
++        };
++        f.write(&f.inventory);
++        f
++    }
++    fn write(&self, i: &Value) {
++        fs::write(
++            self.port.join(source_attribution::FILE),
++            serde_json::to_vec(i).unwrap(),
++        )
++        .unwrap();
++    }
++    fn rejects(&self, i: &Value) {
++        self.write(i);
++        assert!(select(&self.port, &self.manifest).is_err(), "accepted {i}");
++        self.write(&self.inventory);
++    }
++}
++impl Drop for Fixture {
++    fn drop(&mut self) {
++        fs::remove_dir_all(&self.root).unwrap();
++    }
++}
++
++#[test]
++fn strict_schema_and_native_boundary_fail_closed() {
++    let f = Fixture::new();
++    for (key, value) in [
++        ("unexpected", json!(1)),
++        ("schema", json!("wrong")),
++        ("adapter_unit", json!("other/")),
++        ("targets", json!([])),
++        ("files", json!([])),
++    ] {
++        let mut i = f.inventory.clone();
++        i[key] = value;
++        f.rejects(&i);
++    }
++    for key in ["schema", "adapter_unit", "targets", "reference", "files"] {
++        let mut i = f.inventory.clone();
++        i.as_object_mut().unwrap().remove(key);
++        f.rejects(&i);
++    }
++    for (key, value) in [
++        ("cgo_enabled", json!(true)),
++        ("cgo_enabled", json!("true")),
++        ("kind", json!("binary")),
++        ("package", json!("../cmd")),
++        ("package", json!("cmd/...")),
++        ("build_args", json!([])),
++    ] {
++        let mut i = f.inventory.clone();
++        i["reference"][key] = value;
++        f.rejects(&i);
++    }
++    for key in [
++        "GO_REFERENCE",
++        "CGO_X_REFERENCE",
++        "RUST_REFERENCE",
++        "CARGO_REFERENCE",
++        "LD_X_REFERENCE",
++        "DYLD_X_REFERENCE",
++        "RUST_ANYTHING_X_REFERENCE",
++        "bad_REFERENCE",
++        "REFERENCE",
++    ] {
++        let mut i = f.inventory.clone();
++        i["reference"]["executable_env"] = json!(key);
++        f.rejects(&i);
++    }
++    let mut i = f.inventory.clone();
++    i["reference"]["cgo_enabled"] = json!(true);
++    f.write(&i);
++    let err = select(&f.port, &f.manifest).err().unwrap().to_string();
++    assert!(err.contains("SDK/header/linker"), "{err}");
++}
++
++#[test]
++fn actual_owned_build_records_and_binds_freshness() {
++    let f = Fixture::new();
++    let attribution = source_attribution::load(&f.port, &f.manifest)
++        .unwrap()
++        .unwrap();
++    assert_eq!(attribution.files, vec![f.root.join("cmd/main.go")]);
++    assert_eq!(
++        attribution.adapter_files,
++        vec![f.root.join("adapter/adapter.go")]
++    );
++    let out =
++        crate::harness_go::record(&f.port, &f.manifest, &[json!({"fn":"Run","args":[]})]).unwrap();
++    let cases = fs::read_to_string(out).unwrap();
++    assert!(cases.contains("genuine"), "{cases}");
++    crate::recording::save_fingerprint(&f.port, &f.manifest, None).unwrap();
++    assert!(crate::recording::stale(&f.port, &f.manifest).is_none());
++    let saved: Value =
++        serde_json::from_slice(&fs::read(f.port.join(crate::recording::RECORDED_FROM)).unwrap())
++            .unwrap();
++    let receipt = &saved["managed_reference"];
++    assert_eq!(receipt["operation"], "record");
++    assert!(receipt["input_count"].as_u64().unwrap() > 30);
++    assert!(
++        receipt["inputs"]["entries"]
++            .get(f.root.join("cmd/asset.txt").to_str().unwrap())
++            .is_some()
++    );
++    for key in [
++        "success",
++        "inputs",
++        "input_count",
++        "input_sha256",
++        "executable_sha256",
++        "reference",
++        "settings",
++        "effective_go",
++        "vcs",
++        "native_toolchain",
++        "build_argv",
++        "operation",
++    ] {
++        let mut corrupt = receipt.clone();
++        corrupt.as_object_mut().unwrap().remove(key);
++        assert!(validate(&f.port, &f.manifest, &corrupt).is_err());
++    }
++    let mut corrupt = receipt.clone();
++    corrupt["extra"] = json!(true);
++    assert!(validate(&f.port, &f.manifest, &corrupt).is_err());
++    for (key, value) in [
++        ("success", json!(false)),
++        ("operation", json!("bench")),
++        ("executable_sha256", json!("bad")),
++        ("vcs", json!({"vcs":"fabricated"})),
++        ("build_argv", json!([])),
++        ("native_toolchain", json!("unverified")),
++    ] {
++        let mut corrupt = receipt.clone();
++        corrupt[key] = value;
++        assert!(validate(&f.port, &f.manifest, &corrupt).is_err());
++    }
++    fs::write(f.root.join("cmd/asset.txt"), "changed\n").unwrap();
++    assert!(crate::recording::stale(&f.port, &f.manifest).is_some());
++    fs::write(f.root.join("cmd/asset.txt"), "genuine\n").unwrap();
++    fs::write(f.root.join("go.sum"), "\n").unwrap();
++    assert!(validate(&f.port, &f.manifest, receipt).is_err());
++    fs::remove_file(f.root.join("go.sum")).unwrap();
++    assert!(validate(&f.port, &f.manifest, receipt).is_ok());
++    for path in ["adapter/adapter.go", "other/value.go", "go.mod"] {
++        let p = f.root.join(path);
++        let original = fs::read(&p).unwrap();
++        let mut changed = original.clone();
++        changed.extend_from_slice(b"\n// changed input\n");
++        fs::write(&p, changed).unwrap();
++        assert!(
++            validate(&f.port, &f.manifest, receipt).is_err(),
++            "fresh after {path} changed"
++        );
++        fs::write(p, original).unwrap();
++    }
++    let mut changed = f.manifest.clone();
++    changed.exports[0].returns = "int".into();
++    assert!(validate(&f.port, &changed, receipt).is_err());
++}
++
++#[test]
++fn rejects_wrong_packages_paths_exports_and_target_selection() {
++    let f = Fixture::new();
++    for path in [
++        "other/value.go",
++        "cmd/../cmd/main.go",
++        "cmd/main_test.go",
++        "/cmd/main.go",
++        "cmd/_ignore.go",
++    ] {
++        let mut i = f.inventory.clone();
++        i["files"][0]["path"] = json!(path);
++        f.rejects(&i);
++    }
++    for exports in [json!([]), json!(["Missing"]), json!(["Run", "Run"])] {
++        let mut i = f.inventory.clone();
++        i["files"][0]["adapter_exports"] = exports;
++        f.rejects(&i);
++    }
++    let mut i = f.inventory.clone();
++    i["files"][0]["fingerprint"] = json!("bad");
++    f.rejects(&i);
++    let mut i = f.inventory.clone();
++    i["files"][0]["rationale"] = json!(" ");
++    f.rejects(&i);
++    let mut i = f.inventory.clone();
++    let source = i["files"][0].clone();
++    i["files"].as_array_mut().unwrap().push(source);
++    f.rejects(&i);
++    let mut i = f.inventory.clone();
++    i["reference"]["package"] = json!("other");
++    f.rejects(&i);
++    let mut i = f.inventory.clone();
++    let t = i["targets"][0].clone();
++    i["targets"].as_array_mut().unwrap().push(t);
++    f.rejects(&i);
++    let mut i = f.inventory.clone();
++    i["targets"][0]["goos"] = json!("bad-target");
++    f.rejects(&i);
++    fs::write(f.root.join("cmd/go.mod"), "module example.org/nested\n").unwrap();
++    assert!(select(&f.port, &f.manifest).is_err());
++    fs::remove_file(f.root.join("cmd/go.mod")).unwrap();
++    let main = fs::read(f.root.join("cmd/main.go")).unwrap();
++    let mut excluded = b"//go:build never_selected\n\n".to_vec();
++    excluded.extend_from_slice(&main);
++    fs::write(f.root.join("cmd/main.go"), &excluded).unwrap();
++    let mut i = f.inventory.clone();
++    i["files"][0]["fingerprint"] = json!(source_attribution::fingerprint(&excluded));
++    f.rejects(&i);
++    fs::write(f.root.join("cmd/main.go"), main).unwrap();
++    #[cfg(unix)]
++    {
++        std::os::unix::fs::symlink(f.root.join("cmd/main.go"), f.root.join("cmd/link.go")).unwrap();
++        let mut i = f.inventory.clone();
++        i["files"][0]["path"] = json!("cmd/link.go");
++        f.rejects(&i);
++        fs::remove_file(f.root.join("cmd/link.go")).unwrap();
++    }
++    for args in [
++        vec!["init", "-q"],
++        vec!["add", "go.mod"],
++        vec![
++            "-c",
++            "user.name=Fixture",
++            "-c",
++            "user.email=fixture@example.org",
++            "commit",
++            "-q",
++            "-m",
++            "fixture",
++        ],
++    ] {
++        assert!(
++            Command::new("git")
++                .current_dir(&f.root)
++                .args(args)
++                .status()
++                .unwrap()
++                .success()
++        );
++    }
++    fs::write(f.root.join(".gitignore"), "cmd/main.go\n").unwrap();
++    assert!(
++        select(&f.port, &f.manifest)
++            .err()
++            .unwrap()
++            .to_string()
++            .contains("ignored")
++    );
++}
++
++#[test]
++fn leases_detect_mutations_clean_up_and_reject_build_errors() {
++    let f = Fixture::new();
++    let lease = Lease::acquire(&f.port, &f.manifest).unwrap().unwrap();
++    let dir = lease._dir.0.clone();
++    let mut command = Command::new(&lease.bin);
++    command.env("FIXTURE_REFERENCE", "/untrusted");
++    lease.bind(&mut command);
++    assert!(
++        command
++            .get_envs()
++            .any(|(k, v)| k == "FIXTURE_REFERENCE" && v == Some(lease.bin.as_os_str()))
++    );
++    assert_eq!(output(&mut command).unwrap(), b"genuine\n");
++    let executable = fs::read(&lease.bin).unwrap();
++    fs::write(&lease.bin, b"changed").unwrap();
++    assert!(lease.finish("record").is_err());
++    fs::write(&lease.bin, executable).unwrap();
++    fs::write(f.root.join("cmd/asset.txt"), "mutation").unwrap();
++    assert!(lease.finish("record").is_err());
++    drop(lease);
++    assert!(!dir.exists());
++    fs::write(
++        f.root.join("cmd/main.go"),
++        "package main\nfunc main() { missing() }\n",
++    )
++    .unwrap();
++    let mut i = f.inventory.clone();
++    i["files"][0]["fingerprint"] = json!(source_attribution::fingerprint(
++        &fs::read(f.root.join("cmd/main.go")).unwrap()
++    ));
++    f.write(&i);
++    assert!(
++        Lease::acquire(&f.port, &f.manifest)
++            .err()
++            .unwrap()
++            .to_string()
++            .contains("build failed")
++    );
++}
++
++#[test]
++#[cfg(unix)]
++fn external_runner_uses_owned_executable_and_returns_status() {
++    let f = Fixture::new();
++    let args = [
++        "sh",
++        "-c",
++        "test -x \"$FIXTURE_REFERENCE\" && test \"$(\"$FIXTURE_REFERENCE\")\" = genuine",
++    ]
++    .map(Into::into);
++    assert!(reference_run(&f.port, &args).unwrap().success());
++    let receipt: Value =
++        serde_json::from_slice(&fs::read(f.port.join("managed-reference-run.json")).unwrap())
++            .unwrap();
++    assert_eq!(receipt["operation"], "reference-run");
++    assert_eq!(
++        reference_run(&f.port, &["sh".into(), "-c".into(), "exit 7".into()])
++            .unwrap()
++            .code(),
++        Some(7)
++    );
++    assert!(!f.port.join("managed-reference-run.json").exists());
++    assert!(reference_run(&f.port, &[]).is_err());
++}
++
++#[test]
++fn digest_has_unambiguous_frames_and_known_sha_vectors() {
++    assert_eq!(
++        sha256(b"abc"),
++        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
++    );
++    assert_eq!(
++        sha256(b""),
++        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    );
++    let a = InputManifest {
++        schema: INPUTS.into(),
++        entries: BTreeMap::from([("ab".into(), "c".into())]),
++    };
++    let b = InputManifest {
++        schema: INPUTS.into(),
++        entries: BTreeMap::from([("a".into(), "bc".into())]),
++    };
++    assert_ne!(digest(&a).unwrap(), digest(&b).unwrap());
++}
++
++#[test]
++fn complete_target_selection_is_separate_from_host_execution() {
++    let f = Fixture::new();
++    let mut i = f.inventory.clone();
++    i["targets"] = json!([
++        {"goos":"linux","goarch":"amd64"}, {"goos":"linux","goarch":"arm64"},
++        {"goos":"darwin","goarch":"amd64"}, {"goos":"darwin","goarch":"arm64"},
++        {"goos":"windows","goarch":"amd64"}, {"goos":"windows","goarch":"arm64"}
++    ]);
++    f.write(&i);
++    let s = select(&f.port, &f.manifest).unwrap();
++    for target in i["targets"].as_array().unwrap() {
++        let key = format!(
++            "package:{}/{}:",
++            target["goos"].as_str().unwrap(),
++            target["goarch"].as_str().unwrap()
++        );
++        assert!(s.inputs.entries.keys().any(|k| k.starts_with(&key)));
++    }
++    fs::write(
++        f.root.join("go.mod"),
++        "module example.org/managed\n\ngo 1.22\nreplace example.org/other => ../other\n",
++    )
++    .unwrap();
++    assert!(
++        select(&f.port, &f.manifest)
++            .err()
++            .unwrap()
++            .to_string()
++            .contains("replacements")
++    );
++}
++
++#[test]
++#[cfg(unix)]
++fn timeout_reaps_consumers_and_failed_adapter_saves_no_receipt() {
++    let f = Fixture::new();
++    let lease = Lease::acquire(&f.port, &f.manifest).unwrap().unwrap();
++    let dir = lease._dir.0.clone();
++    let marker = f.root.join("consumer.pid");
++    let mut c = Command::new("sh");
++    c.args(["-c", "echo $$ > \"$1\"; sleep 30", "fixture"])
++        .arg(&marker);
++    lease.bind(&mut c);
++    assert!(crate::process::status(&mut c, std::time::Duration::from_millis(100)).is_err());
++    let pid = fs::read_to_string(marker).unwrap();
++    assert!(
++        !Command::new("/bin/kill")
++            .args(["-0", pid.trim()])
++            .stderr(Stdio::null())
++            .status()
++            .unwrap()
++            .success()
++    );
++    drop(lease);
++    assert!(!dir.exists());
++    fs::write(
++        f.root.join("adapter/adapter.go"),
++        "package adapter\nimport \"os\"\nfunc Run() string { os.Exit(9); return \"\" }\n",
++    )
++    .unwrap();
++    fs::write(f.port.join(crate::recording::RECORDED_FROM), "obsolete").unwrap();
++    assert!(
++        crate::harness_go::record(&f.port, &f.manifest, &[json!({"fn":"Run","args":[]})]).is_err()
++    );
++    assert!(!f.port.join(crate::recording::RECORDED_FROM).exists());
++    fs::write(f.port.join("managed-reference-bench.json"), "obsolete").unwrap();
++    assert!(crate::harness_go::bench(&f.port, &f.manifest, 1).is_err());
++    assert!(!f.port.join("managed-reference-bench.json").exists());
++}
++
++#[test]
++fn controlled_commands_clear_substitution_and_keep_caches() {
++    let f = Fixture::new();
++    let c = base(Path::new("go"), &f.root);
++    let env: BTreeMap<_, _> = c
++        .get_envs()
++        .map(|(k, v)| {
++            (
++                k.to_string_lossy().into_owned(),
++                v.map(|v| v.to_string_lossy().into_owned()),
++            )
++        })
++        .collect();
++    for (key, value) in [
++        ("GOENV", "off"),
++        ("GOWORK", "off"),
++        ("GOTOOLCHAIN", "local"),
++        ("CGO_ENABLED", "0"),
++        ("GOFLAGS", "-mod=readonly"),
++    ] {
++        assert_eq!(env.get(key), Some(&Some(value.into())));
++    }
++    for key in [
++        "GOCACHEPROG",
++        "GOTOOLDIR",
++        "GO_EXTLINK_ENABLED",
++        "LD_PRELOAD",
++        "CGO_CFLAGS",
++        "RUSTC_WRAPPER",
++    ] {
++        assert!(!env.contains_key(key));
++    }
++    let data =
++        output(base(Path::new("go"), &f.root).args(["env", "-json", "GOFLAGS", "GOWORK", "GOENV"]))
++            .unwrap();
++    let data: Value = serde_json::from_slice(&data).unwrap();
++    assert_eq!(data["GOFLAGS"], "-mod=readonly");
++    assert!(Lease::acquire(&f.root, &f.manifest).unwrap().is_none());
++}
+diff --git a/tests/support/process_owned.rs b/tests/support/process_owned.rs
+new file mode 100644
+index 0000000..5fbc02d
+--- /dev/null
++++ b/tests/support/process_owned.rs
+@@ -0,0 +1,144 @@
++use super::*;
++
++#[test]
++fn a_timeout_value_that_cannot_be_a_duration_falls_back_instead_of_panicking() {
++    // `Duration::from_secs_f64(1e20)` panics; an over-large value is ignored, as a bad one is.
++    assert_eq!(seconds(1e20), None);
++    assert_eq!(seconds(f64::INFINITY), None);
++    assert_eq!(seconds(f64::NAN), None);
++    assert_eq!(seconds(-1.0), None);
++    assert_eq!(seconds(0.0), None);
++    assert_eq!(seconds(2.5), Some(Duration::from_secs_f64(2.5)));
++}
++
++#[cfg(unix)]
++#[test]
++fn a_program_past_its_limit_is_stopped() {
++    let start = Instant::now();
++    let err = output(
++        Command::new("sh").args(["-c", "sleep 30"]),
++        Duration::from_millis(300),
++    )
++    .err()
++    .map(|e| e.to_string())
++    .unwrap_or_default();
++    assert!(err.contains("still running"), "{err}");
++    assert!(start.elapsed() < Duration::from_secs(5));
++}
++
++#[cfg(unix)]
++#[test]
++fn stdin_is_closed() {
++    let out = output(&mut Command::new("cat"), Duration::from_secs(5)).unwrap();
++    assert!(out.success());
++    assert!(out.stdout.is_empty());
++}
++
++#[cfg(unix)]
++#[test]
++fn successful_input_is_delivered_and_nonzero_status_is_preserved() {
++    let (mut received, sent) = std::os::unix::net::UnixStream::pair().unwrap();
++    let mut copy = Command::new("cat");
++    copy.stdout(std::os::fd::OwnedFd::from(sent));
++    let result = status_with_input(&mut copy, b"input\0bytes\n", Duration::from_secs(5)).unwrap();
++    drop(copy);
++    let mut bytes = Vec::new();
++    received.read_to_end(&mut bytes).unwrap();
++    assert!(result.success());
++    assert_eq!(bytes, b"input\0bytes\n");
++
++    let result = status(
++        Command::new("sh").args(["-c", "exit 23"]),
++        Duration::from_secs(5),
++    )
++    .unwrap();
++    assert_eq!(result.code(), Some(23));
++}
++
++#[cfg(unix)]
++#[test]
++fn text_conversion_preserves_raw_output_and_replaces_invalid_utf8() {
++    let out = output(
++        Command::new("sh").args(["-c", "printf '\\377'"]),
++        Duration::from_secs(5),
++    )
++    .unwrap();
++    assert!(out.success());
++    assert_eq!(out.stdout, [255]);
++    assert_eq!(out.stdout_text(), "\u{fffd}");
++}
++
++#[cfg(unix)]
++#[test]
++fn output_is_kept_and_capped() {
++    let out = output(
++        Command::new("sh").args(["-c", "yes | head -c 3000000; echo err >&2"]),
++        Duration::from_secs(10),
++    )
++    .unwrap();
++    assert_eq!(out.stdout.len(), KEEP);
++    assert_eq!(out.stderr_text(), "err\n");
++}
++
++#[cfg(unix)]
++#[test]
++fn leader_exit_cleans_up_term_ignoring_descendants_before_draining() {
++    let start = Instant::now();
++    let out = output(
++        Command::new("sh").args(["-c", "trap '' TERM; sleep 30 & exit 7"]),
++        Duration::from_secs(5),
++    )
++    .unwrap();
++    assert_eq!(out.status.code(), Some(7));
++    assert!(start.elapsed() >= Duration::from_millis(200));
++    assert!(start.elapsed() < Duration::from_secs(3));
++}
++
++#[cfg(unix)]
++#[test]
++fn timeout_cleans_up_before_joining_a_blocked_stdin_writer() {
++    let start = Instant::now();
++    let error = status_with_input(
++        Command::new("sh").args(["-c", "trap '' TERM; sleep 30"]),
++        &vec![b'x'; 2 * KEEP],
++        Duration::from_millis(100),
++    )
++    .unwrap_err();
++    assert!(error.to_string().contains("still running"));
++    assert!(start.elapsed() < Duration::from_secs(3));
++}
++
++#[test]
++fn stalled_pipe_worker_fails_bounded_and_retains_scratch() {
++    const SUBJECT: &str = "RUST_ANYTHING_TEST_STALLED_PIPE";
++    if std::env::var_os(SUBJECT).is_none() {
++        let output = Command::new(std::env::current_exe().unwrap())
++            .args([
++                "--exact",
++                "process::tests::stalled_pipe_worker_fails_bounded_and_retains_scratch",
++                "--nocapture",
++            ])
++            .env(SUBJECT, "1")
++            .output()
++            .unwrap();
++        assert!(
++            output.status.success(),
++            "{}",
++            String::from_utf8_lossy(&output.stderr)
++        );
++        return;
++    }
++    let (release, held) = std::sync::mpsc::channel();
++    let (finished, done) = std::sync::mpsc::channel();
++    let worker = std::thread::spawn(move || {
++        held.recv().unwrap();
++        finished.send(()).unwrap();
++    });
++    let started = Instant::now();
++    let error = join_pipe(worker, "stdout").unwrap_err();
++    release.send(()).unwrap();
++    done.recv_timeout(Duration::from_secs(1)).unwrap();
++    assert!(error.to_string().contains("scratch retained"));
++    assert!(started.elapsed() < Duration::from_secs(3));
++    assert!(cleanup_failed());
++}
