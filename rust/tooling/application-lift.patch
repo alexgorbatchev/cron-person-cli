@@ -4132,7 +4132,7 @@
 +    write("demo.py", "import sys\nprint('native ' + sys.argv[2])\n");
 +    write(
 +        "README.md",
-+        &format!("# Demo\n```sh\n{python} demo.py task run\n{python} demo.py task history\n```\n"),
++        "# Demo\n```sh\ndemo task run\ndemo task history\n```\n",
 +    );
 +    app::record(&RecordOptions {
 +        repo: &repo,

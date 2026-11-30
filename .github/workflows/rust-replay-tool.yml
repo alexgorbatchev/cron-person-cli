@@ -81,6 +81,16 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Check the custom dispatcher regression before the full suites
+        if: ${{ inputs.application_lift }}
+        working-directory: .tmp/replay-tool-source
+        env:
+          RUST_ANYTHING_REQUIRE: cargo,cc,node,python3,go,ruby,php,java,dotnet
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
+          set -o pipefail
+          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app application_owned_nested_dispatch_lifts_with_native_dependency_features -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/custom-dispatch.log"
+
       - name: Test and build the reviewed tool without installation
         working-directory: .tmp/replay-tool-source
         run: |
