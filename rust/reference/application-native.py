@@ -190,7 +190,7 @@ def qualify(evidence, target_key):
         run.check("source-clean", ["git", "diff", "--exit-code"])
         result["complete"] = not run.failures
     except BaseException as error:
-        run.failures.append({"name": "qualification", "error": str(error)})
+        run.failures.append({"name": "qualification", "error": RELEASE.RELEASE.failure_message(error)})
         if not isinstance(error, Exception):
             raise
     finally:

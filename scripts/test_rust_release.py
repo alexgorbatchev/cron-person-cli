@@ -375,17 +375,28 @@ class OwnedCommandContracts(unittest.TestCase):
                     "    child = subprocess.Popen([sys.argv[2], 'run', '--no-project', 'python', '-B', sys.argv[3], sys.argv[1] + '.child'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
                     "    channel, _ = ready.accept()\n"
                     "    with channel: pid = json.loads(channel.recv(1024))['pid']\n"
+                    "os.write(1, b'partial\\xff\\n')\n"
+                    "os.write(2, b'diagnostic\\xfe\\n')\n"
                     "with socket.socket(socket.AF_UNIX) as channel:\n"
                     "    channel.connect(sys.argv[1])\n"
                     "    channel.sendall(json.dumps({'helper': int(os.environ['RELEASE_TEST_HELPER_PID']), 'group': os.getpgrp(), 'descendants': list({child.pid, pid})}).encode())\n"
                     "    channel.recv(1)\n", encoding="ascii")
                 driver.write_text(
                     "import os, sys\n"
+                    "from pathlib import Path\n"
                     f"sys.path.insert(0, {str(release.ROOT / 'scripts')!r})\n"
                     "import rust_release\n"
+                    "original_stop = rust_release.stop_owned\n"
+                    "def cleanup_then_fail(process):\n"
+                    "    original_stop(process)\n"
+                    "    raise PermissionError('injected cleanup permission failure')\n"
+                    "rust_release.stop_owned = cleanup_then_fail\n"
                     "try:\n"
                     "    rust_release.run_owned([sys.argv[1], 'run', '--no-project', 'python', '-B', sys.argv[2], sys.argv[3], sys.argv[1], sys.argv[4]], env=dict(os.environ, RELEASE_TEST_HELPER_PID=str(os.getpid())), timeout=30, capture=True)\n"
                     "except rust_release.CommandCancelled as error:\n"
+                    "    Path(sys.argv[3] + '.stdout').write_bytes(error.stdout)\n"
+                    "    Path(sys.argv[3] + '.stderr').write_bytes(error.stderr)\n"
+                    "    print(rust_release.failure_message(error), file=sys.stderr)\n"
                     "    raise SystemExit(128 + error.number)\n", encoding="ascii")
                 with socket.socket(socket.AF_UNIX) as server:
                     server.settimeout(10)
@@ -403,6 +414,10 @@ class OwnedCommandContracts(unittest.TestCase):
                             os.kill(manifest["helper"], signal.SIGTERM)
                             stdout, stderr = process.communicate(timeout=10)
                             self.assertEqual(process.returncode, 128 + signal.SIGTERM, (stdout, stderr, manifest))
+                            self.assertEqual(Path(address + '.stdout').read_bytes(), b"partial\xff\n")
+                            self.assertEqual(Path(address + '.stderr').read_bytes(), b"diagnostic\xfe\n")
+                            self.assertIn(b"owned command cancelled by signal 15", stderr)
+                            self.assertIn(b"owned command cleanup failed: PermissionError: injected cleanup permission failure", stderr)
                             for pid in descendants:
                                 reap(pid)
                                 with self.assertRaises(ProcessLookupError):

@@ -1,6 +1,7 @@
 """Controller failure/provenance contracts; no native acceptance is inferred here."""
 import copy
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -66,6 +67,60 @@ class ControllerContracts(unittest.TestCase):
         directory.mkdir()
         with self.assertRaises(FileExistsError):
             QUALIFY.Run(directory)
+
+    def test_cleanup_failure_preserves_actual_timeout_and_nonzero_output(self):
+        original_stop = QUALIFY.RELEASE.stop_owned
+        for timeout_case in (True, False):
+            run = QUALIFY.Run(self.root / ("timeout" if timeout_case else "exit"))
+            children = []
+
+            def cleanup_then_fail(process):
+                children.append(process)
+                original_stop(process)
+                raise PermissionError("injected cleanup permission failure")
+
+            script = ("import os,time; os.write(1,b'partial\\xff\\n'); "
+                      "os.write(2,b'diagnostic\\xfe\\n'); " +
+                      ("time.sleep(30)" if timeout_case else "raise SystemExit(7)"))
+            try:
+                with mock.patch.object(QUALIFY.RELEASE, "stop_owned", cleanup_then_fail):
+                    self.assertIsNone(run.check("actual-failure", [sys.executable, "-c", script], 1))
+                self.assertEqual(len(children), 1)
+                self.assertIsNotNone(children[0].poll())
+                self.assertEqual((run.reports / "actual-failure.stdout.log").read_bytes(), b"partial\xff\n")
+                self.assertEqual((run.reports / "actual-failure.stderr.log").read_bytes(), b"diagnostic\xfe\n")
+                failure = run.failures[0]["error"]
+                self.assertIn("timed out" if timeout_case else "exit status 7", failure)
+                self.assertIn("owned command cleanup failed: PermissionError: injected cleanup permission failure", failure)
+                self.assertEqual((run.reports / "actual-failure-failure.log").read_text(), failure + "\n")
+                self.assertEqual(run.commands[0]["status"], None if timeout_case else 7)
+                self.assertEqual(run.check("independent", [sys.executable, "-c", "print('next')"]),
+                                 b"next" + os.linesep.encode())
+            finally:
+                for child in children:
+                    if child.poll() is None:
+                        original_stop(child)
+
+    def test_cancellation_preserves_raw_command_output_and_cleanup_note_at_cli_boundary(self):
+        run = QUALIFY.Run(self.root / "cancelled")
+        error = QUALIFY.RELEASE.CommandCancelled(15)
+        error.stdout, error.stderr = b"partial\xff\n", b"diagnostic\xfe\n"
+        error.add_note("owned command cleanup failed: PermissionError: denied")
+        with mock.patch.object(QUALIFY.RELEASE, "run_owned", side_effect=error):
+            with self.assertRaises(QUALIFY.RELEASE.CommandCancelled) as raised:
+                run.check("cancelled-command", ["fixture"])
+        self.assertIs(raised.exception, error)
+        self.assertEqual((run.reports / "cancelled-command.stdout.log").read_bytes(), error.stdout)
+        self.assertEqual((run.reports / "cancelled-command.stderr.log").read_bytes(), error.stderr)
+        self.assertIsNone(run.commands[0]["status"])
+        self.assertEqual(run.failures, [])
+        stderr = io.StringIO()
+        with mock.patch.object(sys, "argv", ["release-qualification.py", "native",
+                "--evidence", str(self.root / "cli"), "--target", "linux/amd64"]), \
+                mock.patch.object(QUALIFY, "native", side_effect=error), \
+                mock.patch.object(sys, "stderr", stderr):
+            self.assertEqual(QUALIFY.main(), 143)
+        self.assertEqual(stderr.getvalue(), QUALIFY.RELEASE.failure_message(error) + "\n")
 
     def test_aggregate_requires_existing_go_verifier_even_after_missing_host_proof(self):
         run = QUALIFY.Run(self.root / "aggregate-evidence")

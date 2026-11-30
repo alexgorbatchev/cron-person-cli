@@ -11,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import subprocess
 import sys
 import tarfile
 import time
@@ -72,8 +71,9 @@ class Run:
         try:
             return operation()
         except Exception as error:
-            self.failures.append({"name": name, "error": str(error)})
-            (self.reports / (name + "-failure.log")).write_text(str(error) + "\n", encoding="utf-8")
+            message = RELEASE.failure_message(error)
+            self.failures.append({"name": name, "error": message})
+            (self.reports / (name + "-failure.log")).write_text(message + "\n", encoding="utf-8")
             return None
 
     def command(self, name, argv, timeout=300, env=None):
@@ -85,8 +85,8 @@ class Run:
                                        timeout=timeout, capture=True)
             stdout, stderr, status = result.stdout, result.stderr, result.returncode
             return stdout
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            stdout, stderr = error.stdout or b"", error.stderr or b""
+        except BaseException as error:
+            stdout, stderr = getattr(error, "stdout", None) or b"", getattr(error, "stderr", None) or b""
             status = getattr(error, "returncode", None)
             raise
         finally:
@@ -226,7 +226,7 @@ def native(evidence, target_key):
             raise RELEASE.ReleaseError("release input bytes changed during qualification")
         result["complete"] = True
     except Exception as error:
-        run.failures.append({"name": "native-qualification", "error": str(error)})
+        run.failures.append({"name": "native-qualification", "error": RELEASE.failure_message(error)})
     finally:
         result.update(failures=run.failures, commands=run.commands)
         write_json(run.reports / "native-result.json", result)
@@ -314,7 +314,7 @@ def aggregate(evidence, assets, reports):
                         run.failures.append({"name": "archive-provenance", "error": f"{target}: {name} differs from native host bytes"})
         result["complete"] = True
     except Exception as error:
-        run.failures.append({"name": "aggregate-qualification", "error": str(error)})
+        run.failures.append({"name": "aggregate-qualification", "error": RELEASE.failure_message(error)})
     finally:
         result.update(failures=run.failures, commands=run.commands)
         write_json(run.reports / "aggregate-result.json", result)
@@ -336,7 +336,7 @@ def main():
         errors = native(args.evidence, args.target) if args.phase == "native" else aggregate(
             args.evidence, args.assets.resolve(), args.reports.resolve())
     except RELEASE.CommandCancelled as error:
-        print(str(error), file=sys.stderr)
+        print(RELEASE.failure_message(error), file=sys.stderr)
         return 128 + error.number
     for error in errors:
         print(f"{error['name']}: {error['error']}", file=sys.stderr)

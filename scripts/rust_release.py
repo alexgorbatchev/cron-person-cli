@@ -45,6 +45,10 @@ class CommandCancelled(BaseException):
         self.number = number
 
 
+def failure_message(error: BaseException) -> str:
+    return "\n".join((str(error), *getattr(error, "__notes__", ())))
+
+
 @dataclass(frozen=True)
 class Target:
     goos: str
@@ -296,10 +300,27 @@ def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
         result = subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
         result.check_returncode()
         return result
-    except BaseException:
+    except BaseException as error:
         cleaning = True
         if process is not None:
-            stop_owned(process)
+            try:
+                stop_owned(process)
+            except BaseException as cleanup_error:
+                error.add_note(
+                    f"owned command cleanup failed: {type(cleanup_error).__name__}: {cleanup_error}")
+            if capture:
+                snapshot = None
+                try:
+                    snapshot = process.communicate(timeout=0)
+                except subprocess.TimeoutExpired as partial:
+                    snapshot = partial.stdout, partial.stderr
+                except (OSError, ValueError) as output_error:
+                    error.add_note(f"owned command output retention failed: {output_error}")
+                if snapshot is not None:
+                    if snapshot[0] is not None:
+                        error.stdout = snapshot[0]
+                    if snapshot[1] is not None:
+                        error.stderr = snapshot[1]
         raise
     finally:
         cleaning = True
@@ -522,10 +543,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = inspect_archives(args.directory, args.version, with_checksums=True)
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError, zipfile.BadZipFile) as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {failure_message(error)}", file=sys.stderr)
         return 1
     except CommandCancelled as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {failure_message(error)}", file=sys.stderr)
         return 128 + error.number
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
