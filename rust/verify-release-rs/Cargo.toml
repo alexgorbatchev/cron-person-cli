@@ -1,0 +1,60 @@
+[package]
+name = "cron-person-verify-release"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "MIT"
+description = "Read-only published-release verification tooling"
+
+[[bin]]
+name = "verify-release"
+path = "src/main.rs"
+
+[[bin]]
+name = "verify-release-probe"
+path = "src/probe.rs"
+required-features = ["characterization"]
+
+[[bin]]
+name = "verify-release-version-fixture"
+path = "reference/version_fixture.rs"
+required-features = ["characterization"]
+
+[features]
+default = []
+characterization = []
+
+[dependencies]
+base64 = "=0.22.1"
+clap = { version = "=4.6.10", default-features = false, features = ["std"] }
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+fluent-uri = "=0.4.1"
+idna = "=1.1.0"
+object = { version = "=0.41.0", default-features = false, features = ["read", "std"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+serde_norway = "=0.9.42"
+sha2 = "=0.10.9"
+tar = { version = "=0.4.46", default-features = false }
+tempfile = "=3.27.0"
+time = { version = "=0.3.55", features = ["formatting", "parsing"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "gzip", "platform-verifier"] }
+# Go 1.26's strconv print tables use Unicode 15.0, not the latest UCD.
+unicode-general-category = "=0.6.0"
+# ZipIterable preserves duplicate central-directory names; the indexed reader does not.
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug"] }
+
+[workspace]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"

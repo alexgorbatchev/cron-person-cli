@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-29 15:39
+last_modified: 2026-11-29 16:24
 status: current
 ---
 
@@ -13,12 +13,34 @@ display, filelock, hook, crontab, development bootstrap, cronrc, config, history
 store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
 
+## Standalone release verifier qualification
+
+The dispatcher input `verifier_qualification_only=true` selects
+[`rust-verifier-qualification.yml`](../../.github/workflows/rust-verifier-qualification.yml)
+on native Linux x64 and takes precedence over the other lanes. This is an
+isolated qualification candidate; ordinary release verification remains Go.
+The [`verifier-qualification.py`](../reference/verifier-qualification.py)
+controller retains the first generated lockfile before compiling, verifies
+Cargo's actual three executable paths and manifests, and runs strict Clippy,
+native tests and two fresh Go reference recordings followed by native replay.
+All 256 inputs and replies must be present and ordered. Original instability,
+candidate differences and stale provenance remain failures; no decoder or
+error-order exception is inferred from a pending decision.
+
+Actual transport timeout/cancellation retains raw stdout/stderr and incremental
+observations, gives the nested replay time to unwind, and records bounded
+TERM/KILL/reap cleanup. The workflow uploads every produced failure and lockfile
+even if compilation or replay fails. Python transport/controller tests do not
+establish Rust behavior. This first compile/replay lane does not replace genuine
+migration gates, coverage, shadow/benchmark, six-host execution or actual
+twelve-archive verifier acceptance.
+
 ## Assembled application on native hosts
 
 The dispatcher input `application_native_only=true` selects
 [`rust-application-native.yml`](../../.github/workflows/rust-application-native.yml)
-and takes precedence over its other behavior lanes. Application coverage has
-precedence when both inputs are set. It uses the six native hosts
+and takes precedence over its other behavior lanes. Verifier qualification and
+application coverage have precedence when their inputs are also set. It uses the six native hosts
 below and a freshly compiled, fingerprinted Go reference on each host. The
 [`application-native.py`](../reference/application-native.py) controller requires
 native Python/Rust/Go identities, formats the app, builds it, runs strict

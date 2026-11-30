@@ -1,0 +1,224 @@
+// This test-only adapter invokes unchanged production methods. It contains no
+// verification decisions. The controller compiles it beside exact source copies.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type input struct {
+	Op             string           `json:"op"`
+	Text           string           `json:"text"`
+	Data           []byte           `json:"data"`
+	Version        string           `json:"version"`
+	GOOS           string           `json:"os"`
+	GOARCH         string           `json:"arch"`
+	Name           string           `json:"name"`
+	Binary         string           `json:"binary"`
+	Path           string           `json:"path"`
+	API            string           `json:"api"`
+	Token          string           `json:"token"`
+	Args           []string         `json:"args"`
+	RawText        []byte           `json:"raw_text"`
+	RawPath        []byte           `json:"raw_path"`
+	Config         goreleaserConfig `json:"config"`
+	Assets         []asset          `json:"assets"`
+	Code           int              `json:"code"`
+	FixtureAddress string           `json:"fixture_address"`
+}
+
+type output struct {
+	Error      string `json:"error"`
+	Stdout     string `json:"stdout"`
+	Value      any    `json:"value"`
+	ErrorBytes []byte `json:"error_bytes,omitempty"`
+}
+
+// Named fixture hosts use the same loopback listener. Only DNS routing changes;
+// http.Client retains its real redirect and sensitive-header decisions.
+func fixtureClient(address string) *http.Client {
+	client := &http.Client{Timeout: 5 * time.Minute}
+	if address == "" {
+		return client
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, destination string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(destination)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasSuffix(host, ".verifier.test") {
+			return nil, fmt.Errorf("unowned fixture destination %q", destination)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	client.Transport = transport
+	return client
+}
+
+func observe(in input) (result output) {
+	dir, err := os.MkdirTemp("", "verify-release-characterization-*")
+	if err != nil {
+		result.Error = err.Error()
+		return
+	}
+	defer os.RemoveAll(dir)
+	var stdout bytes.Buffer
+	var value any
+	path := filepath.Join(dir, "input")
+	write := func(data []byte) bool {
+		err = os.WriteFile(path, data, 0o700)
+		return err == nil
+	}
+	switch in.Op {
+	case "errno":
+		err = syscall.Errno(in.Code)
+	case "module-raw":
+		var info *debug.BuildInfo
+		info, err = debug.ParseBuildInfo(string(in.RawText))
+		if err == nil {
+			settings := map[string]string{}
+			for _, setting := range info.Settings {
+				settings[base64.StdEncoding.EncodeToString([]byte(setting.Key))] = base64.StdEncoding.EncodeToString([]byte(setting.Value))
+			}
+			value = settings
+		}
+	case "binary-raw":
+		path = filepath.Join(dir, string(in.RawPath))
+		if write(in.Data) {
+			err = checkBinary(path, in.Version, in.GOOS, in.GOARCH)
+		}
+	case "path-raw":
+		err = checkBinary(filepath.Join(dir, string(in.RawPath)), in.Version, in.GOOS, in.GOARCH)
+	case "workflow-raw":
+		v := &verifier{api: in.API, client: fixtureClient(in.FixtureAddress), token: in.Token, config: path, out: &stdout}
+		err = v.checkWorkflow(string(in.RawText))
+	case "run-raw":
+		var previous string
+		previous, err = os.Getwd()
+		if err != nil {
+			break
+		}
+		if err = os.Chdir(dir); err != nil {
+			break
+		}
+		var stderr bytes.Buffer
+		status := run([]string{string(in.RawText)}, &stdout, &stderr)
+		err = os.Chdir(previous)
+		value = map[string]any{"status": status, "stderr_bytes": stderr.Bytes()}
+	case "quote":
+		value = strconv.Quote(string(in.Data))
+	case "module":
+		var info *debug.BuildInfo
+		info, err = debug.ParseBuildInfo(in.Text)
+		if err == nil {
+			settings := map[string]string{}
+			for _, setting := range info.Settings {
+				settings[setting.Key] = setting.Value
+			}
+			value = settings
+		}
+	case "injected":
+		value = injectedVersion(in.Text)
+	case "checksums":
+		if write([]byte(in.Text)) {
+			value, err = readChecksums(path)
+		}
+	case "config":
+		if write([]byte(in.Text)) {
+			var cfg goreleaserConfig
+			cfg, err = loadConfig(path)
+			if err == nil {
+				value = cfg
+			}
+		}
+	case "identity":
+		err = checkNativeIdentity(in.Data, in.Version, in.Text)
+	case "native":
+		err = inspectNativeBinary(in.Data, in.Version, in.GOOS, in.GOARCH)
+	case "binary":
+		if in.Path != "" {
+			path = in.Path
+			err = checkBinary(path, in.Version, in.GOOS, in.GOARCH)
+		} else if write(in.Data) {
+			err = checkBinary(path, in.Version, in.GOOS, in.GOARCH)
+		}
+	case "extract":
+		path = filepath.Join(dir, in.Name)
+		if write(in.Data) {
+			dest := filepath.Join(dir, "extracted", in.Binary)
+			err = extract(path, in.Binary, dest)
+			if err == nil {
+				var data []byte
+				data, err = os.ReadFile(dest)
+				if err == nil {
+					value = data
+				}
+			}
+		}
+	case "workflow", "verify", "assets":
+		v := &verifier{api: in.API, client: fixtureClient(in.FixtureAddress), token: in.Token, config: path, out: &stdout}
+		if in.Op == "workflow" {
+			err = v.checkWorkflow(in.Text)
+		} else if in.Op == "assets" {
+			err = v.checkAssets(in.Config, in.Version, in.Assets, dir)
+		} else if write([]byte(in.Text)) {
+			err = v.verify(in.Version)
+		}
+	case "running":
+		err = checkRunningVersion(in.Path, in.Version)
+	case "run":
+		var stderr bytes.Buffer
+		status := run(in.Args, &stdout, &stderr)
+		value = map[string]any{"status": status, "stderr": stderr.String()}
+	default:
+		err = fmt.Errorf("unknown test operation %q", in.Op)
+	}
+	if err != nil {
+		result.Error = err.Error()
+	}
+	result.Stdout = stdout.String()
+	result.Value = value
+	// Only invocation-owned fixture paths are normalized; no diagnostics reorder.
+	result.Error = strings.ReplaceAll(result.Error, dir, "<fixture>")
+	if strings.HasSuffix(in.Op, "-raw") {
+		result.ErrorBytes = []byte(result.Error)
+	}
+	return
+}
+
+func main() {
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 4096), 4*1024*1024)
+	encoder := json.NewEncoder(os.Stdout)
+	for scanner.Scan() {
+		var in input
+		if err := json.Unmarshal(scanner.Bytes(), &in); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if err := encoder.Encode(observe(in)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+}

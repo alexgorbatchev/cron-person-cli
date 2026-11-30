@@ -1,0 +1,66 @@
+name: Rust standalone release verifier qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-verifier-qualification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verifier:
+    name: Linux x64 verifier and two fresh Go originals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-verifier-qualification
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      VERIFIER_EVIDENCE: .state/verifier-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      # No target cache precedes the first resolved lockfile. Registry entries
+      # are content-addressed; the controller retains the exact resolved graph.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+          key: verifier-deps-v1-linux-x64-1.100.0-${{ hashFiles('rust/verify-release-rs/Cargo.toml', 'go.sum') }}
+
+      - name: Install pinned native toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+
+      - name: Resolve, compile and compare the actual standalone verifier
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/verifier-qualification.py --evidence "$VERIFIER_EVIDENCE"
+
+      - name: Retain first lockfile, binaries and every produced observation or failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: standalone-verifier-linux-x64-${{ github.run_attempt }}
+          path: |
+            ${{ env.VERIFIER_EVIDENCE }}/
+            rust/verify-release-rs/Cargo.lock
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
