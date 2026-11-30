@@ -1144,7 +1144,7 @@ impl Service<Uri> for ProxyDialer {
                 let context = error
                     .downcast_ref::<Failure>()
                     .and_then(|f| f.connection.clone())
-                    .unwrap_or_else(|| ConnectionContext::new(&uri));
+                    .unwrap_or_else(|| Box::new(ConnectionContext::new(&uri)));
                 let mut context = context;
                 context.requested = Endpoint::uri(&requested);
                 context.proxy = Some(Endpoint::uri(&proxy));
