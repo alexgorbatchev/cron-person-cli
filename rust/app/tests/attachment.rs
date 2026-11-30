@@ -1728,6 +1728,20 @@ mod terminal {
                     return Err(io::Error::last_os_error());
                 }
             }
+            // Establish the canonical input and real echo queue these fixtures require.
+            let mut attributes = std::mem::MaybeUninit::<libc::termios>::uninit();
+            // SAFETY: tcgetattr initializes the complete termios on success for
+            // this owned slave. No other fixture shares its terminal state.
+            if unsafe { libc::tcgetattr(pty.slave.as_raw_fd(), attributes.as_mut_ptr()) } == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: the successful tcgetattr initialized attributes above.
+            let mut attributes = unsafe { attributes.assume_init() };
+            attributes.c_lflag |= libc::ICANON | libc::ECHO;
+            // SAFETY: attributes is initialized and the owned slave remains live.
+            if unsafe { libc::tcsetattr(pty.slave.as_raw_fd(), libc::TCSANOW, &attributes) } == -1 {
+                return Err(io::Error::last_os_error());
+            }
             // SAFETY: only the master and its drain duplicate become
             // nonblocking. The slave retains canonical input and echo behavior.
             let flags = unsafe { libc::fcntl(pty.master.as_raw_fd(), libc::F_GETFL) };

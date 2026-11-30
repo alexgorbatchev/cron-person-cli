@@ -35,7 +35,7 @@ LIMITS = {
 # Audited module reachability on native Linux. Do not infer omissions from a
 # filename, a cfg string elsewhere in a file, or the absence of LLVM mappings.
 LINUX_CFG_SOURCES = {
-    "rust/app/src/units/history_timezone/mod.rs": "b53d84b843112d72e7eafde95db16ce08683da31300eca1a1337ef2f8dec393d",
+    "rust/app/src/units/history_timezone/mod.rs": "6082c1606762e753983aad760c9bb135f56a6172cf108596becceaa92312e6f1",
     "rust/app/src/units/history_timezone/windows.rs": "aff01375ffe413cf60b9232277e8460a02ba27df8946b11e1630d3b636efa2fd",
 }
 LINUX_PLATFORM_EXCLUSIONS = {
