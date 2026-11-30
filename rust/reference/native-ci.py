@@ -453,11 +453,52 @@ class Run:
         if failures:
             raise RuntimeError(f"bootstrap-default corpus: {len(failures)}/{len(cases)} native process mismatches")
 
+    def history_root_contracts(self, mode, probes):
+        """Compare actual root errors without changing a regular-file fixture."""
+        prefix = f"history-{mode}-roots"
+        observed, failures = [], []
+        run_id = "20200101T000000.000000Z-missing"
+        with tempfile.TemporaryDirectory(prefix="native-ci-history-roots-") as fixture:
+            root = Path(fixture)
+            file = root / "root-as-file"
+            sentinel = b"history root must remain a regular file\x00\xff\n"
+            file.write_bytes(sentinel)
+            for name, path in (("file", file), ("missing", root / "absent")):
+                for operation, args in (("list", []), ("get", [run_id])):
+                    replies = {language: json.loads(self.command(
+                        f"{prefix}-{name}-{operation}-{language}",
+                        [probe, operation, path, *args], timeout=15))
+                        for language, probe in probes.items()}
+                    case = {"root": name, "operation": operation, "replies": replies}
+                    observed.append(case)
+                    if replies["go"] != replies["rust"]:
+                        failures.append(case)
+                    # Go's Windows ENOTDIR is ERROR_PATH_NOT_FOUND, hence missing.
+                    missing = name == "missing" or getattr(
+                        self.args, "goos", "windows" if os.name == "nt" else None) == "windows"
+                    original = replies["go"]
+                    if missing:
+                        valid = (original == [] if operation == "list" else
+                                 isinstance(original, dict) and original.get("not_found") is True)
+                    else:
+                        valid = (isinstance(original, dict) and original.get("not_found") is False
+                                 and original.get("error", "").startswith("reading history: "))
+                    if not valid:
+                        failures.append({"case": case, "error": "unexpected original root classification"})
+            if file.read_bytes() != sentinel or not file.is_file() or (root / "absent").exists():
+                failures.append({"error": "history consumers changed the root fixtures"})
+        (self.state / (prefix + ".json")).write_text(json.dumps({
+            "cases": len(observed), "mismatches": len(failures),
+            "observations": observed, "failures": failures}, indent=2) + "\n", encoding="utf-8")
+        if failures:
+            raise RuntimeError(f"{prefix}: {len(failures)} root contract failures")
+        return len(observed)
+
     def history_contracts(self, mode):
         prefix = f"history-{mode}-lifecycle"
         probes = {"go": self.binary("history-native"),
                   "rust": self.output / "examples" / ("native_ci" + SUFFIX)}
-        checks = 0
+        checks = self.history_root_contracts(mode, probes)
         def same(label, root, *args):
             nonlocal checks
             replies = [json.loads(self.command(f"{prefix}-{checks}-{label}-{language}",

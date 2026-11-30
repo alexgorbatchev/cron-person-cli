@@ -273,6 +273,57 @@ class ControllerTests(unittest.TestCase):
                 self.runner.contracts(unit, "plain")
                 direct.assert_called_once_with("plain")
 
+    def test_history_root_comparison_preserves_native_classification_and_fixtures(self):
+        for goos, fault in (("windows", None), ("linux", None),
+                            ("windows", "candidate"), ("windows", "mutation"),
+                            ("windows", "original")):
+            roots = set()
+            self.runner.args.goos = goos
+
+            def execute(name, argv, timeout):
+                self.assertEqual(timeout, 15)
+                _, operation, path, *args = argv
+                path = Path(path)
+                roots.add(path.parent)
+                self.assertEqual(args, [] if operation == "list" else
+                                 ["20200101T000000.000000Z-missing"])
+                if path.name == "root-as-file":
+                    self.assertTrue(path.is_file())
+                else:
+                    self.assertFalse(path.exists())
+                missing = path.name == "absent" or goos == "windows"
+                if missing and operation == "list":
+                    reply = []
+                else:
+                    message = ("run not found: " + args[0] if missing else
+                               f"reading history: open {path}: not a directory")
+                    reply = {"error": message, "not_found": missing,
+                             "error_b64": native_ci.base64.b64encode(message.encode()).decode()}
+                if fault == "candidate" and name.endswith("-rust") and operation == "list":
+                    reply = {"error": "candidate incorrectly reports an error"}
+                if fault == "original" and operation == "list":
+                    reply = {"error": "both endpoints have the wrong classification"}
+                if fault == "mutation" and name.endswith("-rust") and path.is_file():
+                    path.write_bytes(b"modified by consumer")
+                return json.dumps(reply).encode()
+
+            with self.subTest(goos=goos, fault=fault), \
+                    patch.object(self.runner, "command", side_effect=execute) as command:
+                if fault:
+                    with self.assertRaisesRegex(RuntimeError, "root contract failures"):
+                        self.runner.history_root_contracts("test", {"go": "go", "rust": "rust"})
+                else:
+                    self.assertEqual(self.runner.history_root_contracts(
+                        "test", {"go": "go", "rust": "rust"}), 4)
+            report = json.loads((self.runner.state / "history-test-roots.json").read_text())
+            self.assertEqual(report["cases"], 4)
+            self.assertEqual(command.call_count, 8)
+            self.assertEqual(bool(report["mismatches"]), bool(fault))
+            self.assertEqual(len(report["observations"]), 4)
+            self.assertTrue(all(set(item["replies"]) == {"go", "rust"}
+                                for item in report["observations"]))
+            self.assertTrue(all(not root.exists() for root in roots))
+
     def test_failed_bridge_does_not_hide_independent_native_process_route(self):
         with patch.object(self.runner, "command"), patch.object(self.runner, "compare", side_effect=RuntimeError("bridge defect")), \
              patch.object(self.runner, "runner_contracts") as direct:

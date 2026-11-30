@@ -559,13 +559,28 @@ fn setup_failures_and_final_metadata_failure() {
     let interrupted = log.get(rec.id().clone()).unwrap();
     assert_eq!(interrupted.status, GoString::from(STATUS_INTERRUPTED));
     assert_eq!(interrupted.duration(), 0);
+    let file_root = Log::new(temp.path().join("file"));
+    #[cfg(unix)]
     assert!(
-        Log::new(temp.path().join("file"))
+        file_root
             .list(&Filter::default())
             .unwrap_err()
             .to_string()
             .contains("reading history")
     );
+    #[cfg(windows)]
+    {
+        // Go aliases Windows ENOTDIR to ERROR_PATH_NOT_FOUND, so the scan is empty.
+        assert!(file_root.list(&Filter::default()).unwrap().is_empty());
+        let id = "20200101T000000.000000Z-missing";
+        let error = file_root.get(id).unwrap_err();
+        assert!(error.is_not_found());
+        assert_eq!(
+            error.error_bytes(),
+            format!("run not found: {id}").as_bytes()
+        );
+    }
+    assert_eq!(fs::read(file_root.root()).unwrap(), b"x");
 }
 
 #[test]
