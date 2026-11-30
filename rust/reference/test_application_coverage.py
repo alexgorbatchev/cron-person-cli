@@ -150,8 +150,8 @@ class ApplicationCoverageContracts(unittest.TestCase):
                         return output
                     if name == "coverage-functions":
                         self.requested_filenames = [str(arg) for arg in argv]
-                        # Match the observed LLVM boundary: source arguments
-                        # select exact filenames, not their canonical aliases.
+                        # Exercise complete tables independently of the real
+                        # R3 normalized-path boundary tested below.
                         selected = []
                         for index, path in enumerate((source, alias)):
                             if str(path) in argv:
@@ -180,26 +180,95 @@ class ApplicationCoverageContracts(unittest.TestCase):
             retained = gzip.decompress((qualification.run.state / "coverage.json.gz").read_bytes())
             self.assertEqual(json.loads(retained), report)
 
-    def test_missing_alias_views_are_bounded_independent_diagnostics_not_line_evidence(self):
+    def test_actual_r3_symbol_views_preserve_mapped_blank_and_rounded_counter_truth(self):
+        # Exact retained R3 view structure, including 1351 rendered as 1.35k.
+        # These transcripts test parsing, not new execution or app acceptance.
+        filename = "/home/runner/work/cron-person-cli/cron-person-cli/rust/app/tests/../src/cli.rs"
+        symbols = ["_RNCNvNtCs2pZxNywXMB9_11help_parser3cli11parse_flags0B5_",
+            "_RNvNtCs2pZxNywXMB9_11help_parser3cli15quote_shorthand",
+            "_RNCNvNtCs2pZxNywXMB9_11help_parser3cli10store_path0B5_"]
+        requested = [{"filename": filename, "symbol": symbols[0], "function_count": 1351,
+                "primary_regions": [[97, 53, 97, 58, 1351, 0, 0, 0],
+                    [97, 62, 97, 66, 1351, 0, 0, 0]]},
+            {"filename": filename, "symbol": symbols[1], "function_count": 2,
+                "primary_regions": [[392, 1, 392, 40, 2, 0, 0, 0],
+                    [393, 11, 393, 16, 2, 0, 0, 0], [394, 18, 394, 32, 0, 0, 0, 0],
+                    [395, 17, 395, 30, 0, 0, 0, 0], [397, 24, 397, 53, 2, 0, 0, 0],
+                    [398, 26, 398, 73, 2, 0, 0, 0], [399, 13, 399, 20, 2, 0, 0, 0],
+                    [399, 29, 399, 57, 2, 0, 0, 0], [399, 30, 399, 36, 2, 0, 0, 0],
+                    [399, 37, 399, 38, 2, 0, 0, 0], [402, 1, 402, 2, 2, 0, 0, 0]]},
+            {"filename": filename, "symbol": symbols[2], "function_count": 0,
+                "primary_regions": [[469, 58, 469, 59, 0, 0, 0, 0],
+                    [470, 13, 470, 82, 0, 0, 0, 0], [470, 35, 470, 64, 0, 0, 0, 0],
+                    [471, 9, 471, 10, 0, 0, 0, 0]]}]
+        text = (symbols[0] + ":\n"
+            "   97|  1.35k|            let split = name.iter().position(|byte| *byte == b'=');\n\n"
+            + symbols[1] + ":\n"
+            "  392|      2|fn quote_shorthand(short: u8) -> String {\n"
+            "  393|      2|    match short {\n"
+            "  394|      0|        b'\\'' => \"'\\\\''\".into(),\n"
+            "  395|      0|        b'\"' => \"'\\\"'\".into(),\n"
+            "  396|       |        _ => {\n"
+            "  397|      2|            let rune = char::from(short).to_string();\n"
+            "  398|      2|            let quoted = cronrc_rs::port::native::quote(rune.as_bytes());\n"
+            "  399|      2|            format!(\"'{}'\", &quoted[1..quoted.len() - 1])\n"
+            "  400|       |        }\n"
+            "  401|       |    }\n"
+            "  402|      2|}\n\n"
+            + symbols[2] + ":\n"
+            "  469|      0|        _ => store::default_store_path().map_err(|error| {\n"
+            "  470|      0|            store::Error::Context(\"resolving store path\".into(), Box::new(error))\n"
+            "  471|      0|        })?,\n")
+        details, evidence = COVERAGE.compiler_function_views(text, requested)
+        self.assertEqual([details[filename, symbol] for symbol in symbols],
+            [{"count": 1, "covered": 1}, {"count": 8, "covered": 6}, {"count": 3, "covered": 0}])
+        self.assertEqual(evidence[0]["function_count"], 1351)
+        self.assertEqual(evidence[0]["lines"][0]["display_count"], "1.35k")
+        self.assertEqual([row["line"] for row in evidence[1]["lines"] if not row["mapped"]], [396, 400, 401])
+        for bad in (text.replace("  1.35k|", "     -1|"), text.replace("  1.35k|", "    NaN|"),
+                    text.replace("  1.35k|", "  0.00k|"), text.replace("   97|", "   98|", 1),
+                    text.replace("  396|       |        _ => {\n", ""),
+                    text + symbols[0] + ":\n   97|      1|duplicate\n",
+                    text + "unrequested_symbol:\n", text.replace(symbols[2] + ":", "foreign_symbol:")):
+            with self.subTest(bad=bad[-100:]), self.assertRaises(ValueError):
+                COVERAGE.compiler_function_views(bad, requested)
+        with self.assertRaisesRegex(ValueError, "ambiguous requested"):
+            COVERAGE.compiler_function_views(text, requested + [requested[0]])
+
+    def test_missing_symbol_binding_rejects_a_foreign_or_other_alias_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rust/app/src/cli.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text("fn production() {}\n")
+            report, _ = llvm_fixture([(source, 1, 1)])
+            first = report["data"][0]["functions"][0]
+            for other in (str(source), str(root / "rust/app/tests/../src/cli.rs"),
+                          str(root / "dependency.rs")):
+                collided = copy.deepcopy(report)
+                collided["data"][0]["functions"].append(dict(first, filenames=[other]))
+                with self.subTest(other=other), self.assertRaisesRegex(ValueError, "ambiguous LLVM"):
+                    COVERAGE.missing_alias_functions(collided, {}, [source], root)
+
+    def test_missing_alias_views_reconstruct_or_preserve_timeout_and_other_batch_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "rust/app/src/cli.rs"
             source.parent.mkdir(parents=True)
             (root / "rust/app/tests").mkdir()
-            source.write_text("fn production() {}\n" * 5)
+            source.write_text("fn production() {}\n" * 34)
             alias = root / "rust/app/tests/../src/cli.rs"
-            report, _ = llvm_fixture([(source, 1, 1), (alias, 4, 2)])
+            report, _ = llvm_fixture([(source, 1, 1), (alias, 33, 32)])
+            report["data"][0]["files"][1]["summary"]["functions"] = {"count": 33, "covered": 32}
             report["data"][0]["functions"] = report["data"][0]["functions"][:1]
-            # Match R2's raw JSON shape: distinct alias symbols, ordinary code
-            # regions, real execution counters, and no alias function table.
-            for category, count, counters in (("covered", 3, [3]),
-                                                ("partial", 2, [2, 0]),
-                                                ("uncovered", 0, [0])):
+            # More than one bounded show batch, including an uncovered alias
+            # definition that must remain in the production denominator.
+            for index in range(33):
+                count = int(index > 0)
                 report["data"][0]["functions"].append({
-                    "name": "_R_alias_" + category + "$", "count": count,
-                    "filenames": [str(alias)], "regions": [
-                        [i + 2, 1, i + 2, 8, value, 0, 0, 0]
-                        for i, value in enumerate(counters)]})
+                    "name": f"_R_alias_{index:02d}$", "count": count,
+                    "filenames": [str(alias)],
+                    "regions": [[index + 2, 1, index + 2, 8, count, 0, 0, 0]]})
 
             class FixtureQualification(COVERAGE.Qualification):
                 def command(self, name, argv, timeout=900, env=None):
@@ -215,58 +284,68 @@ class ApplicationCoverageContracts(unittest.TestCase):
                         return (block + block).encode()
                     if name.startswith("coverage-alias-show-"):
                         self.views.append((name, [str(arg) for arg in argv], timeout))
-                        (self.run.state / (name + ".log")).write_bytes(
-                            b"diagnostic fixture, not LLVM coverage evidence\n")
-                        if name.endswith("covered") and not name.endswith("uncovered"):
+                        if self.fail and name.endswith("-0"):
                             raise subprocess.TimeoutExpired(argv, timeout,
-                                output=b"partial diagnostic fixture\n", stderr=b"fixture timeout\n")
-                        return b"diagnostic fixture"
+                                output=b"partial LLVM view fixture\n", stderr=b"fixture timeout\n")
+                        expression = next(str(arg).split("=", 1)[1] for arg in argv
+                            if str(arg).startswith("--name-regex="))
+                        output = "\n".join(f"{function['name']}:\n"
+                            f"{function['regions'][0][0]:5d}|{function['count']:7d}|fn production() {{}}\n"
+                            for function in report["data"][0]["functions"]
+                            if COVERAGE.re.fullmatch(expression, function["name"]))
+                        (self.run.state / (name + ".log")).write_text(output)
+                        return output.encode()
+                    if name == "coverage-llvm-version":
+                        return b"LLVM fixture: accounting boundary only"
                     if name != "coverage-merge":
                         raise AssertionError(f"unexpected command: {name}")
                     return b""
 
-            qualification = FixtureQualification(root / "evidence", root / "unused-tool")
-            qualification.views = []
             scratch = root / "profiles"
             scratch.mkdir()
             (scratch / "child.profraw").write_bytes(b"profile fixture, not native evidence")
             binary = root / "binary"
             binary.write_bytes(b"object fixture, not executable")
-            with patch.object(COVERAGE, "ROOT", root), self.assertRaisesRegex(
-                    ValueError, "missing exact LLVM function detail"):
-                qualification.export(scratch, {"fixture": binary}, [source])
-            diagnostic = json.loads((qualification.run.state / "coverage-alias-diagnostic.json").read_text())
-            self.assertEqual(diagnostic["missing_instantiations"], 3)
-            self.assertEqual(diagnostic["categories_without_sample"], [])
-            self.assertEqual([item["filename"] for item in diagnostic["samples"]], [str(alias)] * 3)
-            self.assertEqual([item["category"] for item in diagnostic["samples"]],
-                             ["covered", "partial", "uncovered"])
-            for item in diagnostic["samples"]:
-                query = item["query"]
-                self.assertEqual(query["timeout_seconds"], 30)
-                phase = json.loads((qualification.run.state / query["phase"]).read_text())
-                self.assertEqual(phase["name"], query["name"])
-                self.assertEqual(phase["status"], "failed" if item["category"] == "covered" else "passed")
-                if item["category"] == "covered":
-                    self.assertEqual(phase["type"], "TimeoutExpired")
-                    self.assertEqual((qualification.run.state / query["partial_output_on_timeout"]).read_bytes(),
-                        b"partial diagnostic fixture\n\n--- stderr ---\nfixture timeout\n")
-            self.assertEqual(len(qualification.views), 3)
-            for name, arguments, timeout in qualification.views:
-                category = name.removeprefix("coverage-alias-show-")
-                self.assertEqual(arguments[1], "show")
-                self.assertIn("--name-regex=^_R_alias_" + category + r"\$$", arguments)
-                self.assertNotIn(str(source), arguments)
-                self.assertNotIn(str(alias), arguments)
-                self.assertEqual(timeout, 30)
-                self.assertTrue((qualification.run.state / (name + ".log")).is_file())
-            self.assertEqual([item["name"] for item in qualification.failures],
-                             ["coverage-alias-show-covered"])
-            self.assertFalse((qualification.run.state / "coverage-summary.json").exists())
-            self.assertEqual(json.loads(gzip.decompress(
-                (qualification.run.state / "coverage.json.gz").read_bytes())), report)
+            for fail in (True, False):
+                qualification = FixtureQualification(root / f"evidence-{fail}", root / "unused-tool")
+                qualification.views, qualification.fail = [], fail
+                with patch.object(COVERAGE, "ROOT", root):
+                    if fail:
+                        with self.assertRaisesRegex(ValueError, "missing exact LLVM function detail"):
+                            qualification.export(scratch, {"fixture": binary}, [source])
+                    else:
+                        qualification.export(scratch, {"fixture": binary}, [source])
+                diagnostic = json.loads((qualification.run.state / "coverage-alias-diagnostic.json").read_text())
+                self.assertEqual(diagnostic["missing_instantiations"], 33)
+                self.assertEqual([len(query["functions"]) for query in diagnostic["queries"]], [32, 1])
+                for index, query in enumerate(diagnostic["queries"]):
+                    self.assertEqual(query["timeout_seconds"], 30)
+                    phase = json.loads((qualification.run.state / query["phase"]).read_text())
+                    self.assertEqual(phase["status"], "failed" if fail and index == 0 else "passed")
+                    if fail and index == 0:
+                        self.assertEqual(phase["type"], "TimeoutExpired")
+                        self.assertEqual((qualification.run.state / query["partial_output_on_timeout"]).read_bytes(),
+                            b"partial LLVM view fixture\n\n--- stderr ---\nfixture timeout\n")
+                self.assertEqual(len(qualification.views), 2)
+                for name, arguments, timeout in qualification.views:
+                    self.assertEqual(arguments[1], "show")
+                    self.assertNotIn(str(source), arguments)
+                    self.assertNotIn(str(alias), arguments)
+                    self.assertEqual(timeout, 30)
+                self.assertEqual([item["name"] for item in qualification.failures],
+                    ["coverage-alias-show-0"] if fail else [])
+                self.assertEqual((qualification.run.state / "coverage-summary.json").exists(), not fail)
+                evidence = json.loads((qualification.run.state / "coverage-alias-lines.json").read_text())
+                self.assertEqual(len(evidence), 1 if fail else 33)
+                if not fail:
+                    saved = json.loads((qualification.run.state / "coverage-summary.json").read_text())
+                    self.assertEqual(saved["groups"]["first_party"]["lines"]["count"], 34)
+                    self.assertEqual(saved["groups"]["first_party"]["lines"]["covered"], 33)
+                    self.assertEqual(saved["files"]["rust/app/src/cli.rs"]["uncovered_functions"], [[2, 1]])
+                self.assertEqual(json.loads(gzip.decompress(
+                    (qualification.run.state / "coverage.json.gz").read_bytes())), report)
 
-    def test_r1_http_schema_requires_full_replay_and_both_zero_fallback_measurements(self):
+    def test_r3_http_schema_requires_full_replay_and_actual_server_owned_measurement(self):
         result = {"build": ["bun", "http-run.mjs", "cron-person", "{port}"],
             "passed": 337, "total": 337, "skipped": 0, "failures": [],
             "fallback": {"cases": 0, "total": 337, "rate": 0.0, "names": []},
@@ -292,22 +371,20 @@ class ApplicationCoverageContracts(unittest.TestCase):
                 COVERAGE.validate_http_replay(dict(result, fallback=fallback), native=True)
 
         class FixtureQualification(COVERAGE.Qualification):
-            measurement = b""
-
             def replay(self, name, executable, environment=None, native=False):
                 self.assert_native = native
+                self.assert_environment = environment
                 COVERAGE.validate_http_replay(result, native)
-                if self.measurement is not None:
-                    Path(environment["RUST_ANYTHING_FALLBACK_LOG"]).write_bytes(self.measurement)
+                # Actual HTTP Server::start overrides the inherited fallback
+                # path with its own trap. No outer file is created in R3.
 
         with tempfile.TemporaryDirectory() as directory:
             qualification = FixtureQualification(Path(directory) / "evidence", Path(directory) / "tool")
             qualification.native_http_replay(Path(directory) / "candidate")
             self.assertTrue(qualification.assert_native)
-            for measurement in (b"actual-fallback\n", None):
-                qualification.measurement = measurement
-                with self.subTest(measurement=measurement), self.assertRaisesRegex(ValueError, "zero Go fallbacks"):
-                    qualification.native_http_replay(Path(directory) / "candidate")
+            self.assertEqual(qualification.assert_environment["CRON_PERSON_GO_REFERENCE"],
+                str(qualification.run.state / "absent-http-go-reference"))
+            self.assertFalse((qualification.run.state / "native-http-fallback.log").exists())
 
     def test_http_replay_keeps_original_corpus_and_failed_reports(self):
         result = {"passed": 337, "total": 337, "skipped": 0, "failures": [],

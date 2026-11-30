@@ -80,11 +80,12 @@ def compiler_function_details(text):
     return result
 
 
-def missing_alias_samples(report, details, sources, root=ROOT):
-    """Select diagnostic views from raw JSON, never manufacture line details."""
-    selected, missing, samples = set(sources), [], {}
+def missing_alias_functions(report, details, sources, root=ROOT):
+    """Bind missing views to unique raw symbols before querying LLVM."""
+    selected, missing, symbols = set(sources), [], {}
     for data in report["data"]:
         for function in data["functions"]:
+            symbols.setdefault(function["name"], []).append(function)
             expanded = {row[6] for row in function["regions"] if row[7] == 1}
             primary = next((i for i in range(len(function["filenames"])) if i not in expanded), None)
             if primary is None:
@@ -100,12 +101,59 @@ def missing_alias_samples(report, details, sources, root=ROOT):
             missing.append({"category": category, "filename": filename,
                 "symbol": function["name"], "function_count": function["count"],
                 "primary_regions": regions})
-    for item in sorted(missing, key=lambda item: (item["filename"], item["symbol"])):
-        samples.setdefault(item["category"], item)
-    return {"missing_instantiations": len(missing),
-        "classification": "JSON function and primary code-region counters only; no line coverage inferred",
-        "categories_without_sample": sorted({"covered", "partial", "uncovered"} - samples.keys()),
-        "samples": [samples[key] for key in ("covered", "partial", "uncovered") if key in samples]}
+    for item in missing:
+        if len(symbols[item["symbol"]]) != 1:
+            raise ValueError(f"ambiguous LLVM function view symbol: {item['symbol']}")
+        if not item["primary_regions"]:
+            raise ValueError(f"function missing its primary region: {item['symbol']}")
+    return sorted(missing, key=lambda item: (item["filename"], item["symbol"]))
+
+
+def compiler_function_views(text, requested):
+    """Read LLVM's actual LineCoverageStats, including unmapped blank rows.
+
+    show and report use the same per-function line iterator. Abbreviated counts
+    retain only zero/nonzero truth here; exact execution counts stay in JSON.
+    No source argument is used: report normalizes ../ aliases before selection.
+    """
+    expected = {item["symbol"]: item for item in requested}
+    if len(expected) != len(requested):
+        raise ValueError("ambiguous requested LLVM function view symbols")
+    rows, symbol = {}, None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if line.endswith(":") and line[:-1] in expected:
+            symbol = line[:-1]
+            if symbol in rows:
+                raise ValueError(f"duplicate LLVM function view: {symbol}")
+            rows[symbol] = []
+            continue
+        match = re.fullmatch(r"\s*([0-9]+)\|([^|]*)\|(.*)", line)
+        if symbol is None or match is None:
+            raise ValueError(f"unexpected LLVM function view output: {line}")
+        number, count = int(match[1]), match[2].strip()
+        if count and count != "0" and not re.fullmatch(
+                r"(?:[1-9][0-9]*|[1-9][0-9]{0,2}(?:\.[0-9]{1,2})?[kMGTPEZY])", count):
+            raise ValueError(f"unsupported LLVM line count: {count}")
+        rows[symbol].append({"line": number, "mapped": bool(count),
+            "covered": bool(count and count != "0"), "display_count": count})
+    if set(rows) != set(expected):
+        raise ValueError(f"missing LLVM function views: {sorted(set(expected) - set(rows))}")
+    details, evidence = {}, []
+    for symbol, item in expected.items():
+        regions = item["primary_regions"]
+        first, last = min(row[0] for row in regions), max(row[2] for row in regions)
+        numbers = [row["line"] for row in rows[symbol]]
+        if numbers != list(range(first, last + 1)):
+            raise ValueError(f"LLVM function view geometry differs: {symbol}: {numbers}")
+        detail = {"count": sum(row["mapped"] for row in rows[symbol]),
+            "covered": sum(row["covered"] for row in rows[symbol])}
+        if not detail["count"]:
+            raise ValueError(f"LLVM function view has no mapped lines: {symbol}")
+        details[item["filename"], symbol] = detail
+        evidence.append({**item, "lines": rows[symbol], "summary": detail})
+    return details, evidence
 
 
 def compiler_groups(functions, filename, details):
@@ -318,14 +366,12 @@ class Qualification(DASHBOARD.Qualification):
                     raise ValueError("replay changed its copied original inputs or expectations")
 
     def native_http_replay(self, candidate):
-        fallback = self.run.state / "native-http-fallback.log"
-        fallback.unlink(missing_ok=True)
         environment = dict(self.run.env,
-            CRON_PERSON_GO_REFERENCE=str(self.run.state / "absent-http-go-reference"),
-            RUST_ANYTHING_FALLBACK_LOG=str(fallback))
+            CRON_PERSON_GO_REFERENCE=str(self.run.state / "absent-http-go-reference"))
+        # HTTP replay overrides FALLBACK_LOG with its own server-owned trap.
+        # validate_http_replay requires that actual measurement for all 337
+        # requests; an unrelated outer file is neither created nor evidence.
         self.replay("native-http-replay", candidate, environment, native=True)
-        if not fallback.exists() or fallback.read_bytes():
-            raise ValueError("native HTTP replay did not measure zero Go fallbacks")
 
     def process_consumer(self, reference, candidate):
         if reference is None or candidate is None:
@@ -419,28 +465,40 @@ class Qualification(DASHBOARD.Qualification):
         details = self.command("coverage-functions", [*arguments, "--show-functions",
             "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *filenames])
         details = compiler_function_details(details.decode())
-        diagnostic = missing_alias_samples(report, details, sources, ROOT)
+        missing = missing_alias_functions(report, details, sources, ROOT)
+        diagnostic = {"missing_instantiations": len(missing), "queries": [],
+            "accounting": "Exact raw JSON symbol/filename bindings and primary geometry; "
+                "LLVM show mapped/zero/nonzero line rows, never rounded execution totals"}
         show_arguments = list(arguments)
         show_arguments[1] = "show"
-        for sample in diagnostic["samples"]:
-            name = "coverage-alias-show-" + sample["category"]
+        for start in range(0, len(missing), 32):
+            batch = missing[start:start + 32]
+            name = "coverage-alias-show-" + str(start // 32)
             # show discovers exact mapping filenames when no source paths
             # are supplied. report normalizes those paths and ignores name
             # filters, so it cannot supply the missing alias evidence.
-            argv = [*show_arguments, "--name-regex=^" + re.escape(sample["symbol"]) + "$",
+            expression = "^(" + "|".join(re.escape(item["symbol"]) for item in batch) + ")$"
+            argv = [*show_arguments, "--name-regex=" + expression,
                 "--show-instantiations=false", "--show-expansions=false",
                 "--show-line-counts=true", "--show-regions=false", "--use-color=false"]
-            sample["query"] = {"name": name, "argv": list(map(str, argv)), "timeout_seconds": 30,
+            diagnostic["queries"].append({"name": name, "argv": list(map(str, argv)),
+                "functions": batch, "timeout_seconds": 30,
                 "phase": name + "-phase.json", "output": name + ".log",
-                "partial_output_on_timeout": name + "-timeout.log"}
+                "partial_output_on_timeout": name + "-timeout.log"})
         # Keep planned argv even if a timeout prevents Run.command's receipt.
         self.write("coverage-alias-diagnostic.json", diagnostic)
-        for sample in diagnostic["samples"]:
-            query = sample["query"]
-            self.check(query["name"], lambda query=query: self.command(
-                query["name"], query["argv"], timeout=query["timeout_seconds"]))
-        # Diagnostic output is retained for a later verified accounting repair;
-        # missing alias line details still fail strict raw-file reconstruction.
+        views = []
+        for query in diagnostic["queries"]:
+            def read_views(query=query):
+                output = self.command(query["name"], query["argv"], timeout=query["timeout_seconds"])
+                parsed, evidence = compiler_function_views(output.decode(), query["functions"])
+                details.update(parsed)
+                views.extend(evidence)
+            self.check(query["name"], read_views)
+        self.write("coverage-alias-lines.json", views)
+        # Every raw compiler filename must reconstruct against the complete
+        # export before any alias denominator can be merged. Missing, timed out
+        # or malformed views stay failures and cannot become canonical totals.
         summary = application_summary(report, details, sources, ROOT)
         summary.update(objects=list(map(str, binaries)), profile_files=len(profiles), limits=LIMITS)
         summary["llvm"] = self.command("coverage-llvm-version", [llvm / "llvm-cov", "--version"]).decode().strip()
