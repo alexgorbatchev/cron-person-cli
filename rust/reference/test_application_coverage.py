@@ -4,6 +4,8 @@ Synthetic LLVM records test the accounting boundary only. Python subprocesses te
 supervision; neither is replacement evidence for application behavior or coverage.
 """
 
+import copy
+import gzip
 import importlib.util
 import json
 import os
@@ -14,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -33,11 +36,212 @@ def llvm_fixture(rows):
         }})
         functions.append({"name": name, "count": int(covered > 0),
             "filenames": [str(path)], "regions": [[1, 1, lines, 2, int(covered > 0), 0, 0, 0]]})
-        details[path, name] = {"count": lines, "covered": covered}
+        details[str(path), name] = {"count": lines, "covered": covered}
     return {"data": [{"files": files, "functions": functions}]}, details
 
 
 class ApplicationCoverageContracts(unittest.TestCase):
+    def test_exact_aliases_reconstruct_before_conservative_source_merge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rust/app/src/cli.rs"
+            source.parent.mkdir(parents=True)
+            (root / "rust/app/tests").mkdir()
+            source.write_text("fn production() {}\n" * 14)
+            alias = root / "rust/app/tests/../src/cli.rs"
+            report, details = llvm_fixture([(source, 10, 7), (alias, 10, 2)])
+            # A definition present only in the alias stays uncovered. Covered
+            # instantiations of another definition cannot erase it or its lines.
+            second = report["data"][0]["files"][1]["summary"]
+            second["lines"]["count"] += 4
+            second["functions"]["count"] += 1
+            report["data"][0]["functions"].append({"name": "alias_only", "count": 0,
+                "filenames": [str(alias)], "regions": [[11, 1, 14, 2, 0, 0, 0, 0]]})
+            details[str(alias), "alias_only"] = {"count": 4, "covered": 0}
+            summary = COVERAGE.application_summary(report, details, [source], root)
+            self.assertEqual(summary["groups"]["first_party"]["lines"]["count"], 14)
+            self.assertEqual(summary["groups"]["first_party"]["lines"]["covered"], 7)
+            self.assertEqual(summary["groups"]["first_party"]["functions"]["count"], 2)
+            self.assertEqual(summary["files"]["rust/app/src/cli.rs"]["uncovered_functions"], [[11, 1]])
+            self.assertEqual(set(summary["compiler_mappings"]), {str(source), str(alias)})
+            with self.assertRaisesRegex(ValueError, "below 90"):
+                COVERAGE.LINUX.enforce(summary)
+            missing = dict(details)
+            del missing[str(alias), "symbol_1"]
+            with self.assertRaisesRegex(ValueError, "missing exact LLVM function detail"):
+                COVERAGE.application_summary(report, missing, [source], root)
+            bad = copy.deepcopy(report)
+            bad["data"][0]["files"][1]["summary"]["lines"]["covered"] += 1
+            with self.assertRaisesRegex(ValueError, "reconstruction differs"):
+                COVERAGE.application_summary(bad, details, [source], root)
+            bad = copy.deepcopy(report)
+            bad["data"][0]["functions"][1]["regions"][0][3] += 1
+            with self.assertRaisesRegex(ValueError, "incompatible compiler alias definition"):
+                COVERAGE.application_summary(bad, details, [source], root)
+
+    def test_alias_execution_merges_but_missing_and_foreign_sources_do_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rust/app/src/output.rs"
+            source.parent.mkdir(parents=True)
+            (root / "rust/app/tests").mkdir()
+            source.write_text("fn production() {}\n" * 10)
+            alias = root / "rust/app/tests/../src/output.rs"
+            foreign = root / "foreign/rust/app/src/output.rs"
+            report, details = llvm_fixture([(source, 10, 0), (alias, 10, 8), (foreign, 10, 10)])
+            summary = COVERAGE.application_summary(report, details, [source], root)
+            self.assertEqual(summary["groups"]["first_party"]["lines"]["count"], 10)
+            self.assertEqual(summary["groups"]["first_party"]["lines"]["covered"], 8)
+            self.assertEqual(summary["groups"]["first_party"]["functions"]["covered"], 1)
+            self.assertEqual(summary["other_mapped_files"], [str(foreign)])
+            report["data"][0]["files"] = [report["data"][0]["files"][2]]
+            with self.assertRaisesRegex(ValueError, "missing production mappings"):
+                COVERAGE.application_summary(report, details, [source], root)
+
+    def test_function_details_keep_exact_r1_compiler_aliases_and_reject_duplicates(self):
+        canonical = "/home/runner/work/cron-person-cli/cron-person-cli/rust/app/src/cli.rs"
+        alias = canonical.replace("/src/", "/tests/../src/")
+        # Same raw symbol may occur in separate LLVM files. Resolving first
+        # conflates these two valid instantiations and loses their line evidence.
+        text = (f"File '{canonical}':\nName Regions Miss Cover Lines Miss Cover\n"
+                "symbol 4 0 100.00% 3 0 100.00%\nTOTAL 4 0 100.00% 3 0 100.00%\n\n"
+                f"File '{alias}':\nName Regions Miss Cover Lines Miss Cover\n"
+                "symbol 4 4 0.00% 3 3 0.00%\nTOTAL 4 4 0.00% 3 3 0.00%\n")
+        details = COVERAGE.compiler_function_details(text)
+        self.assertEqual(details[canonical, "symbol"], {"count": 3, "covered": 3})
+        self.assertEqual(details[alias, "symbol"], {"count": 3, "covered": 0})
+        with self.assertRaisesRegex(ValueError, "duplicate exact LLVM function detail"):
+            COVERAGE.compiler_function_details(text + text)
+
+    def test_export_requests_alias_function_details_and_retains_complete_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rust/app/src/cli.rs"
+            source.parent.mkdir(parents=True)
+            (root / "rust/app/tests").mkdir()
+            source.write_text("fn production() {}\n")
+            alias = root / "rust/app/tests/../src/cli.rs"
+            report, _ = llvm_fixture([(source, 1, 1), (alias, 1, 0)])
+
+            class FixtureQualification(COVERAGE.Qualification):
+                def command(self, name, argv, timeout=900, env=None):
+                    if name == "coverage-sysroot":
+                        return str(root / "sysroot").encode()
+                    if name == "coverage-export":
+                        output = json.dumps(report).encode()
+                        (self.run.state / "coverage-export.log").write_bytes(output)
+                        return output
+                    if name == "coverage-functions":
+                        self.requested_filenames = [str(arg) for arg in argv]
+                        # Match the observed LLVM boundary: source arguments
+                        # select exact filenames, not their canonical aliases.
+                        selected = []
+                        for index, path in enumerate((source, alias)):
+                            if str(path) in argv:
+                                missed = index
+                                percent = "100.00%" if not missed else "0.00%"
+                                selected.append(f"File '{path}':\nsymbol_{index} 1 {missed} {percent} 1 {missed} {percent}\n")
+                        return "\n".join(selected).encode()
+                    if name == "coverage-llvm-version":
+                        return b"LLVM fixture: accounting boundary only"
+                    if name != "coverage-merge":
+                        raise AssertionError(f"unexpected command: {name}")
+                    return b""
+
+            qualification = FixtureQualification(root / "evidence", root / "tool")
+            scratch = root / "profiles"
+            scratch.mkdir()
+            (scratch / "child.profraw").write_bytes(b"profile fixture: not native evidence")
+            binary = root / "binary"
+            binary.write_bytes(b"object fixture: not executable")
+            with patch.object(COVERAGE, "ROOT", root):
+                qualification.export(scratch, {"fixture": binary}, [source])
+            self.assertIn(str(alias), qualification.requested_filenames)
+            saved = json.loads((qualification.run.state / "coverage-summary.json").read_text())
+            self.assertEqual(saved["groups"]["first_party"]["lines"]["count"], 1)
+            self.assertEqual(len(saved["compiler_mappings"]), 2)
+            retained = gzip.decompress((qualification.run.state / "coverage.json.gz").read_bytes())
+            self.assertEqual(json.loads(retained), report)
+
+    def test_r1_http_schema_requires_full_replay_and_both_zero_fallback_measurements(self):
+        result = {"build": ["bun", "http-run.mjs", "cron-person", "{port}"],
+            "passed": 337, "total": 337, "skipped": 0, "failures": [],
+            "fallback": {"cases": 0, "total": 337, "rate": 0.0, "names": []},
+            "report": "owned/rust/app-cases/replay-report.md"}
+        COVERAGE.validate_http_replay(result, native=True)
+        original = dict(result, fallback=None)
+        COVERAGE.validate_http_replay(original, native=False)
+        with self.assertRaises(ValueError):
+            COVERAGE.validate_http_replay(result, native=False)
+        for key, value in (("passed", 336), ("total", 336), ("skipped", 1), ("skipped", False),
+                           ("failures", ["changed bytes"]), ("failures", None), ("fallback", None)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                COVERAGE.validate_http_replay(dict(result, **{key: value}), native=True)
+        for key, value in (("cases", 1), ("cases", False), ("total", 0), ("total", 336),
+                           ("rate", 0.01), ("names", ["fallback-case"]), ("names", None)):
+            with self.subTest(fallback_key=key, value=value), self.assertRaises(ValueError):
+                COVERAGE.validate_http_replay(dict(result, fallback=dict(result["fallback"],
+                    **{key: value})), native=True)
+        for key in result["fallback"]:
+            fallback = dict(result["fallback"])
+            del fallback[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                COVERAGE.validate_http_replay(dict(result, fallback=fallback), native=True)
+
+        class FixtureQualification(COVERAGE.Qualification):
+            measurement = b""
+
+            def replay(self, name, executable, environment=None, native=False):
+                self.assert_native = native
+                COVERAGE.validate_http_replay(result, native)
+                if self.measurement is not None:
+                    Path(environment["RUST_ANYTHING_FALLBACK_LOG"]).write_bytes(self.measurement)
+
+        with tempfile.TemporaryDirectory() as directory:
+            qualification = FixtureQualification(Path(directory) / "evidence", Path(directory) / "tool")
+            qualification.native_http_replay(Path(directory) / "candidate")
+            self.assertTrue(qualification.assert_native)
+            for measurement in (b"actual-fallback\n", None):
+                qualification.measurement = measurement
+                with self.subTest(measurement=measurement), self.assertRaisesRegex(ValueError, "zero Go fallbacks"):
+                    qualification.native_http_replay(Path(directory) / "candidate")
+
+    def test_http_replay_keeps_original_corpus_and_failed_reports(self):
+        result = {"passed": 337, "total": 337, "skipped": 0, "failures": [],
+            "fallback": {"cases": 0, "total": 337, "rate": 0.0, "names": []}}
+
+        class FixtureQualification(COVERAGE.Qualification):
+            change_corpus = False
+
+            def command(self, name, argv, timeout=900, env=None):
+                copied = Path(argv[3]) / "rust/app-cases"
+                (copied / "replay-report.md").write_text("actual boundary report\n")
+                if self.change_corpus:
+                    (copied / "case.toml").write_text("changed expectation\n")
+                output = json.dumps(result).encode()
+                (self.run.state / (name + ".log")).write_bytes(output + b"\n--- stderr ---\n")
+                return output
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline = root / "baseline"
+            baseline.mkdir()
+            (baseline / "case.toml").write_text("original expectation\n")
+            (root / ".tmp").mkdir()
+            qualification = FixtureQualification(root / "evidence", root / "tool")
+            with patch.object(COVERAGE, "ROOT", root), patch.object(COVERAGE.DASHBOARD, "BASELINE", baseline):
+                with self.assertRaisesRegex(RuntimeError, "identity was not verified"):
+                    qualification.replay("unverified", root / "candidate", native=True)
+                qualification.tool_valid = True
+                qualification.replay("native", root / "candidate", native=True)
+                self.assertEqual((baseline / "case.toml").read_text(), "original expectation\n")
+                qualification.change_corpus = True
+                with self.assertRaisesRegex(ValueError, "changed its copied original"):
+                    qualification.replay("changed", root / "candidate", native=True)
+                self.assertEqual(json.loads((qualification.run.state / "changed-result.json").read_bytes()), result)
+                self.assertEqual((qualification.run.state / "changed-report.md").read_text(), "actual boundary report\n")
+                self.assertEqual(list((root / ".tmp").iterdir()), [])
+
     def test_uncovered_front_door_cannot_be_masked_by_covered_dependencies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

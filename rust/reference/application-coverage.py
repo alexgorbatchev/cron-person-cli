@@ -10,6 +10,7 @@ import gzip
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import shutil
 import signal
 import tempfile
@@ -48,28 +49,147 @@ def source_scope(root=ROOT):
     return sources
 
 
+def source_identity(filename, root):
+    path = Path(filename)
+    return (path if path.is_absolute() else root / path).resolve()
+
+
+def compiler_function_details(text):
+    """Keep exact compiler filenames until each LLVM file has reconstructed."""
+    result, filename, block = {}, None, []
+
+    def finish():
+        for (_path, name), detail in LINUX.function_report("".join(block)).items():
+            key = filename, name
+            if key in result:
+                raise ValueError(f"duplicate exact LLVM function detail: {key}")
+            result[key] = detail
+
+    for line in text.splitlines(keepends=True):
+        if line.startswith("File '") and line.rstrip("\r\n").endswith("':"):
+            finish()
+            filename, block = line.rstrip("\r\n")[6:-2], []
+        block.append(line)
+    finish()
+    return result
+
+
+def compiler_groups(functions, filename, details):
+    # LLVM groups generic instantiations at their first definition location. Do
+    # this separately for each exact filename before canonical source merging.
+    groups = {}
+    for function in functions:
+        expanded = {row[6] for row in function["regions"] if row[7] == 1}
+        primary = next((index for index in range(len(function["filenames"]))
+                        if index not in expanded), None)
+        if primary is None or function["filenames"][primary] != filename:
+            continue
+        regions = [row for row in function["regions"] if row[5] == primary]
+        if not regions:
+            raise ValueError(f"function missing its primary region: {function['name']}")
+        detail = details.get((filename, function["name"]))
+        if detail is None:
+            raise ValueError(f"missing exact LLVM function detail: {filename}: {function['name']}")
+        group = groups.setdefault(tuple(regions[0][:2]), {
+            "lines": {"count": 0, "covered": 0}, "covered": False, "mappings": set()})
+        for name in ("count", "covered"):
+            group["lines"][name] = max(group["lines"][name], detail[name])
+        group["covered"] |= function["count"] > 0
+        group["mappings"].add(tuple(tuple(row[:4] + row[7:]) for row in regions))
+    return groups
+
+
 def application_summary(report, details, sources, root=ROOT):
-    # Reconstruct LLVM's own definition-group totals before excluding any inline
-    # cfg(test) ranges. Dependencies, tests and macro mappings remain in the export.
-    summary = LINUX.coverage_summary(report, details, sources, {}, root)
-    summary["scope"] = "all compiled rust/app/src production source, including main, dispatch and fallback"
-    summary["groups"] = {"first_party": summary["groups"]["first_party"]}
     selected = set(sources)
-    summary["other_mapped_files"] = sorted({item["filename"] for data in report["data"]
-        for item in data["files"] if Path(item["filename"]).resolve() not in selected})
-    summary["compiler_filenames"] = {str(path.relative_to(root)): sorted({item["filename"]
-        for data in report["data"] for item in data["files"]
-        if Path(item["filename"]).resolve() == path}) for path in sources}
+    files, functions, aliases = {}, [], {path: [] for path in sources}
+    for data in report["data"]:
+        functions.extend(data["functions"])
+        for item in data["files"]:
+            filename = item["filename"]
+            if filename in files:
+                raise ValueError(f"duplicate exact coverage file: {filename}")
+            files[filename] = item
+            path = source_identity(filename, root)
+            if path in selected:
+                aliases[path].append(filename)
+    missing = [str(path) for path, names in aliases.items() if not names]
+    if missing:
+        raise ValueError(f"missing production mappings: {missing}")
+    summary = {"files": {}, "excluded": {}, "platform": "Linux x64", "threshold": 90,
+        "scope": "all compiled rust/app/src production source, including main, dispatch and fallback",
+        "compiler_mappings": {}, "compiler_filenames": {}}
+    for path in sources:
+        merged = {}
+        for filename in sorted(aliases[path]):
+            groups = compiler_groups(functions, filename, details)
+            totals = LINUX.group_totals(groups)
+            for metric in ("lines", "functions"):
+                expected = {key: files[filename]["summary"][metric][key] for key in ("count", "covered")}
+                if totals[metric] != expected:
+                    raise ValueError(f"LLVM summary reconstruction differs: {filename}: {metric}")
+            summary["compiler_mappings"][filename] = {
+                "source": str(path.relative_to(root)), "reconstructed": totals}
+            for location, group in groups.items():
+                previous = merged.get(location)
+                if previous is None:
+                    merged[location] = {**group, "lines": dict(group["lines"])}
+                else:
+                    if (previous["mappings"] != group["mappings"]
+                            or previous["lines"]["count"] != group["lines"]["count"]):
+                        raise ValueError(f"incompatible compiler alias definition: {path}: {location}")
+                    # The greatest per-definition covered-line count is a lower
+                    # bound on coverage across aliases; never add denominators.
+                    previous["lines"]["covered"] = max(
+                        previous["lines"]["covered"], group["lines"]["covered"])
+                    previous["covered"] |= group["covered"]
+        tests = LINUX.test_lines(path.read_text(encoding="utf-8"))
+        production = {loc: group for loc, group in merged.items() if loc[0] not in tests}
+        totals = LINUX.group_totals(production)
+        if not totals["lines"]["count"] or not totals["functions"]["count"]:
+            raise ValueError(f"no production mappings outside tests: {path}")
+        name = str(path.relative_to(root))
+        summary["files"][name] = {**totals, "excluded_test_lines": sorted(tests),
+            "sha256": DASHBOARD.digest(path),
+            "partly_uncovered_functions": [list(loc) for loc, group in production.items()
+                if group["lines"]["covered"] < group["lines"]["count"]],
+            "uncovered_functions": [list(loc) for loc, group in production.items() if not group["covered"]]}
+        summary["compiler_filenames"][name] = sorted(aliases[path])
+    totals = {}
+    for metric in ("lines", "functions"):
+        count = sum(item[metric]["count"] for item in summary["files"].values())
+        covered = sum(item[metric]["covered"] for item in summary["files"].values())
+        totals[metric] = {"count": count, "covered": covered, "percent": covered * 100 / count}
+    summary["groups"] = {"first_party": totals}
+    summary["other_mapped_files"] = sorted(set(files) - set(summary["compiler_mappings"]))
     summary["filename_resolution"] = (
-        "Compiler filenames and source inventory use Path.resolve from the repository root; "
-        "no basename, suffix, or foreign-checkout substitution is used. Missing mappings "
-        "and duplicate canonical aliases fail LLVM reconstruction.")
+        "Every exact application compiler filename reconstructs before Path.resolve source merging. "
+        "No basename, suffix, or foreign-checkout substitution is used. Same-location alias "
+        "definitions must retain identical count-free primary regions and line denominators; "
+        "covered lines use their conservative maximum and function execution uses logical OR. "
+        "Unique uncovered alias definitions remain in the denominator.")
     summary["attribution"] = (
         "The complete export retains test, dependency, generated and macro mappings. "
         "Only application src definition groups form this independent denominator; "
         "every inventoried application file must map and reconstruct exactly. "
         "Build scripts are build-tool source, outside the linked application scope.")
     return summary
+
+
+def validate_http_replay(result, native):
+    if (any(type(result.get(key)) is not int for key in ("total", "passed", "skipped"))
+            or result["total"] != DASHBOARD.REQUESTS or result["passed"] != DASHBOARD.REQUESTS
+            or result["skipped"] != 0 or result.get("failures") != []):
+        raise ValueError("unchanged 337-request HTTP replay did not pass in full")
+    fallback = result.get("fallback")
+    if native:
+        if (not isinstance(fallback, dict) or type(fallback.get("cases")) is not int
+                or fallback["cases"] != 0 or type(fallback.get("total")) is not int
+                or fallback["total"] != DASHBOARD.REQUESTS
+                or type(fallback.get("rate")) not in (int, float) or fallback["rate"] != 0
+                or fallback.get("names") != []):
+            raise ValueError("native HTTP replay did not report all 337 cases with zero fallback")
+    elif fallback is not None:
+        raise ValueError("fresh Go HTTP replay unexpectedly reported fallback measurement")
 
 
 def retain_profiles(state, scratch):
@@ -133,13 +253,43 @@ class Qualification(DASHBOARD.Qualification):
             raise ValueError("CLI replay prerequisite executable did not build")
         return self.cli.replay(name, executable, native)
 
+    def replay(self, name, executable, environment=None, native=False):
+        if not self.tool_valid:
+            raise RuntimeError("replay tool identity was not verified")
+        if executable is None:
+            raise ValueError("HTTP replay prerequisite executable did not build")
+        # Keep the dashboard corpus isolation, but validate the native app's
+        # measured fallback report separately from the genuine Go observation.
+        with tempfile.TemporaryDirectory(prefix="application-http-replay-", dir=ROOT / ".tmp") as directory:
+            project = Path(directory)
+            copied = project / "rust/app-cases"
+            shutil.copytree(DASHBOARD.BASELINE, copied)
+            before = {str(path.relative_to(copied)): DASHBOARD.digest(path)
+                for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
+            build = shlex.join(["bun", str(ROOT / "rust/reference/http-run.mjs"), str(executable), "{port}"])
+            try:
+                output = self.command(name, [self.tool, "app", "replay", project, "--build", build, "--json"],
+                    timeout=600, env=environment)
+                validate_http_replay(json.loads(output), native)
+            finally:
+                output = self.stdout(name)
+                if output:
+                    (self.run.state / (name + "-result.json")).write_bytes(output)
+                report = copied / "replay-report.md"
+                if report.exists():
+                    shutil.copyfile(report, self.run.state / (name + "-report.md"))
+                after = {str(path.relative_to(copied)): DASHBOARD.digest(path)
+                    for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
+                if before != after:
+                    raise ValueError("replay changed its copied original inputs or expectations")
+
     def native_http_replay(self, candidate):
         fallback = self.run.state / "native-http-fallback.log"
         fallback.unlink(missing_ok=True)
         environment = dict(self.run.env,
             CRON_PERSON_GO_REFERENCE=str(self.run.state / "absent-http-go-reference"),
             RUST_ANYTHING_FALLBACK_LOG=str(fallback))
-        self.replay("native-http-replay", candidate, environment)
+        self.replay("native-http-replay", candidate, environment, native=True)
         if not fallback.exists() or fallback.read_bytes():
             raise ValueError("native HTTP replay did not measure zero Go fallbacks")
 
@@ -228,9 +378,13 @@ class Qualification(DASHBOARD.Qualification):
         (self.run.state / "coverage.json.gz").write_bytes(gzip.compress(raw, mtime=0))
         (self.run.state / "coverage-export.log").unlink()
         arguments[1] = "report"
+        report = json.loads(raw)
+        filenames = sorted({item["filename"] for data in report["data"] for item in data["files"]
+            if source_identity(item["filename"], ROOT) in set(sources)})
+        self.write("coverage-function-filenames.json", filenames)
         details = self.command("coverage-functions", [*arguments, "--show-functions",
-            "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *sources])
-        summary = application_summary(json.loads(raw), LINUX.function_report(details.decode()), sources)
+            "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *filenames])
+        summary = application_summary(report, compiler_function_details(details.decode()), sources, ROOT)
         summary.update(objects=list(map(str, binaries)), profile_files=len(profiles), limits=LIMITS)
         summary["llvm"] = self.command("coverage-llvm-version", [llvm / "llvm-cov", "--version"]).decode().strip()
         self.write("coverage-summary.json", summary)
