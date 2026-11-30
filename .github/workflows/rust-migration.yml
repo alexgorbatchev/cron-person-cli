@@ -17,9 +17,9 @@ on:
         type: boolean
         default: false
       verifier_phase:
-        description: Select focused verifier regressions or complete paired replay
+        description: Select verifier network regressions, focused checks or complete paired replay
         type: choice
-        options: [focused, full]
+        options: [network, focused, full]
         default: full
       application_coverage_only:
         description: Measure all assembled application production source with genuine Go and Rust consumers

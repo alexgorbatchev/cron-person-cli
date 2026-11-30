@@ -8,6 +8,8 @@ from pathlib import Path
 
 
 INPUTS = Path(__file__).resolve().parents[1] / "tests/yaml_boundaries.inputs.jsonl"
+REVIEW_INPUTS = INPUTS.with_name("yaml_review_boundaries.inputs.jsonl")
+REVIEW_INPUT_SHA256 = "301d2763d3491c782bc0023b6750a0d09b5bc318aba37a51140bd334d18c7313"
 
 
 def generate_cases():
@@ -90,13 +92,30 @@ def cases():
     return [json.loads(line) for line in INPUTS.read_text(encoding="utf-8").split("\n") if line]
 
 
-def record(output, build, candidate, q):
+def review_cases():
+    data = REVIEW_INPUTS.read_bytes()
+    if hashlib.sha256(data).hexdigest() != REVIEW_INPUT_SHA256:
+        raise RuntimeError("YAML review input bytes differ from the retained proposals")
+    return [json.loads(line) for line in data.decode("utf-8").split("\n") if line]
+
+
+def record(output, build, candidate, q, *, review=False):
     output.mkdir(parents=True, exist_ok=False)
-    corpus = cases()
+    path = REVIEW_INPUTS if review else INPUTS
+    corpus = review_cases() if review else cases()
     def write(name, rows):
         (output / name).write_text("".join(json.dumps(row, ensure_ascii=True, sort_keys=True,
                                                    separators=(",", ":")) + "\n" for row in rows), encoding="utf-8")
-    write("inputs.jsonl", corpus)
+    if review:
+        (output / "inputs.jsonl").write_bytes(path.read_bytes())
+    else:
+        write("inputs.jsonl", corpus)
+    provenance = {"go": build["receipt"], "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                  "inputs_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    if review:
+        provenance.update(candidate_sha256=hashlib.sha256(Path(candidate[0]).read_bytes()).hexdigest(),
+                          qualify_sha256=hashlib.sha256(Path(q["__file__"]).read_bytes()).hexdigest())
+    (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     outputs = []
     for label, command in [("original-1", [build["binary"]]), ("original-2", [build["binary"]]), ("candidate", candidate)]:
         outputs.append(q["invoke"](command, corpus, base_environment=build.get("environment"), evidence=output / (label + "-transport")))
@@ -104,7 +123,4 @@ def record(output, build, candidate, q):
     summary = {"cases": len(corpus), "differences": [case["id"] for case, a, b in zip(corpus, outputs[0], outputs[2], strict=True) if a != b],
                "unstable_originals": [case["id"] for case, a, b in zip(corpus, outputs[0], outputs[1], strict=True) if a != b], "ordering_waivers": []}
     (output / "diff.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    provenance = {"go": build["receipt"], "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                  "inputs_sha256": hashlib.sha256(INPUTS.read_bytes()).hexdigest()}
-    (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     return summary

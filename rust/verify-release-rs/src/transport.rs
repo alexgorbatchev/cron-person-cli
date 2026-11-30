@@ -504,6 +504,7 @@ struct Wire {
     writing: bool,
     truncated: bool,
     tls_epoch: u64,
+    tunnel_task: Option<tokio::task::JoinHandle<Result<(), hyper::Error>>>,
 }
 impl Trace {
     fn new(context: ConnectionContext) -> Self {
@@ -513,6 +514,7 @@ impl Trace {
             writing: false,
             truncated: false,
             tls_epoch: 0,
+            tunnel_task: None,
         })))
     }
     fn context(&self) -> ConnectionContext {
@@ -845,10 +847,46 @@ impl Stream {
         }
     }
 }
-struct ConnectionTask(tokio::task::JoinHandle<Result<(), hyper::Error>>);
+struct ConnectionTask {
+    trace: Trace,
+}
+impl ConnectionTask {
+    fn new(trace: Trace, task: tokio::task::JoinHandle<Result<(), hyper::Error>>) -> Self {
+        trace
+            .0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .tunnel_task = Some(task);
+        Self { trace }
+    }
+    async fn finish(self) {
+        let task = self
+            .trace
+            .0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .tunnel_task
+            .take();
+        if let Some(task) = task {
+            task.abort();
+            // Awaiting cancellation also waits for the driver's socket to drop.
+            // Merely aborting leaves it alive while this current-thread runtime
+            // is idle between blocking API calls.
+            let _ = task.await;
+        }
+    }
+}
 impl Drop for ConnectionTask {
     fn drop(&mut self) {
-        self.0.abort();
+        if let Some(task) = &self
+            .trace
+            .0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .tunnel_task
+        {
+            task.abort();
+        }
     }
 }
 impl HyperRead for Stream {
@@ -1264,7 +1302,7 @@ impl Service<Uri> for Route {
                 .allow_spaces_after_header_name_in_responses(true)
                 .handshake(socket)
                 .await?;
-            let task = ConnectionTask(tokio::spawn(connection.with_upgrades()));
+            let task = ConnectionTask::new(trace.clone(), tokio::spawn(connection.with_upgrades()));
             let authority = Endpoint::uri(&uri).to_string();
             let mut request = Request::builder()
                 .method(http::Method::CONNECT)
@@ -1322,7 +1360,7 @@ impl Service<Uri> for Route {
             }
             let stream = hyper::upgrade::on(&mut response).await?;
             // The upgrade owns the socket; abort only the completed HTTP driver.
-            drop(task);
+            task.finish().await;
             Ok(Stream::wrap(stream, false, trace, Capture::Tls))
         })
     }
@@ -1511,7 +1549,19 @@ impl Client {
         let result = self
             .runtime
             .block_on(REQUEST_ATTEMPTS.scope(attempts.clone(), async {
-                tokio::time::timeout_at(deadline, self.inner.request(request)).await
+                let result = tokio::time::timeout_at(deadline, self.inner.request(request)).await;
+                if !matches!(&result, Ok(Ok(_))) {
+                    let traces: Vec<_> = attempts
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .iter()
+                        .filter_map(|slot| slot.lock().unwrap_or_else(|p| p.into_inner()).clone())
+                        .collect();
+                    for trace in traces {
+                        ConnectionTask { trace }.finish().await;
+                    }
+                }
+                result
             }));
         let trace = captured
             .connection_metadata()

@@ -225,7 +225,7 @@ def require_timezone_replay(directory, expected):
     HISTORY.validate_identity(expected)
     original = json.loads((directory / "provenance.json").read_text())
     for relative in (None, "review-boundaries", "yaml-boundaries", "network-boundaries",
-                     "gzip-boundaries", "gzip-window-boundaries"):
+                     "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries"):
         receipt = original if relative is None else json.loads(
             (directory / relative / "provenance.json").read_text())["go"]
         HISTORY.validate_identity(receipt.get("timezone_build"))
@@ -300,15 +300,22 @@ def yaml_module():
     return module
 
 
-def require_yaml(directory, sources):
+def require_yaml(directory, sources, *, review=False, candidate_sha256=None):
     """Bind raw YAML encodings and complete replies to the independent inputs."""
     module = yaml_module()
+    expected_inputs = module.review_cases() if review else module.cases()
+    input_name = "rust/verify-release-rs/tests/" + ("yaml_review_boundaries.inputs.jsonl" if review else "yaml_boundaries.inputs.jsonl")
+    count = 25 if review else 94
     inputs = read_records(directory / "inputs.jsonl")
-    if inputs != module.cases() or inputs != module.generate_cases():
+    if inputs != expected_inputs or (not review and inputs != module.generate_cases()):
         raise RuntimeError("YAML inputs differ from the frozen independent corpus")
     ids = [row["id"] for row in inputs]
-    other_ids = {row["id"] for row in REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))}
-    if len(ids) != 94 or len(set(ids)) != 94 or set(ids) & other_ids:
+    other_ids = {row["id"] for row in (
+        REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
+        + REPLAY.review_module().network_cases(vars(REPLAY))
+        + REPLAY.gzip_module().cases() + REPLAY.gzip_module().window_cases()
+        + (module.cases() if review else module.review_cases()))}
+    if len(ids) != count or len(set(ids)) != count or set(ids) & other_ids:
         raise RuntimeError("YAML inputs have missing, repeated or overlapping IDs")
     outputs = [read_records(directory / name) for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl")]
     if any([row["id"] for row in rows] != ids for rows in outputs):
@@ -317,7 +324,7 @@ def require_yaml(directory, sources):
     unstable = [case["id"] for case, a, b in zip(inputs, first, second, strict=True) if a != b]
     differences = [case["id"] for case, a, b in zip(inputs, first, candidate, strict=True) if a != b]
     if json.loads((directory / "diff.json").read_text()) != {
-            "cases": 94, "differences": differences, "unstable_originals": unstable, "ordering_waivers": []}:
+            "cases": count, "differences": differences, "unstable_originals": unstable, "ordering_waivers": []}:
         raise RuntimeError("YAML summary differs from complete observations")
     provenance = json.loads((directory / "provenance.json").read_text())
     expected = {name: sources[name] for name in (
@@ -326,7 +333,10 @@ def require_yaml(directory, sources):
     if (provenance.get("go", {}).get("sources") != expected
             or len(provenance.get("go", {}).get("binary_sha256", "")) != 64
             or provenance.get("generator_sha256") != sources["rust/verify-release-rs/reference/yaml_boundaries.py"]
-            or provenance.get("inputs_sha256") != sources["rust/verify-release-rs/tests/yaml_boundaries.inputs.jsonl"]):
+            or provenance.get("inputs_sha256") != sources[input_name]
+            or (review and (digest(directory / "inputs.jsonl") != sources[input_name]
+                            or not candidate_sha256 or provenance.get("candidate_sha256") != candidate_sha256
+                            or provenance.get("qualify_sha256") != sources["rust/verify-release-rs/reference/qualify.py"]))):
         raise RuntimeError("YAML Go/generator provenance is stale")
     if unstable or differences:
         raise RuntimeError(f"YAML boundaries: {len(unstable)} unstable originals, {len(differences)} native differences")
@@ -340,7 +350,8 @@ def require_network(directory, sources):
         raise RuntimeError("network inputs differ from the current independent corpus")
     ids = [row["id"] for row in inputs]
     other_ids = {row["id"] for row in (
-        REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY)) + yaml_module().cases())}
+        REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
+        + yaml_module().cases() + yaml_module().review_cases())}
     if len(ids) != 56 or len(set(ids)) != len(ids) or set(ids) & other_ids:
         raise RuntimeError("network inputs have missing, repeated or overlapping IDs")
     outputs = [read_records(directory / name) for name in (
@@ -377,7 +388,8 @@ def require_gzip(directory, sources, candidate_sha256, *, window=False):
     ids = [row["id"] for row in inputs]
     other_ids = {row["id"] for row in (
         REPLAY.cases() + REPLAY.review_module().cases(vars(REPLAY))
-        + yaml_module().cases() + REPLAY.review_module().network_cases(vars(REPLAY))
+        + yaml_module().cases() + yaml_module().review_cases()
+        + REPLAY.review_module().network_cases(vars(REPLAY))
         + (module.cases() if window else module.window_cases()))}
     if len(ids) != (1 if window else 38) or len(set(ids)) != len(ids) or set(ids) & other_ids:
         raise RuntimeError("gzip inputs have missing, repeated or overlapping IDs")
@@ -451,6 +463,10 @@ def qualify(evidence, *, phase="full"):
         run.check("fetch-locked-rust", cargo("fetch", "--locked"), 600, online)
         run.check("fetch-go-reference", ["go", "mod", "download"], 600, online)
         run.attempt("resolved-decoder-backend", lambda: retain_decoder_backend(run, cargo))
+        if phase == "network":
+            run.check("focused-network-tests", cargo("test", "--locked", "--offline", "--all-features",
+                      "--test", "network_contracts"), 900)
+            return run.failures
         run.check("format", cargo("fmt", "--all", "--", "--check"))
         run.check("strict-clippy", cargo("clippy", "--locked", "--offline", "--all-targets",
                   "--all-features", "--", "-D", "warnings"), 900)
@@ -471,6 +487,9 @@ def qualify(evidence, *, phase="full"):
         run.attempt("strict-replay-evidence", lambda: require_replay(run.state / "replay", before))
         run.attempt("strict-review-boundary-evidence", lambda: require_review(run.state / "replay/review-boundaries", before))
         run.attempt("strict-yaml-boundary-evidence", lambda: require_yaml(run.state / "replay/yaml-boundaries", before))
+        run.attempt("strict-yaml-review-boundary-evidence", lambda: require_yaml(
+            run.state / "replay/yaml-review-boundaries", before, review=True,
+            candidate_sha256=digest(binaries["verify-release-probe"]) if binaries is not None else None))
         run.attempt("strict-network-boundary-evidence", lambda: require_network(run.state / "replay/network-boundaries", before))
         run.attempt("strict-gzip-boundary-evidence", lambda: require_gzip(
             run.state / "replay/gzip-boundaries", before,
@@ -510,7 +529,7 @@ def require_lock(expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--phase", choices=("focused", "full"), default="full")
+    parser.add_argument("--phase", choices=("focused", "network", "full"), default="full")
     options = parser.parse_args()
     def cancel(number, _frame):
         raise Cancelled(f"verifier qualification cancelled by signal {number}")

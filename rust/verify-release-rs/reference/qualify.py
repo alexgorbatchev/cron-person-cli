@@ -852,7 +852,8 @@ def record(output: Path, *, candidate: list[str] | None = None):
             network = review_module().record_network(output / "network-boundaries", build, candidate, globals())
             gzip = gzip_module().record(output / "gzip-boundaries", build, candidate, globals())
             gzip_window = gzip_module().record(output / "gzip-window-boundaries", build, candidate, globals(), window=True)
-            extensions = [review, network, yaml, gzip, gzip_window]
+            yaml_review = yaml_module().record(output / "yaml-review-boundaries", build, candidate, globals(), review=True)
+            extensions = [review, network, yaml, gzip, gzip_window, yaml_review]
             if differences or unstable or any(item["differences"] or item["unstable_originals"] for item in extensions):
                 raise SystemExit("strict replay failed; complete replies retained")
 

@@ -137,6 +137,92 @@ class FixtureContracts(unittest.TestCase):
         corpus[0]["input"]["unexpected"] = "mutation"
         self.assertNotEqual(module.cases(vars(qualify)), corpus)
 
+    def test_yaml_review_is_an_immutable_separate_25_input_cohort(self):
+        module = qualify.yaml_module()
+        corpus = module.review_cases()
+        self.assertEqual(len(corpus), 25)
+        self.assertEqual(len({row["id"] for row in corpus}), 25)
+        self.assertEqual(qualify.sha(module.REVIEW_INPUTS), module.REVIEW_INPUT_SHA256)
+        other = (qualify.cases() + qualify.review_module().cases(vars(qualify))
+                 + module.cases() + qualify.review_module().network_cases(vars(qualify))
+                 + qualify.gzip_module().cases() + qualify.gzip_module().window_cases())
+        self.assertFalse({row["id"] for row in corpus} & {row["id"] for row in other})
+        corpus[0]["input"]["data"] = "AA=="
+        self.assertNotEqual(module.review_cases(), corpus)
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-input-pin-test-") as temporary:
+            changed = Path(temporary) / "inputs.jsonl"
+            changed.write_bytes(module.REVIEW_INPUTS.read_bytes() + b"\n")
+            with mock.patch.object(module, "REVIEW_INPUTS", changed):
+                with self.assertRaisesRegex(RuntimeError, "input bytes differ"):
+                    module.review_cases()
+
+    def test_yaml_review_records_real_python_transport_twice_without_source_expectations(self):
+        """Actual Python replies prove capture plumbing, never Go/Rust behavior."""
+        module = qualify.yaml_module()
+        source = (f"#!{sys.executable}\nimport json,os,sys\nfor line in sys.stdin:\n"
+                  " value=json.loads(line);print(json.dumps({'error':'first\\nsecond','stdout':'',"
+                  "'value':{'data':value['data'],'tz':os.environ['TZ']}}),flush=True)\n")
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-record-test-") as temporary:
+            root = Path(temporary)
+            program = root / "transport.py"
+            program.write_text(source)
+            program.chmod(0o700)
+            build = {"binary": str(program), "receipt": {"synthetic": "Python capture plumbing only"},
+                     "environment": dict(qualify.os.environ, TZ="UTC")}
+            directory = root / "replay"
+            summary = module.record(directory, build, [str(program)], vars(qualify), review=True)
+            self.assertEqual(summary, {"cases": 25, "differences": [], "unstable_originals": [], "ordering_waivers": []})
+            self.assertEqual((directory / "inputs.jsonl").read_bytes(), module.REVIEW_INPUTS.read_bytes())
+            original = (directory / "original-1.jsonl").read_bytes()
+            self.assertEqual(original, (directory / "original-2.jsonl").read_bytes())
+            self.assertEqual(original, (directory / "candidate.jsonl").read_bytes())
+            observed = [json.loads(line) for line in original.decode().split("\n") if line]
+            self.assertEqual([row["id"] for row in observed], [row["id"] for row in module.review_cases()])
+            self.assertEqual([row["reply"]["value"] for row in observed],
+                             [{"data": row["input"]["data"], "tz": "UTC"} for row in module.review_cases()])
+            proof = json.loads((directory / "provenance.json").read_text())
+            self.assertEqual(proof["go"], build["receipt"])
+            self.assertEqual(proof["candidate_sha256"], qualify.sha(program))
+            self.assertEqual(proof["qualify_sha256"], qualify.sha(Path(qualify.__file__)))
+            self.assertEqual(proof["generator_sha256"], qualify.sha(Path(module.__file__)))
+            self.assertEqual(proof["inputs_sha256"], module.REVIEW_INPUT_SHA256)
+            for name in ("original-1", "original-2", "candidate"):
+                receipt = json.loads((directory / (name + "-transport") / "transport.json").read_text())
+                self.assertEqual(receipt["argv"], [str(program)])
+                self.assertEqual(receipt["observations"], 25)
+                self.assertEqual(receipt["exit"], 0)
+                self.assertEqual(receipt["cleanup_errors"], [])
+
+    def test_yaml_review_preserves_real_failed_transport_and_partial_output(self):
+        """No recovery can convert an actual process failure into an original."""
+        module = qualify.yaml_module()
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-failure-test-") as temporary:
+            root = Path(temporary)
+            program = root / "transport.py"
+            program.write_text(f"#!{sys.executable}\nimport json,sys\njson.loads(sys.stdin.readline())\n"
+                               "print(json.dumps({'error':'actual partial reply','value':None}),flush=True)\n"
+                               "json.loads(sys.stdin.readline())\n"
+                               "print('actual transport failure',file=sys.stderr,flush=True)\nsys.exit(7)\n")
+            program.chmod(0o700)
+            directory = root / "replay"
+            build = {"binary": str(program), "receipt": {"synthetic": "Python failure plumbing only"}}
+            with self.assertRaisesRegex(RuntimeError, "transport ended during"):
+                module.record(directory, build, [str(program)], vars(qualify), review=True)
+            self.assertFalse((directory / "original-1.jsonl").exists())
+            self.assertFalse((directory / "candidate.jsonl").exists())
+            self.assertFalse((directory / "diff.json").exists())
+            self.assertTrue((directory / "provenance.json").is_file())
+            transport = directory / "original-1-transport"
+            partial = [json.loads(line) for line in (transport / "observations.partial.jsonl").read_text().split("\n") if line]
+            self.assertEqual(len(partial), 1)
+            self.assertEqual(partial[0]["id"], module.review_cases()[0]["id"])
+            self.assertEqual(partial[0]["reply"]["error"], "actual partial reply")
+            self.assertIn(b"actual transport failure", (transport / "stderr.raw").read_bytes())
+            receipt = json.loads((transport / "transport.json").read_text())
+            self.assertEqual(receipt["observations"], 1)
+            self.assertIsNotNone(receipt["exit"])
+            self.assertEqual(receipt["cleanup_errors"], [])
+
     def test_proxy_wire_capture_and_actual_short_body_are_retained(self):
         routes = {"__observe_wire": True, "/short": {"body": qualify.encoded(b"partial"), "declared_length": 99}}
         with qualify.serving(routes) as (api, requests):

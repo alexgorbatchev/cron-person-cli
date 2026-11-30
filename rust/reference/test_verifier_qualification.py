@@ -42,6 +42,33 @@ def records(path, values):
 
 class ReplayContracts(unittest.TestCase):
     """Synthetic replies test evidence rejection, never application behavior."""
+    def test_network_retry_selects_only_failed_native_target_and_is_not_full_acceptance(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-network-phase-test-") as temporary:
+            directory = Path(temporary)
+            run = mock.Mock(state=directory, failures=[], results=[], env={})
+            run.identity.side_effect = lambda: controller.write_json(
+                directory / "identity.json", {"rust": f"release: {controller.TOOLCHAIN}\n"})
+            expected_go = next(line.split()[1] for line in (ROOT / "go.mod").read_text().split("\n")
+                               if line.startswith("toolchain "))
+            run.command.return_value = f"go version {expected_go} linux/amd64\n".encode()
+            run.attempt.side_effect = lambda name, operation: operation()
+            with mock.patch.object(controller, "Run", return_value=run), mock.patch.object(
+                    controller, "source_identity", return_value={"synthetic": "phase selection only"}), mock.patch.object(
+                    controller.HISTORY, "capture", return_value={"synthetic": "capture plumbing only"}), mock.patch.object(
+                    controller, "resolve_lock", return_value="1" * 64), mock.patch.object(
+                    controller, "retain_decoder_backend"), mock.patch.object(
+                    controller, "require_lock"), mock.patch.object(controller, "require_sources"):
+                self.assertEqual(controller.qualify(directory, phase="network"), [])
+            cargo_checks = [call for call in run.check.call_args_list if call.args[1][0] == "cargo"]
+            self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", "focused-network-tests"])
+            self.assertEqual(cargo_checks[-1], mock.call(
+                "focused-network-tests", ["cargo", "test", "--manifest-path", str(controller.MANIFEST),
+                                          "--locked", "--offline", "--all-features", "--test", "network_contracts"], 900))
+            result = json.loads((directory / "result.json").read_text())
+            self.assertEqual(result["phase"], "network")
+            self.assertFalse(result["full_replay"])
+            self.assertFalse(any("replay" in call.args[0] for call in run.check.call_args_list))
+
     def test_focused_checks_select_decoder_and_real_network_tests_without_full_replay(self):
         run = mock.Mock()
         controller.focused_checks(run, lambda *args: ["cargo", *args])
@@ -55,7 +82,7 @@ class ReplayContracts(unittest.TestCase):
     def test_all_corpora_require_the_same_valid_captured_timezone_identity(self):
         identity = {"synthetic": "capture equality guard only"}
         receipt = {"timezone_build": identity, "binary_sha256": "2" * 64}
-        children = ("review-boundaries", "yaml-boundaries", "network-boundaries", "gzip-boundaries", "gzip-window-boundaries")
+        children = ("review-boundaries", "yaml-boundaries", "network-boundaries", "gzip-boundaries", "gzip-window-boundaries", "yaml-review-boundaries")
         with tempfile.TemporaryDirectory(prefix="verifier-capture-proof-test-") as temporary:
             directory = Path(temporary)
             controller.write_json(directory / "provenance.json", receipt)
@@ -64,7 +91,7 @@ class ReplayContracts(unittest.TestCase):
                 controller.write_json(directory / name / "provenance.json", {"go": receipt})
             with mock.patch.object(controller.HISTORY, "validate_identity") as validate:
                 controller.require_timezone_replay(directory, identity)
-                self.assertEqual(validate.call_count, 7)
+                self.assertEqual(validate.call_count, 8)
                 for name in children:
                     path = directory / name / "provenance.json"
                     for field, value in (("timezone_build", {}), ("binary_sha256", "3" * 64)):
@@ -233,35 +260,54 @@ class ReplayContracts(unittest.TestCase):
 class YamlBoundaryContracts(unittest.TestCase):
     """Synthetic replies exercise guards, never stand in for original behavior."""
 
+    review = False
+
+    def inputs(self):
+        module = controller.yaml_module()
+        return module.review_cases() if self.review else module.cases()
+
+    def require(self, directory, sources):
+        controller.require_yaml(directory, sources, review=self.review,
+                                candidate_sha256="3" * 64 if self.review else None)
+
     def replay(self, directory):
-        inputs = controller.yaml_module().cases()
-        records(directory / "inputs.jsonl", inputs)
+        inputs = self.inputs()
+        module = controller.yaml_module()
+        path = module.REVIEW_INPUTS if self.review else module.INPUTS
+        if self.review:
+            (directory / "inputs.jsonl").write_bytes(path.read_bytes())
+        else:
+            records(directory / "inputs.jsonl", inputs)
         output = [{"id": row["id"], "reply": {"error": "one\ntwo", "value": None}, "requests": []}
                   for row in inputs]
         for name in ("original-1.jsonl", "original-2.jsonl", "candidate.jsonl"):
             records(directory / name, output)
         controller.write_json(directory / "diff.json", {
-            "cases": 94, "differences": [], "unstable_originals": [], "ordering_waivers": []})
+            "cases": len(inputs), "differences": [], "unstable_originals": [], "ordering_waivers": []})
         sources = controller.source_identity()
         go = {name: sources[name] for name in (
             "scripts/verify-release/main.go", "scripts/verify-release/native.go",
             "rust/verify-release-rs/reference/adapter.go.txt")}
-        controller.write_json(directory / "provenance.json", {
+        provenance = {
             "go": {"sources": go, "binary_sha256": "2" * 64},
             "generator_sha256": sources["rust/verify-release-rs/reference/yaml_boundaries.py"],
-            "inputs_sha256": sources["rust/verify-release-rs/tests/yaml_boundaries.inputs.jsonl"],
-        })
+            "inputs_sha256": sources[str(path.relative_to(ROOT))],
+        }
+        if self.review:
+            provenance.update(candidate_sha256="3" * 64,
+                              qualify_sha256=sources["rust/verify-release-rs/reference/qualify.py"])
+        controller.write_json(directory / "provenance.json", provenance)
         return inputs, output, sources
 
     def test_partial_repeated_and_reordered_observations_are_rejected(self):
         with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
             directory = Path(temporary)
             _, output, sources = self.replay(directory)
-            controller.require_yaml(directory, sources)
+            self.require(directory, sources)
             for rows in (output[:-1], [output[0], *output[:-1]], list(reversed(output))):
                 records(directory / "candidate.jsonl", rows)
                 with self.assertRaisesRegex(RuntimeError, "incomplete or reordered"):
-                    controller.require_yaml(directory, sources)
+                    self.require(directory, sources)
 
     def test_full_diagnostics_have_no_ordering_or_summary_exception(self):
         with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
@@ -270,11 +316,11 @@ class YamlBoundaryContracts(unittest.TestCase):
             output[0]["reply"]["error"] = "two\none"
             records(directory / "candidate.jsonl", output)
             with self.assertRaisesRegex(RuntimeError, "summary differs"):
-                controller.require_yaml(directory, sources)
+                self.require(directory, sources)
             controller.write_json(directory / "diff.json", {
-                "cases": 94, "differences": [inputs[0]["id"]], "unstable_originals": [], "ordering_waivers": []})
+                "cases": len(inputs), "differences": [inputs[0]["id"]], "unstable_originals": [], "ordering_waivers": []})
             with self.assertRaisesRegex(RuntimeError, "0 unstable originals, 1 native differences"):
-                controller.require_yaml(directory, sources)
+                self.require(directory, sources)
 
     def test_input_bytes_and_reference_provenance_are_required(self):
         with tempfile.TemporaryDirectory(prefix="verifier-yaml-test-") as temporary:
@@ -283,15 +329,78 @@ class YamlBoundaryContracts(unittest.TestCase):
             inputs[0]["input"]["data"] = "AA=="
             records(directory / "inputs.jsonl", inputs)
             with self.assertRaisesRegex(RuntimeError, "inputs differ"):
-                controller.require_yaml(directory, sources)
-            records(directory / "inputs.jsonl", controller.yaml_module().cases())
+                self.require(directory, sources)
+            if self.review:
+                (directory / "inputs.jsonl").write_bytes(controller.yaml_module().REVIEW_INPUTS.read_bytes())
+            else:
+                records(directory / "inputs.jsonl", self.inputs())
             provenance = json.loads((directory / "provenance.json").read_text())
             for key in ("go", "generator_sha256", "inputs_sha256"):
                 changed = dict(provenance)
                 changed.pop(key)
                 controller.write_json(directory / "provenance.json", changed)
                 with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
-                    controller.require_yaml(directory, sources)
+                    self.require(directory, sources)
+
+    def test_unstable_originals_cannot_be_waived(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-stability-test-") as temporary:
+            directory = Path(temporary)
+            inputs, output, sources = self.replay(directory)
+            output[0]["reply"]["error"] = "two\none"
+            records(directory / "original-2.jsonl", output)
+            summary = {"cases": len(inputs), "differences": [],
+                       "unstable_originals": [inputs[0]["id"]], "ordering_waivers": []}
+            controller.write_json(directory / "diff.json", dict(summary, ordering_waivers=[inputs[0]["id"]]))
+            with self.assertRaisesRegex(RuntimeError, "summary differs"):
+                self.require(directory, sources)
+            controller.write_json(directory / "diff.json", summary)
+            with self.assertRaisesRegex(RuntimeError, "1 unstable originals, 0 native differences"):
+                self.require(directory, sources)
+
+
+class YamlReviewBoundaryContracts(YamlBoundaryContracts):
+    """The additive review inputs retain every original YAML rejection guard."""
+
+    review = True
+
+    def test_actual_candidate_recorder_and_exact_raw_input_binding_are_required(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-review-binding-test-") as temporary:
+            directory = Path(temporary)
+            inputs, _, sources = self.replay(directory)
+            self.require(directory, sources)
+            for candidate in (None, "4" * 64):
+                with self.subTest(candidate=candidate), self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                    controller.require_yaml(directory, sources, review=True, candidate_sha256=candidate)
+            original = json.loads((directory / "provenance.json").read_text())
+            for key in ("candidate_sha256", "qualify_sha256"):
+                for value in (None, "0" * 64):
+                    changed = dict(original)
+                    if value is None:
+                        changed.pop(key)
+                    else:
+                        changed[key] = value
+                    controller.write_json(directory / "provenance.json", changed)
+                    with self.subTest(key=key, value=value), self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                        self.require(directory, sources)
+            controller.write_json(directory / "provenance.json", original)
+            records(directory / "inputs.jsonl", inputs)
+            with self.assertRaisesRegex(RuntimeError, "provenance is stale"):
+                self.require(directory, sources)
+
+    def test_count_and_cross_cohort_overlap_are_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="verifier-yaml-review-ids-test-") as temporary:
+            directory = Path(temporary)
+            inputs, _, sources = self.replay(directory)
+            module = controller.yaml_module()
+            with mock.patch.object(controller, "yaml_module", return_value=module):
+                with mock.patch.object(module, "review_cases", return_value=inputs[:-1]):
+                    records(directory / "inputs.jsonl", inputs[:-1])
+                    with self.assertRaisesRegex(RuntimeError, "missing, repeated or overlapping IDs"):
+                        self.require(directory, sources)
+                (directory / "inputs.jsonl").write_bytes(module.REVIEW_INPUTS.read_bytes())
+                with mock.patch.object(module, "cases", return_value=[inputs[0]]):
+                    with self.assertRaisesRegex(RuntimeError, "missing, repeated or overlapping IDs"):
+                        self.require(directory, sources)
 
 
 class NetworkBoundaryContracts(unittest.TestCase):
