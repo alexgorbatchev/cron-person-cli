@@ -8,23 +8,49 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 
-pub fn checksums(path: &Path) -> Result<HashMap<Vec<u8>, Vec<u8>>, Diagnostic> {
-    let file = File::open(path).map_err(|error| compat::path_error("open", path, &error))?;
+pub type Checksums = HashMap<Vec<u8>, Vec<u8>>;
+
+/// A scanner error retains preceding entries; malformed lines discard the map.
+pub enum ChecksumRead {
+    Complete(Checksums),
+    Partial { sums: Checksums, error: Diagnostic },
+    Failed(Diagnostic),
+}
+
+pub fn checksums(path: &Path) -> Result<Checksums, Diagnostic> {
+    match read_checksums(path) {
+        ChecksumRead::Complete(sums) => Ok(sums),
+        ChecksumRead::Partial { error, .. } | ChecksumRead::Failed(error) => Err(error),
+    }
+}
+
+pub fn read_checksums(path: &Path) -> ChecksumRead {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) => return ChecksumRead::Failed(compat::path_error("open", path, &error)),
+    };
     let mut reader = BufReader::new(file);
     let mut sums = HashMap::new();
     loop {
         let mut line = Vec::new();
         // Scanner's maximum token includes the terminating newline.
-        let count = reader
-            .by_ref()
-            .take(65536)
-            .read_until(b'\n', &mut line)
-            .map_err(|error| compat::io_text(&error))?;
+        let count = match reader.by_ref().take(65536).read_until(b'\n', &mut line) {
+            Ok(count) => count,
+            Err(error) => {
+                return ChecksumRead::Partial {
+                    sums,
+                    error: compat::io_text(&error),
+                };
+            }
+        };
         if count == 0 {
             break;
         }
         if count == 65536 && !line.ends_with(b"\n") {
-            return Err("bufio.Scanner: token too long".into());
+            return ChecksumRead::Partial {
+                sums,
+                error: "bufio.Scanner: token too long".into(),
+            };
         }
         if line.ends_with(b"\n") {
             line.pop();
@@ -32,13 +58,14 @@ pub fn checksums(path: &Path) -> Result<HashMap<Vec<u8>, Vec<u8>>, Diagnostic> {
         if line.ends_with(b"\r") {
             line.pop();
         }
-        let split = line
-            .windows(2)
-            .position(|bytes| bytes == b"  ")
-            .ok_or_else(|| format!("malformed checksums.txt line {}", compat::quote(&line)))?;
+        let Some(split) = line.windows(2).position(|bytes| bytes == b"  ") else {
+            return ChecksumRead::Failed(
+                format!("malformed checksums.txt line {}", compat::quote(&line)).into(),
+            );
+        };
         sums.insert(line[split + 2..].to_vec(), line[..split].to_vec());
     }
-    Ok(sums)
+    ChecksumRead::Complete(sums)
 }
 
 pub fn sha256(path: &Path) -> Result<String, Diagnostic> {

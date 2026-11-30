@@ -601,88 +601,6 @@ fn redirect_referer(from: &str, to: &str) -> Result<Option<String>, Diagnostic> 
     Ok(Some(referer.replace("%25", "%")))
 }
 
-#[cfg(test)]
-mod redirect_contracts {
-    use super::{redirect_authorized, redirect_location, redirect_referer};
-
-    #[test]
-    fn go_sensitive_header_scope_is_scheme_independent_and_case_sensitive() {
-        for (initial, destination, allowed) in [
-            (
-                "https://api.example.test/a",
-                "http://api.example.test/b",
-                true,
-            ),
-            (
-                "http://api.example.test/a",
-                "https://api.example.test/b",
-                true,
-            ),
-            (
-                "https://example.test:443/a",
-                "https://child.example.test:8443/b",
-                true,
-            ),
-            ("http://example.test/a", "http://example.test:81/b", true),
-            ("http://EXAMPLE.test/a", "http://example.test/b", false),
-            ("http://example.test/a", "http://notexample.test/b", false),
-            (
-                "http://example.test/a",
-                "http://example.test.attacker/b",
-                false,
-            ),
-            ("http://[::1]/a", "http://[::1]:81/b", true),
-            (
-                "http://bücher.example/a",
-                "http://child.xn--bcher-kva.example/b",
-                true,
-            ),
-        ] {
-            assert_eq!(
-                redirect_authorized(initial, destination).unwrap(),
-                allowed,
-                "{initial} -> {destination}"
-            );
-        }
-    }
-
-    #[test]
-    fn go_relative_resolution_preserves_encoded_dots_and_path_bytes() {
-        for (location, expected) in [
-            ("../next?x=1", "http://example.test/next?x=1"),
-            ("%2e%2e/next", "http://example.test/a/%2e%2e/next"),
-            ("next\\part", "http://example.test/a/next%5Cpart"),
-            ("next part", "http://example.test/a/next%20part"),
-            ("?x=1", "http://example.test/a/current?x=1"),
-            (
-                "//child.example.test/next",
-                "http://child.example.test/next",
-            ),
-        ] {
-            assert_eq!(
-                redirect_location("http://example.test/a/current#fragment", location).unwrap(),
-                expected
-            );
-        }
-        assert_eq!(
-            redirect_referer(
-                "http://user:password@example.test/a#secret",
-                "http://example.test/b"
-            )
-            .unwrap(),
-            Some("http://example.test/a".into())
-        );
-        assert_eq!(
-            redirect_referer("https://example.test/a", "http://example.test/b").unwrap(),
-            None
-        );
-        assert_eq!(
-            redirect_location("http://example.test/a/b/..", "next").unwrap(),
-            "http://example.test/a/b/next"
-        );
-    }
-}
-
 fn json_error(error: &serde_json::Error) -> String {
     if error.is_eof() {
         "unexpected EOF".into()
@@ -842,4 +760,86 @@ fn go_join(base: &Path, tail: impl AsRef<std::ffi::OsStr>) -> PathBuf {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod redirect_contracts {
+    use super::{redirect_authorized, redirect_location, redirect_referer};
+
+    #[test]
+    fn go_sensitive_header_scope_is_scheme_independent_and_case_sensitive() {
+        for (initial, destination, allowed) in [
+            (
+                "https://api.example.test/a",
+                "http://api.example.test/b",
+                true,
+            ),
+            (
+                "http://api.example.test/a",
+                "https://api.example.test/b",
+                true,
+            ),
+            (
+                "https://example.test:443/a",
+                "https://child.example.test:8443/b",
+                true,
+            ),
+            ("http://example.test/a", "http://example.test:81/b", true),
+            ("http://EXAMPLE.test/a", "http://example.test/b", false),
+            ("http://example.test/a", "http://notexample.test/b", false),
+            (
+                "http://example.test/a",
+                "http://example.test.attacker/b",
+                false,
+            ),
+            ("http://[::1]/a", "http://[::1]:81/b", true),
+            (
+                "http://bücher.example/a",
+                "http://child.xn--bcher-kva.example/b",
+                true,
+            ),
+        ] {
+            assert_eq!(
+                redirect_authorized(initial, destination).unwrap(),
+                allowed,
+                "{initial} -> {destination}"
+            );
+        }
+    }
+
+    #[test]
+    fn go_relative_resolution_preserves_encoded_dots_and_path_bytes() {
+        for (location, expected) in [
+            ("../next?x=1", "http://example.test/next?x=1"),
+            ("%2e%2e/next", "http://example.test/a/%2e%2e/next"),
+            ("next\\part", "http://example.test/a/next%5Cpart"),
+            ("next part", "http://example.test/a/next%20part"),
+            ("?x=1", "http://example.test/a/current?x=1"),
+            (
+                "//child.example.test/next",
+                "http://child.example.test/next",
+            ),
+        ] {
+            assert_eq!(
+                redirect_location("http://example.test/a/current#fragment", location).unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            redirect_referer(
+                "http://user:password@example.test/a#secret",
+                "http://example.test/b"
+            )
+            .unwrap(),
+            Some("http://example.test/a".into())
+        );
+        assert_eq!(
+            redirect_referer("https://example.test/a", "http://example.test/b").unwrap(),
+            None
+        );
+        assert_eq!(
+            redirect_location("http://example.test/a/b/..", "next").unwrap(),
+            "http://example.test/a/b/next"
+        );
+    }
 }

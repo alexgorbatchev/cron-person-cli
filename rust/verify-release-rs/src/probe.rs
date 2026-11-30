@@ -191,11 +191,19 @@ fn observe(input: Input) -> Result<Value, cron_person_verify_release::compat::Di
             value = json!(compat::injected_version(&input.text));
             Ok(())
         }
-        "checksums" => write(&path, input.text.as_bytes())
-            .and_then(|()| archive::checksums(&path))
-            .map(|settings| {
-                value = text_settings(settings);
-            }),
+        "checksums" => write(&path, input.text.as_bytes()).and_then(|()| {
+            match archive::read_checksums(&path) {
+                archive::ChecksumRead::Complete(sums) => {
+                    value = text_settings(sums);
+                    Ok(())
+                }
+                archive::ChecksumRead::Partial { sums, error } => {
+                    value = text_settings(sums);
+                    Err(error)
+                }
+                archive::ChecksumRead::Failed(error) => Err(error),
+            }
+        }),
         "config" => write(&path, input.text.as_bytes())
             .and_then(|()| verifier::load_config(&path))
             .map(|config| {
@@ -313,4 +321,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stdout.flush()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Input, observe};
+    use serde_json::json;
+
+    #[test]
+    fn checksum_transport_preserves_partial_maps_and_errors_together() {
+        for (prefix, value) in [("", json!({})), ("one  file\n", json!({"file": "one"}))] {
+            let input = Input {
+                op: "checksums".into(),
+                text: format!("{prefix}{}", "x".repeat(65536)),
+                ..Input::default()
+            };
+            assert_eq!(
+                observe(input).unwrap(),
+                json!({"error": "bufio.Scanner: token too long", "stdout": "", "value": value})
+            );
+        }
+        assert_eq!(
+            observe(Input {
+                op: "checksums".into(),
+                text: "one  file\nmalformed".into(),
+                ..Input::default()
+            })
+            .unwrap(),
+            json!({"error": "malformed checksums.txt line \"malformed\"", "stdout": "", "value": null})
+        );
+    }
 }

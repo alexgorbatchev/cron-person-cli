@@ -229,6 +229,29 @@ fn checksums_preserve_scanner_and_last_duplicate_contracts() {
         archive::checksums(&source).unwrap_err(),
         "bufio.Scanner: token too long"
     );
+    let archive::ChecksumRead::Partial { sums, error } = archive::read_checksums(&source) else {
+        panic!("oversized first token must return an empty partial map");
+    };
+    assert!(sums.is_empty());
+    assert_eq!(error, "bufio.Scanner: token too long");
+
+    std::fs::write(
+        &source,
+        [b"one  file\n".as_slice(), &vec![b'x'; 65536]].concat(),
+    )
+    .unwrap();
+    let archive::ChecksumRead::Partial { sums, error } = archive::read_checksums(&source) else {
+        panic!("scanner error must retain preceding checksum entries");
+    };
+    assert_eq!(sums.len(), 1);
+    assert_eq!(sums[b"file".as_slice()], b"one");
+    assert_eq!(error, "bufio.Scanner: token too long");
+
+    std::fs::write(&source, b"one  file\nmalformed").unwrap();
+    let archive::ChecksumRead::Failed(error) = archive::read_checksums(&source) else {
+        panic!("malformed line must discard preceding checksum entries");
+    };
+    assert_eq!(error, "malformed checksums.txt line \"malformed\"");
 }
 
 #[test]
@@ -320,6 +343,15 @@ fn raw_paths_and_nested_diagnostics_keep_original_bytes() {
 
 #[test]
 fn api_authorization_preserves_header_bytes_and_loopback_is_reaped() {
+    assert_loopback_api_authorization(b"raw-\xff");
+}
+
+#[test]
+fn ascii_api_authorization_reaches_loopback_and_is_reaped() {
+    assert_loopback_api_authorization(b"ascii-fixture-token");
+}
+
+fn assert_loopback_api_authorization(token: &[u8]) {
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
     use std::time::{Duration, Instant};
@@ -333,30 +365,40 @@ fn api_authorization_preserves_header_bytes_and_loopback_is_reaped() {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(Instant::now() < deadline, "API request never arrived");
+                    if Instant::now() >= deadline {
+                        return Err("API request never arrived".to_owned());
+                    }
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                Err(error) => panic!("accept: {error}"),
+                Err(error) => return Err(format!("accept: {error}")),
             }
         };
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
+            .map_err(|error| format!("setting API read timeout: {error}"))?;
         stream
             .set_write_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
+            .map_err(|error| format!("setting API write timeout: {error}"))?;
         let mut request = Vec::new();
         while !request.ends_with(b"\r\n\r\n") {
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "API request deadline after {} bytes",
+                    request.len()
+                ));
+            }
             let mut byte = [0];
-            stream.read_exact(&mut byte).unwrap();
+            stream.read_exact(&mut byte).map_err(|error| {
+                format!("reading API request after {} bytes: {error}", request.len())
+            })?;
             request.push(byte[0]);
-            assert!(
-                request.len() < 16384,
-                "request headers exceed fixture bound"
-            );
+            if request.len() >= 16384 {
+                return Err("request headers exceed fixture bound".to_owned());
+            }
         }
-        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n{\"workflow_runs\":[]}").unwrap();
-        request
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n{\"workflow_runs\":[]}")
+            .map_err(|error| format!("writing API response: {error}"))?;
+        Ok(request)
     });
     let mut stdout = Vec::new();
     let mut checker = verifier::Verifier::production(&mut stdout);
@@ -367,15 +409,21 @@ fn api_authorization_preserves_header_bytes_and_loopback_is_reaped() {
         .build()
         .into();
     checker.api = format!("http://{address}");
-    checker.token = b"raw-\xff".to_vec();
+    checker.token = token.to_vec();
     let result = checker.check_workflow("v1.2.3");
-    let request = server.join().unwrap();
-    assert_eq!(result.unwrap_err(), "no release.yml run for tag v1.2.3");
-    assert!(
-        request
-            .windows(b"authorization: Bearer raw-\xff\r\n".len())
-            .any(|part| part.eq_ignore_ascii_case(b"authorization: Bearer raw-\xff\r\n"))
+    let request = server.join().expect("API fixture thread panicked");
+    assert_eq!(
+        result.map_err(|error| error.to_string()),
+        Err("no release.yml run for tag v1.2.3".to_owned()),
+        "joined API fixture result: {request:?}"
     );
+    let request = request.expect("API request was not fully received");
+    let header_name = b"authorization: ";
+    let expected = [header_name.as_slice(), b"Bearer ", token, b"\r\n"].concat();
+    assert!(request.windows(expected.len()).any(|part| {
+        part[..header_name.len()].eq_ignore_ascii_case(header_name)
+            && part[header_name.len()..] == expected[header_name.len()..]
+    }));
     assert!(stdout.is_empty());
 }
 

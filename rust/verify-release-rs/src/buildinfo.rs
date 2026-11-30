@@ -8,6 +8,7 @@ use std::ops::{Bound, Range, RangeBounds};
 
 /// Legacy Go settings are byte strings, including escaped non-UTF-8 values.
 pub type Settings = HashMap<Vec<u8>, Vec<u8>>;
+type BuildSetting = (Vec<u8>, Vec<u8>);
 
 const MAGIC: &[u8] = b"\xff Go buildinf:";
 const ABSENT: &str = "not a Go executable";
@@ -577,7 +578,7 @@ pub fn parse_module_bytes(data: &[u8]) -> Result<Settings, String> {
             break;
         }
         let line = &line[..line.len() - 1];
-        let parse = || -> Result<Option<(Vec<u8>, Vec<u8>)>, String> {
+        let parse = || -> Result<Option<BuildSetting>, String> {
             if let Some(module) = line
                 .strip_prefix(b"mod\t")
                 .or_else(|| line.strip_prefix(b"dep\t"))
