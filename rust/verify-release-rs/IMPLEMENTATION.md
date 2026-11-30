@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 15:31
-last_modified: 2026-11-30 12:58
+last_modified: 2026-11-30 14:55
 status: current
 ---
 
@@ -9,11 +9,13 @@ status: current
 This is an isolated source candidate for replacing the developer release
 verifier's Go dependency. Reviewers and qualification owners should use this
 inventory to distinguish implemented source from execution evidence. The default
-recipes and production Go verifier remain unchanged. The previous candidate
-compiled and ran in hosted qualification. The current parser/transport repairs
-have only source validation and no native acceptance claim. Review repairs are
-uncompiled: YAML tag/merge/error semantics, general network diagnostics and
-Windows local-zone initialization require fresh execution evidence before acceptance.
+recipes and production Go verifier remain unchanged. [Hosted Linux qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46530986585)
+at `527c1d8` passes compilation, strict Clippy, 90 native tests and 580/580 paired
+comparisons against two fresh stable Go recordings. The 324 additive observations
+compare exactly; the original 256 retain one narrowly specified missing-assets
+error-order comparator. This establishes the recorded Linux scope, not complete
+decoder/network equivalence or six-platform acceptance. SDK gates, coverage,
+shadow/benchmark and actual twelve-archive qualification remain open.
 
 ## Original surfaces and implementation
 
@@ -57,11 +59,13 @@ requests/authentication. Only owned scratch paths and loopback addresses are
 normalized. Raw-byte observations include base64 fields. This adapter is not
 shipped in the native binary.
 
-The latest hosted Linux amd64 run records all 256 genuine inputs twice. It
-retains 17 stable decoder differences and one differing multiple-missing-assets
-case whose complete nine-line error order varies because the original iterates
-a Go map. The previous native tests passed 17 cases and failed the raw 0xff
-Authorization contract before sending request bytes.
+The latest hosted Linux amd64 run records all 580 genuine inputs twice and
+replays the actual attributed Rust probe. It reports no unexpected differences
+or unstable originals. The original 256 include the demonstrated
+multiple-missing-assets case whose complete nine-line error order can vary
+because Go iterates a map; only that exact input permits complete error-byte
+multiset comparison with multiplicity. The original 17 stable decoder failures
+and raw 0xff Authorization regression are repaired and pass in the current run.
 
 The corpus has 256 inputs: the earlier 235 inputs followed by
 four OS-error cases and seventeen redirect cases. The added data-only fixtures
@@ -85,8 +89,9 @@ dot/backslash paths, JSON null/case/duplicate fields, raw timestamp spelling,
 and Go timestamp diagnostics/fallback forms. Byte-scanner tests cover malformed
 UTF-8 inside/outside strings, surrogate replacement, exact syntax contexts,
 first-value body-error precedence and the 10,000-level depth boundary. Wire tests
-cover header whitespace and raw-byte preservation. These Rust tests await hosted
-execution.
+cover header whitespace and raw-byte preservation. All current native suites
+pass on Linux: 35 library, one probe, three CLI, 15 general contracts, 20 gzip
+contracts and 16 network contracts.
 
 The reference and qualification controllers retain their original guard tests
 and add separate-corpus input/provenance binding, complete ordered observations,
@@ -125,7 +130,8 @@ The output slice ends at the next miniz dictionary boundary to preserve every
 byte produced before a failure, including calls starting at nonzero offsets.
 The hosted controller verifies the pinned backend's actual unified features;
 another backend cannot silently bypass the reviewed invariant. Twenty native
-contracts and a separate genuine-Go partial-body capture await execution.
+contracts, 38 strict paired gzip cases and one dictionary-boundary capture pass
+in the recorded Linux run.
 
 ELF identifier checks run before full-header reads, in Go class/data/version
 order. Exposed enums use the closest lower named Go value. Timestamp parsing
@@ -141,7 +147,10 @@ Ordered projection checks duplicates in visited mappings before assigning
 fields, applies first-wins merges and explicit-null precedence, and enforces
 Go's alias limits. Scalar resolution follows yaml.v3, while byte-valued fields
 retain arbitrary `!!binary` output. First-document parsing stops before trailing
-documents. These source implementations require genuine executable comparison.
+documents. Generic merge traversal shares scalar resolution and preserves typed
+key identity, inherited-key bookkeeping, alias accounting and fatal-error order.
+The current Linux comparisons pass; heterogeneous diagnostic ordering is bound
+to the actual Go binary's type descriptors, not a portable lexical rule.
 
 ## Additional genuine capture preparation
 
@@ -177,8 +186,9 @@ archives, including malformed headers, dynamic trees, offsets, trailers,
 concatenated members and partial output. Captures retain actual Go replies twice
 and the actual candidate reply in order, with full source/input/executable
 provenance and no expected-output implementation. Capture failures retain
-provenance, raw failure output and every completed case. These inputs have not
-yet run against the candidate.
+provenance, raw failure output and every completed case. All these cohorts pass
+the current Linux run. Separate frozen files add 25 YAML review inputs and 28
+numeric merge-key inputs without changing any preceding input or observation.
 
 ## Hosted qualification entry points
 
@@ -205,7 +215,8 @@ before building fresh Go reference source. The same environment supplies both
 executables, and every corpus must retain the same validated timezone identity.
 It records the reference twice, executes the
 candidate over the unchanged 256 cases and the separate 82 review, 94 YAML,
-56 network, 38 gzip and one separate gzip dictionary-boundary case, and fails on
+56 network, 38 gzip, one gzip dictionary-boundary, 25 YAML review and 28 numeric
+merge-key cases, and fails on
 any unequal reply or unstable original except the one
 demonstrated empty-inventory input. Only that exact input compares complete
 error-message byte multisets with multiplicity; all other reply fields remain
@@ -225,18 +236,19 @@ maintained parsers at the 17 demonstrated boundaries and replace ureq with Hyper
 so non-ASCII Authorization bytes do not require a string conversion.
 
 Known validation remainders are explicit. The replacement YAML event boundary,
-source-derived resolver and byte-valued configuration fields remain uncompiled
-and must pass the retained and additional genuine corpora. Transport causes are retained but general
+source-derived resolver and byte-valued configuration fields compile and pass
+their retained and additional genuine Linux corpora. Transport causes are retained but general
 DNS/connect/TLS/malformed-response wording and SOCKS error wrappers are not all
 Go-compatible. Local queries now share the application's source-derived Go
 timezone implementation, including Windows TZI initialization that ignores TZ,
-Unix zone-data fallback and raw abbreviation bytes. This extraction and the
-verifier call sites remain uncompiled; fresh native execution must establish
-their compatibility. The precise remaining work and source evidence are
-recorded in `.state/verifier-review-repairs-20261130.md`.
+Unix zone-data fallback and raw abbreviation bytes. Shared timezone code passes
+the application's six-host qualification; the verifier call sites currently
+have Linux execution evidence only. Fresh native verifier execution must
+establish their other-host compatibility. Private review and hosted receipts
+retain the exact source identities, failures and repairs.
 
-The owner must compile/resolve dependencies, inspect actual
-Clippy/test failures, run native coverage with the unchanged threshold, qualify
+The owner must preserve the current resolved graph, run native coverage with
+the unchanged threshold, complete genuine SDK gates, qualify
 all six hosts, compare actual twelve release archives and execute only matching
 host binaries. Filesystem/errno text, partial I/O/close failures, network/TLS/
 redirect failures, Go object edge layouts, timestamp/schema edge behavior and
