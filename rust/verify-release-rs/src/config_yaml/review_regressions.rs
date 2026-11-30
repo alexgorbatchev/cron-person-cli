@@ -48,11 +48,12 @@ fn explicit_null_scalar_still_resolves_and_tagged_collections_still_dispatch() {
 }
 
 #[test]
-fn version_token_precedes_missing_document_start_and_uses_its_own_mark() {
-    // yaml.v3 parserc.go:1190 checks the token before requiring `---`.
+fn scanner_lookahead_precedes_version_policy_and_preserves_directive_marks() {
+    // Actual paired Go observations in run46524615678 retain these errors.
+    // scannerc.go:657 fetches two tokens ahead before parserc.go:1190.
     assert_eq!(
         decode(b"%YAML 1.2\nproject_name: p\nbuilds: [{}]\n").unwrap_err(),
-        "yaml: found incompatible YAML document"
+        "yaml: line 2: mapping values are not allowed in this context"
     );
     assert_eq!(
         decode(b"%TAG !e! tag:example.org,2026:\n%YAML 1.2\n---\nproject_name: p\nbuilds: [{}]\n")
@@ -61,7 +62,7 @@ fn version_token_precedes_missing_document_start_and_uses_its_own_mark() {
     );
     assert_eq!(
         decode(b"%YAML 1.2\n%INVALID\n").unwrap_err(),
-        "yaml: found incompatible YAML document"
+        "yaml: line 2: found unknown directive name"
     );
 }
 
@@ -95,7 +96,7 @@ fn scanner_uses_the_parser_reader_for_utf16_and_ignores_later_documents() {
         }
         assert_eq!(
             decode(&raw).unwrap_err(),
-            "yaml: line 1: found incompatible YAML document"
+            "yaml: line 3: mapping values are not allowed in this context"
         );
     }
     assert_eq!(

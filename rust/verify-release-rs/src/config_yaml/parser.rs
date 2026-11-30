@@ -1,7 +1,11 @@
 //! Owned events from the pinned libyaml port. All raw pointers stay here.
 use super::tree::{Kind, Node};
 use crate::compat::Diagnostic;
-use std::{collections::HashSet, ffi::CStr, mem::MaybeUninit};
+use std::{
+    collections::{HashSet, VecDeque},
+    ffi::CStr,
+    mem::MaybeUninit,
+};
 use unsafe_libyaml_norway as unsafe_sys;
 
 pub(super) enum Event {
@@ -62,31 +66,38 @@ impl<'a> Parser<'a> {
         Self::check_version(input)?;
         Self::from_input(input)
     }
-    // yaml.v3 rejects an incompatible version while processing that directive,
-    // before requiring `---` or reading later directives. DOCUMENT_START is too
-    // late and carries the start of the whole header, not the version token.
-    // Scan only the leading directive tokens on a separate parser: libyaml's
-    // public contract forbids mixing scan and parse calls on the same state.
+    // yaml.v3's scanner keeps two tokens ahead for comment association before
+    // exposing the current token (scannerc.go:657). A later scanner error can
+    // therefore precede a directive error. The public scanner runs separately
+    // from event parsing, retaining ownership of every prefetched token.
     fn check_version(input: &'a [u8]) -> Result<(), Diagnostic> {
         let mut scanner = Self::from_input(input)?;
         let mut version_seen = false;
         let mut handles = HashSet::new();
+        let mut tokens: VecDeque<OwnedToken> = VecDeque::new();
         loop {
-            let mut storage = MaybeUninit::<unsafe_sys::yaml_token_t>::uninit();
-            // SAFETY: scanner owns initialized, stable state and borrowed input.
-            // Success initializes storage; only then may we inspect its union.
-            unsafe {
-                if unsafe_sys::yaml_parser_scan(&mut *scanner.state, storage.as_mut_ptr()).fail {
-                    // An allocation failure is not deterministic on retry.
-                    // Never let a later successful event parse bypass policy.
-                    if scanner.state.error == unsafe_sys::YAML_MEMORY_ERROR {
+            while tokens.len() < 3
+                && !tokens
+                    .back()
+                    .is_some_and(|token| token.0.type_ == unsafe_sys::YAML_STREAM_END_TOKEN)
+            {
+                let mut storage = MaybeUninit::<unsafe_sys::yaml_token_t>::uninit();
+                // SAFETY: scanner owns initialized, stable state and borrowed
+                // input. Only successful scans construct initialized owners.
+                unsafe {
+                    if unsafe_sys::yaml_parser_scan(&mut *scanner.state, storage.as_mut_ptr()).fail
+                    {
                         return Err(scanner.error());
                     }
-                    // The event parser reports scanner/reader errors with its
-                    // original context. This helper only owns version policy.
-                    return Ok(());
+                    tokens.push_back(OwnedToken(storage.assume_init()));
                 }
-                let token = OwnedToken(storage.assume_init());
+            }
+            let Some(token) = tokens.pop_front() else {
+                return Ok(());
+            };
+            // SAFETY: the live owned token's discriminant selects every union
+            // field read below. Copied fields outlive token deletion.
+            unsafe {
                 match token.0.type_ {
                     unsafe_sys::yaml_token_type_t::YAML_STREAM_START_TOKEN => (),
                     unsafe_sys::yaml_token_type_t::YAML_VERSION_DIRECTIVE_TOKEN => {
