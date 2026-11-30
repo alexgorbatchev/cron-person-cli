@@ -345,7 +345,7 @@ impl<'a, R: ReadRef<'a>> Image<'a, R> {
                     size,
                 });
                 if image.size == 0
-                    && matches!(section.flags(), object::SectionFlags::Xcoff { s_flags } if s_flags & 0xffff == 0x40)
+                    && matches!(section.flags(), object::SectionFlags::Xcoff { s_flags } if s_flags.0 & 0xffff == 0x40)
                 {
                     image.start = section.address();
                     image.size = size;
