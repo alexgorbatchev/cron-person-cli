@@ -1,0 +1,19 @@
+name: Rust application lift qualification
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-application-lift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay-tool:
+    uses: ./.github/workflows/rust-replay-tool.yml
+    with:
+      managed_reference: true
+      application_lift: true

@@ -7,6 +7,10 @@ on:
         description: Also apply the separately reviewed managed-reference extension
         type: boolean
         default: false
+      application_lift:
+        description: Also qualify the application-owned dispatcher and staged Cargo closure
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +19,7 @@ jobs:
   replay-tool:
     name: Build attributed replay tool
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ inputs.application_lift && 60 || 25 }}
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-qualification-tool
@@ -38,7 +42,7 @@ jobs:
             ~/.cargo/git/db
             ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
             .cache/rust-qualification-tool
-          key: qualification-tool-1.100.0-93fb0f1d-${{ inputs.managed_reference && 'managed' || 'base' }}-${{ hashFiles('rust/tooling/source-attribution.patch', 'rust/tooling/managed-reference.patch') }}
+          key: qualification-tool-1.100.0-93fb0f1d-${{ inputs.application_lift && 'lift' || inputs.managed_reference && 'managed' || 'base' }}-${{ hashFiles('rust/tooling/source-attribution.patch', 'rust/tooling/managed-reference.patch', 'rust/tooling/application-lift.patch') }}
 
       - name: Install pinned native toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
@@ -59,6 +63,24 @@ jobs:
           git apply --check "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
           git apply "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
 
+      - name: Apply the opt-in application lift extension
+        if: ${{ inputs.application_lift }}
+        working-directory: .tmp/replay-tool-source
+        env:
+          MANAGED_REFERENCE_ENABLED: ${{ inputs.managed_reference }}
+        run: |
+          test "$MANAGED_REFERENCE_ENABLED" = true
+          python3 -B "$GITHUB_WORKSPACE/rust/reference/test_application_lift_source.py"
+          python3 "$GITHUB_WORKSPACE/rust/reference/application-lift-source.py" --verify-preimages .
+          git apply --check "$GITHUB_WORKSPACE/rust/tooling/application-lift.patch"
+          git apply "$GITHUB_WORKSPACE/rust/tooling/application-lift.patch"
+          python3 "$GITHUB_WORKSPACE/rust/reference/application-lift-source.py" --verify-final .
+
+      - uses: actions/setup-go@v7
+        if: ${{ inputs.application_lift }}
+        with:
+          go-version-file: go.mod
+
       - name: Test and build the reviewed tool without installation
         working-directory: .tmp/replay-tool-source
         run: |
@@ -76,6 +98,34 @@ jobs:
       - name: Retain the managed extension's exact source identity
         if: ${{ inputs.managed_reference }}
         run: cp rust/tooling/managed-reference.patch rust/tooling/managed-reference-manifest.json .tmp/replay-tool/
+
+      - name: Exercise the full application and library lift suites
+        if: ${{ inputs.application_lift }}
+        working-directory: .tmp/replay-tool-source
+        env:
+          RUST_ANYTHING_REQUIRE: cargo,cc,node,python3,go,ruby,php,java,dotnet
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
+          # Fixture-owned targets must stay separate from the tool's cached target.
+          # --target-dir selects the parent build without leaking into fixture children.
+          set -o pipefail
+          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app --test library -- --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/app-library.log"
+
+      - name: Retain application lift source and test evidence
+        if: ${{ inputs.application_lift && !cancelled() }}
+        run: |
+          mkdir -p .tmp/replay-tool
+          cp rust/tooling/application-lift.patch rust/tooling/application-lift-manifest.json .tmp/replay-tool/
+
+      - name: Retain failed application lift evidence
+        if: ${{ inputs.application_lift && failure() && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-application-lift-failure-${{ github.run_attempt }}
+          path: .tmp/replay-tool/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/upload-artifact@v7
         with:

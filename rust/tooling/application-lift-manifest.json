@@ -1,0 +1,135 @@
+{
+  "schema": "cron-person/application-lift-patch@1",
+  "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
+  "patchesInOrder": [
+    {
+      "path": "rust/tooling/source-attribution.patch",
+      "sha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb"
+    },
+    {
+      "path": "rust/tooling/managed-reference.patch",
+      "sha256": "93faafb73584e5eac9fe7b89ce9e5d116b2838f63cb935948c74010757cb3603"
+    },
+    {
+      "path": "rust/tooling/application-lift.patch",
+      "sha256": "dacfde24fd31ab15a5afb38ed939197a4d03ec8088f84f6cb1c7b4ce8e9e33d2"
+    }
+  ],
+  "files": [
+    {
+      "path": "src/front_door.rs",
+      "beforeSha256": "e97060892aea5d735333ab3961efa7e4eec3c8c775f293d9ea8b0c872ee747cb",
+      "afterSha256": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c"
+    },
+    {
+      "path": "src/lift.rs",
+      "beforeSha256": "f0ccabb852b16eba95d3230734bbf9b8b799144f1bd60185c258e85b32ed8462",
+      "afterSha256": "67931a9c959833b9c44363a118f984a10625a081c8ea09ab9e889c6e11bde007"
+    },
+    {
+      "path": "src/lift/cargo.rs",
+      "beforeSha256": null,
+      "afterSha256": "9971de2d03b696584e56dcf64210013e6bff3f0a713ce4f35ee261b19383af2c"
+    },
+    {
+      "path": "src/lift/sources.rs",
+      "beforeSha256": null,
+      "afterSha256": "b0f6b208602860940d39be9736b96a50a46828576f02d7dc97934d7ce12dcd19"
+    },
+    {
+      "path": "src/lift/artifacts.rs",
+      "beforeSha256": null,
+      "afterSha256": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273"
+    },
+    {
+      "path": "src/gate.rs",
+      "beforeSha256": "b71e5bc5d719fe8cc365cabce2f6bb416d7b921e98efdcba262975eaf7e449e7",
+      "afterSha256": "4be99b5b6d95ff7b28b43781b31df5a34de5a17e45b54a4eaf9e93237f9b4778"
+    },
+    {
+      "path": "src/library.rs",
+      "beforeSha256": "1cf8481200bb1bce07d60a2baa01ccdf7d452d3d7bbb9cd61822b8b9f48f5832",
+      "afterSha256": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439"
+    },
+    {
+      "path": "src/harness.rs",
+      "beforeSha256": "3d64baead4000ecd9de5e3df12c34bb91fd51fcffb38088757dea2f6836dee5c",
+      "afterSha256": "1a7d98e0846fe89b75baacf0908893c2bc74bac251022154d0bd5c7e5238375a"
+    },
+    {
+      "path": "src/harness_c.rs",
+      "beforeSha256": "bb0d4c2d5e24d6c9b912ab1cf22caf742a3e2f5b26129097bd1e267567385d68",
+      "afterSha256": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6"
+    },
+    {
+      "path": "src/harness_py.rs",
+      "beforeSha256": "8b27a2d3dffc715de0dda4ef34e5b3da74b8dcfd01e06c53b2dd098dea593ef7",
+      "afterSha256": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214"
+    },
+    {
+      "path": "tests/app.rs",
+      "beforeSha256": "47f2aba82b4858c1ed503122ef2af9c243b87dc16ca65eecfa15ab138a6798f5",
+      "afterSha256": "f7bfd0de6f8743a17acb9769928a2f5cad2b6df34362f0f2b8cff1d5aec12ef5"
+    },
+    {
+      "path": "tests/library.rs",
+      "beforeSha256": "3b05e068cdac57f111c37ca6e69854d9596bc412cd427e1f8ed7d9091f8cf1f0",
+      "afterSha256": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6"
+    },
+    {
+      "path": "docs/application-dispatch.md",
+      "beforeSha256": null,
+      "afterSha256": "95958a1730bf2b6993d81c4b16f11dc4f1c5787c521f56d398a9fbab3f46e33d"
+    },
+    {
+      "path": "skills/rust-anything/whole-app.md",
+      "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
+      "afterSha256": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc"
+    },
+    {
+      "path": "plugin/skills/rust-anything/whole-app.md",
+      "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
+      "afterSha256": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc"
+    },
+    {
+      "path": "directory/skills/rust-anything/whole-app.md",
+      "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
+      "afterSha256": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc"
+    }
+  ],
+  "combinedSourceSha256": {
+    "Cargo.lock": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
+    "Cargo.toml": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
+    "README.md": "36401c344bc109fa779f7b9bab97715b60ee03f5128ec103035d5fc9faef2868",
+    "directory/skills/rust-anything/whole-app.md": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc",
+    "docs/application-dispatch.md": "95958a1730bf2b6993d81c4b16f11dc4f1c5787c521f56d398a9fbab3f46e33d",
+    "docs/install.md": "a923adf1d72c253de97fd087f6d6397027badc5a4691f072bcab976a3c6ec5ba",
+    "docs/source-attribution.md": "068277c9ef5d5455dad0e5601d600cfa109afb1b856d26610289c9799795c205",
+    "plugin/skills/rust-anything/whole-app.md": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc",
+    "skills/rust-anything/whole-app.md": "5f803e75c0eec953518d923d4660066ee333ae8dfee32006563105fcd06968dc",
+    "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
+    "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
+    "src/gate.rs": "4be99b5b6d95ff7b28b43781b31df5a34de5a17e45b54a4eaf9e93237f9b4778",
+    "src/harness.rs": "1a7d98e0846fe89b75baacf0908893c2bc74bac251022154d0bd5c7e5238375a",
+    "src/harness_c.rs": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6",
+    "src/harness_go.rs": "a23d736b4a18653bf7e604c72d8626d4a9c9e97302c9e17fe344caac71f7a36a",
+    "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
+    "src/lib.rs": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
+    "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
+    "src/lift.rs": "67931a9c959833b9c44363a118f984a10625a081c8ea09ab9e889c6e11bde007",
+    "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
+    "src/lift/cargo.rs": "9971de2d03b696584e56dcf64210013e6bff3f0a713ce4f35ee261b19383af2c",
+    "src/lift/sources.rs": "b0f6b208602860940d39be9736b96a50a46828576f02d7dc97934d7ce12dcd19",
+    "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
+    "src/managed_go_reference.rs": "00c39edfba41301bbf04df4f2c54cfd0ddd5492cbf4c05c3aaf178b7d7601ad2",
+    "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
+    "src/process_child.rs": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
+    "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
+    "src/source_attribution.rs": "9b3dbed814dd19eaac4a9e80648d966e1d5834925209961bff4a57cadde57959",
+    "tests/app.rs": "f7bfd0de6f8743a17acb9769928a2f5cad2b6df34362f0f2b8cff1d5aec12ef5",
+    "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
+    "tests/support/go_managed_reference.rs": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
+    "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
+  },
+  "qualification": "Independent source review and strict three-patch composition pass. Hosted compilation, full application/library tests and actual application acceptance remain required before activation."
+}

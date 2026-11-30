@@ -4,6 +4,10 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      application_lift_qualification_only:
+        description: Qualify application-owned dispatch and staged lift against complete tool app/library suites
+        type: boolean
+        default: false
       managed_reference_qualification_only:
         description: Compare managed and ordinary Go dashboard references and gate the genuine Rust bridge
         type: boolean
@@ -45,39 +49,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && 'verifier' || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && 'verifier' || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
+  application-lift-qualification:
+    if: ${{ inputs.application_lift_qualification_only }}
+    uses: ./.github/workflows/rust-application-lift-qualification.yml
   managed-reference-qualification:
-    if: ${{ inputs.managed_reference_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && inputs.managed_reference_qualification_only }}
     uses: ./.github/workflows/rust-managed-reference-qualification.yml
   verifier-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only }}
     uses: ./.github/workflows/rust-verifier-qualification.yml
   application-coverage:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && inputs.application_coverage_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && inputs.application_coverage_only }}
     uses: ./.github/workflows/rust-application-coverage.yml
   application-native:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && inputs.application_native_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && inputs.application_native_only }}
     uses: ./.github/workflows/rust-application-native.yml
   daemon-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && inputs.daemon_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && inputs.daemon_qualification_only }}
     uses: ./.github/workflows/rust-daemon-qualification.yml
   release-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && inputs.release_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && inputs.release_qualification_only }}
     uses: ./.github/workflows/rust-release-qualification.yml
   application-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && inputs.application_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && inputs.application_qualification_only }}
     uses: ./.github/workflows/rust-application-qualification.yml
   dashboard-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && inputs.dashboard_qualification_only }}
     uses: ./.github/workflows/rust-dashboard-qualification.yml
   linux-qualification:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && inputs.linux_qualification_only }}
     uses: ./.github/workflows/rust-linux-qualification.yml
   native:
-    if: ${{ !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && !inputs.application_native_only && !inputs.daemon_qualification_only && !inputs.release_qualification_only && !inputs.application_qualification_only && !inputs.dashboard_qualification_only && !inputs.linux_qualification_only }}
     name: Native ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
