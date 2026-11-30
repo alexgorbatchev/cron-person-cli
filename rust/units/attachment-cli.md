@@ -1,18 +1,19 @@
 ---
 created_on: 2026-11-29 12:25
-last_modified: 2026-11-29 12:25
+last_modified: 2026-11-29 15:55
 status: current
 ---
 
 # Manual task attachment
 
-Source is prepared for the whole-application Rust migration. It has not been
-compiled, executed, checked with Clippy, or measured for coverage. Local Rust
-execution is explicitly paused under the aggregate 5,000,000,000-byte ceiling.
-Formatting and seven genuine current-Go characterization cases passed. Hosted
-native application qualification remains the acceptance boundary.
+Native task attachment is integrated and published in the assembled application.
+Actual Linux integration tests pass; native application R2 reaches macOS and
+Windows compilation/tests and exposes platform fixture and diagnostic defects.
+Their reviewed repair is published in `f3d27ad` for fresh hosted validation.
+Six-host behavior and assembled coverage remain incomplete. Local Rust execution
+is paused under the aggregate 5,000,000,000-byte ceiling.
 
-## Delivery and ownership
+## Initial source handoff and ownership
 
 The worker owns exactly these five new project files:
 
@@ -132,14 +133,15 @@ PID/group files, and Linux adopts/reaps owned detached children and descendants.
 Default cancellation grace is genuinely ten seconds, so cancellation cases take
 that time for each original/native pair. Tests must not shorten that contract.
 
-The first three tests are portable. The eight PTY/signal/process-group tests are
-Unix-specific; Windows console input cancellation, actual Ctrl+Break delivery,
-session shutdown and Windows failure-path child cleanup still require a native
-console-capable hosted harness. A passing ordinary Windows pipe test cannot
-establish those contracts. Parent must qualify all six supported native hosts
-and retain actual unsupported-capability limits rather than silently skipping.
+The first three tests are portable; eight PTY/signal/process-group tests are
+Unix-specific. Additional Windows contracts now use actual isolated consoles,
+Ctrl+Break delivery and checked process groups: foreground execution, attachment
+cancellation and dashboard shutdown each require an explicit passing result.
+The owned job fixture also requires bounded descendant cleanup. A passing
+ordinary pipe test cannot establish console behavior, and the controller does
+not accept silent skips.
 
-## Executed checks and retained evidence
+## Initial source-only checks and retained evidence
 
 `rustfmt --edition 2024` passed for the four Rust files. The final audit runs
 `rustfmt --check` and whitespace/source-inventory checks and records their exact
@@ -165,9 +167,20 @@ wait was corrected to thirty seconds, then all seven cases passed. No reference
 behavior or application timeout was changed. All owned fixtures, task processes,
 termctrl sessions and adopted descendants were stopped/reaped/removed.
 
-Required next steps are hosted compilation, strict Clippy, all prepared tests
-with a fresh Go reference, app coverage, genuine whole-app diff/shadow/gates,
-native platform qualification and parent-owned final rendered terminal/blind
-review. Preserve existing original recordings and accepted differences. Record
-actual failures and repair them; do not activate this unit merely because its
-source and formatting are ready.
+## Current assembled validation
+
+[Independent Linux coverage R1](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46324738578)
+at `a239bec` runs the complete attachment target successfully with the fresh Go
+reference. Its full application remains failed on history timezone and coverage
+accounting, so these process results do not establish complete coverage.
+
+[Native application R2](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46323897019)
+exposes a Darwin `openpty` pointer-type mismatch and Windows fixture assumptions.
+The published repair copies the supplied Go reference bytes to an owned `.exe`
+path so its recorder can re-execute, preserves Go's task-exit precedence for the
+held PowerShell cancellation task, and requires actual listener refusal after
+dashboard shutdown. Timeout never counts as listener closure. Exact paired
+output/status/history, readiness and process/job cleanup assertions remain.
+[R3](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46325811995)
+validates that source. Whole-app replay/gates, native platform acceptance,
+coverage and final lift remain required; original observations are unchanged.

@@ -1,16 +1,26 @@
 ---
 created_on: 2026-11-25 08:08
-last_modified: 2026-11-29 14:15
+last_modified: 2026-11-29 15:55
 status: current
 ---
 
 # Application characterization boundary
 
-This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The temporary Rust entry point runs hook, directory, overall status, task-list and crontab operations natively; unported command forms still delegate to Go.
+This ledger identifies what the migration's recordings prove for implementers. The Go application remains the default build. The Rust candidate integrates hook, directory, status, task-list, crontab, execution, attachment, history/log/follow, help/completion and the embedded dashboard. Windows history still delegates to Go; standalone acceptance is incomplete.
 
 ## Assembled candidate qualification
 
-The current candidate additionally routes execution, attachment, history/log/follow, metadata/completion and the embedded dashboard natively. These assembled routes remain under qualification; earlier checkpoint counts below apply to their recorded snapshots. [Hosted application run 46314378183](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46314378183) at `0034e2cb6c1243333eee4c6f5cde73a46251affc` passes compilation, formatting, strict Clippy and fresh Go help, parser and all six completion tests. Full tests retain the custom-TZif history failure and expose an attachment fixture reading a PID file before its shell writer finishes. The latter has a source repair that waits for checked PID writes and task-output readiness; its original lifecycle assertions remain intact and await hosted execution. Other native hosts and standalone acceptance remain open.
+[Capacity/application R7](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319943181) at `0d1865d` passes fresh Go 556/556 and native replay with 538 exact matches plus eighteen exact approved authorization differences, zero unexpected differences and zero fallback. All fifteen capacity workloads at 10/100/1000 directories pass. [Real Debian cron](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319944729) passes all sixteen Go/Rust stages, including five real minute boundaries per implementation, upgrades, a moved executable, changed/revoked refusal and personal-entry preservation; owned containers are removed.
+
+Fresh actual Go/Rust browser and terminal captures at `0d1865d` match all 34 PNGs, four help texts and 26 browser geometries without horizontal overflow. CRUD filesystem assertions and independent blind screenshot review pass. The existing React/shadcn frontend remains embedded. [Six-host release qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46317517282) at `fd7439c` passes all native builds and the existing Go verifier's mandatory checks of twelve archive aliases. These results preserve their exact source scope; they do not qualify the new Rust published-release verifier or alter release defaults.
+
+[Native application R2](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46323897019) at `8c24a1f` reaches actual compilation and tests on six native hosts and fails all six jobs. Retained evidence identifies Darwin PTY/physical-path fixture defects, Windows reference executable/diagnostic fixture defects and genuine directory-error differences, alongside the existing timezone and Windows-history failures. The reviewed nine-path repair is published in `f3d27ad`; [R3](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46325811995) validates it with the original comparisons and lifecycle assertions preserved.
+
+[Independent application coverage R1](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46324738578) at `a239bec` inventories every compiled application production file separately from dependency-library coverage. Full unfiltered tests retain the custom-TZif failure. Fresh help/parser/completion, 556 CLI observations and a real stdin/environment/persisted-history consumer pass; all 337 HTTP records match with zero fallback. The controller incorrectly rejects the valid HTTP fallback report and compiler aliases of application source files in LLVM output. Both defects require repair and a fresh run; raw mappings and failures remain retained, with no accepted complete application coverage percentage. Earlier filtered/slice measurements below do not establish this denominator.
+
+## Historical Linux assembled checkpoint
+
+[Hosted application run 46314378183](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46314378183) at `0034e2cb6c1243333eee4c6f5cde73a46251affc` passes compilation, formatting, strict Clippy and fresh Go help, parser and all six completion tests. Its full tests retain the custom-TZif history failure and expose an attachment PID-file readiness defect. Counts and limitations in this section apply to that historical snapshot, before the qualification above.
 
 The Linux application controller reproduces the reviewed comparator through the shared replay-tool workflow, verifies its upstream revision, source patch and executable checksum, and runs the original 556-case corpus in invocation-owned copies. The original examples and generated traps were recorded with inherited `AGENT=1`; the controller pins that default while explicit per-case human/agent settings retain precedence. Fresh Go must match every original observation. Rust must have only exact approved authorization-data differences and measured fallback counters of zero cases out of 556, with zero rate. The two history authorization diagnostics extend the same existing approval; history record/timezone behavior has no waiver. Original recordings and raw comparator reports remain intact. Three adversarial acceptance tests reject partial replay, stale approvals and incomplete/nonzero fallback measurements. The preceding hosted run omitted that inherited default and retains all 75 resulting original/native output failures; it does not establish replay acceptance. The environment repair requires a fresh complete hosted replay.
 
@@ -18,7 +28,7 @@ The controller independently retains formatting, compilation, strict Clippy, ful
 
 Local checks for the current follow-up pass normal Go tests in 47.393 seconds, vet in 0.653 seconds, scoped Rust formatting, affected workflow actionlint and the operating skill validator. All nine release-controller tests and three replay-acceptance tests pass. The earlier notice tests pass all ten and the actual locked offline inventory freshness check passes. The actual all-twelve-archive proof remains required on hosted outputs; ordinary Go tests explicitly skip it without supplied assets. No local Rust compilation, execution or coverage is asserted for these changes.
 
-## Native crontab checkpoint
+## Historical native crontab checkpoint
 
 `crontab show` consumes actual authorized snapshots and generation from `crontab-sync-rs`. On Unix, `sync` validates configuration before installing under the library's real update lock; `uninstall` resolves only the store location and removes the managed block even when authorization JSON is corrupt. Human/agent output, skipped warnings, directory counts, literal generated arguments and preservation of personal crontab entries match Go. Unsupported forms, help and Windows process commands retain explicit fallback. `RUST_ANYTHING_UNIT_CRONTAB=original` restores Go for this slice.
 
@@ -98,12 +108,12 @@ CLI coverage includes human and agent help at 40/80/unset widths; version and sk
 
 HTTP coverage includes embedded index/style/script/notices, HEAD/missing files, token/origin enforcement, wrong methods/routes, document reads, invalid JSON/body limits, revision conflicts, invalid schedules, symlink refusals, allow/deny, create/update/delete and observed filesystem changes. Numbered scenario names and unique ignored request headers preserve the recorder's sorting/deduplication semantics.
 
-The original interface has 34 inspected captures retained in `.state/rust-ui-baseline/`, with capture settings and provenance in `metadata.json` and paths in `screenshot-paths.txt`. Desktop is 1440×1000 and narrow is 390×844 at scale 1. The delegate inspected all images; the parent additionally inspected desktop editing and 80-column help. No crontab calls occurred; owned browser/server/fixtures were stopped/removed. Final Rust captures and independent blind review remain required.
+The original interface has 34 inspected captures retained in `.state/rust-ui-baseline/`, with capture settings and provenance in `metadata.json` and paths in `screenshot-paths.txt`. Desktop is 1440×1000 and narrow is 390×844 at scale 1. The delegate inspected all images; the parent additionally inspected desktop editing and 80-column help. No crontab calls occurred; owned browser/server/fixtures were stopped/removed. At that original checkpoint, final Rust captures and independent blind review remained required; the current acceptance section above records their later completion.
 
-## Explicit limits
+## Historical limits of the original fallback baseline
 
 - Linux recordings are application characterization, not native Windows/macOS execution evidence, race/fault injection, daemon scheduling or terminal detach evidence. The per-unit ledgers account for those separately.
 - Named timestamp normalization and validated invocation-dependent identities are fixture-only. Stable output remains exact; binary streams are retained as bytes. The tool separately redacts its own working directory in valid UTF-8 output.
 - HTTP recording ignores its built-in volatile/transport headers, including Date, Server, Content-Length and Last-Modified. The recorded security headers remain exact. Native HTTP tests must cover any omitted contractual header.
-- The HTTP fallback counter measures log growth during requests, while this CLI entry point falls back once at server startup. Its reported zero is not proof of zero Go use. Actual route ownership remains entirely Go until implemented and checked independently.
-- The corpus is checked in; detailed reports, original binary and screenshots are retained ignored evidence. No UI acceptance, standalone runtime or cutover is claimed here.
+- The original HTTP fallback counter measured log growth during requests, while that CLI entry point fell back once at server startup. Its reported zero did not prove zero Go use. At that checkpoint, Go served every route; the current acceptance section records the later independent native checks.
+- The corpus is checked in; detailed reports, original binary and screenshots are retained ignored evidence. This historical baseline established no UI acceptance, standalone runtime or cutover.

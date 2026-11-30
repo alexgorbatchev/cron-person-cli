@@ -1,12 +1,12 @@
 ---
 created_on: 2026-11-29 08:30
-last_modified: 2026-11-29 12:49
+last_modified: 2026-11-29 15:55
 status: current
 ---
 
 # Native history CLI application ledger
 
-Native `task history`, `task log` and live follow are implemented locally. The late stdout-copy diagnostic and obsolete inspection fallback assertion are repaired. Exact custom-TZif acceptance remains a failing regression awaiting the history timezone decision. Application integration, native platform acceptance and publication are incomplete; the default build remains Go.
+Native Unix `task history`, `task log` and live follow are integrated and published in the assembled application. The late stdout-copy diagnostic and obsolete inspection fallback assertion are repaired. Actual Linux and macOS tests retain the exact custom-TZif failure; Windows history still uses the original and fails positive native-route requirements. The history timezone decision remains pending. Native platform acceptance and final lift are incomplete; the default build remains Go.
 
 ## Original behavior and native boundary
 
@@ -40,9 +40,9 @@ Unix native forms are `task history [dir] [--task ID] [--limit N]` and `task log
 
 The native metadata front door handles help and argument/flag diagnostics. The subsequent operational parser canonicalizes nondecimal count forms, alternate boolean spellings, separately passed hyphen-leading values and parent-level count flags for native dispatch. The history CLI regression now requires these forms to avoid fallback; fresh hosted application qualification remains pending. `RUST_ANYTHING_UNIT_HISTORY=original` independently disables the native unit. Non-Unix history commands still explicitly use the original; this is not a standalone cross-platform application yet.
 
-Only Linux x86_64 runtime behavior is qualified here. macOS filesystem/signal behavior and Windows local-time/output behavior require native execution. The candidate Unix loader lacks Go's GOROOT archive fallback. Neither the schedule-description timezone exception nor the authorization-data exception applies to history.
+Current six-host qualification executes macOS and Windows tests as well as Linux. Native application R2 fails its enabled custom-TZif regression on Unix and its required native history route on Windows; it establishes no cross-platform acceptance. The candidate Unix loader lacks Go's GOROOT archive fallback. Neither the schedule-description timezone exception nor the authorization-data exception applies to history.
 
-## Recorded parent validation
+## Historical parent validation
 
 These measurements cover the preceding history/application snapshot. The newly
 assembled help, execution and attachment candidate requires fresh hosted
@@ -75,6 +75,8 @@ Instrumentation reuses ordinary Cargo dependencies and compiles actual first-par
 LLVM's diagnostic pass identified duplicate function-map records for generated bridge free and `Error::is_not_found`. The retained report contains the genuine executed records (3,971 and 45 calls respectively), plus the unused unit-test copy of `is_not_found`; it remains in the denominator. The generated bridge function is excluded under the existing policy. No exclusion or coverage threshold changed. The diagnostic export mixed debug text with JSON; the exact dump and extracted valid JSON are retained, and both coverage checkers pass against that JSON.
 
 ## Remaining acceptance work
+
+[Independent application coverage R1](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46324738578) at `a239bec` executes the full unfiltered history target and retains its custom-TZif failure. Other history tests and the genuine stdin/environment/persisted-history consumer pass. The earlier filtered coverage is not a complete assembled application result. Current coverage accounting also requires exact compiler-alias reconstruction before its unchanged gate can be evaluated.
 
 A real version-one TZif with one type, offset +3600, abbreviation `ONE` and two UTC/local indicators renders `2020-01-01 01:00:00 ONE` in Go and UTC in the candidate. Zero/one indicators match. The preserved regression remains active; accepting library behavior or implementing the narrow Go compatibility layer requires the submitted history timezone decision. Missing-host-zone-data/GOROOT fallback and Windows local time are also unqualified.
 

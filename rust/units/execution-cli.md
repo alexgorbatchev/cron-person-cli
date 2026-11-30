@@ -1,15 +1,17 @@
 ---
 created_on: 2026-11-29 11:45
-last_modified: 2026-11-29 11:45
+last_modified: 2026-11-29 15:55
 status: current
 ---
 
 # Native recorded execution CLI boundary
 
-This is source preparation for the application integrator. The native `exec`
-boundary and real process tests are written. They are not compiled or executed,
-and no parity, coverage, platform, performance or application acceptance is
-claimed. Parent wiring, hosted validation and final terminal evidence remain.
+Native `exec` is integrated and published in the assembled application. Actual
+Linux qualification executes its real process comparisons successfully. Native
+application R2 exposes Windows directory-error diagnostics and a fixture cwd
+alias assertion; their repairs are published in `f3d27ad` and require the new
+hosted run. Whole-application coverage and six-host acceptance remain incomplete.
+The default build and installed command remain Go.
 
 ## Delivered paths
 
@@ -38,7 +40,7 @@ from application acceptance.
 | `getStore` / `getStorePath` | `cli::get_store` | Resolve and load the actual authorization store before resolving the target or configuration. A store failure stops execution. |
 | `filepath.Abs(dir)` | `store::absolute` | Lexical native path resolution with raw Unix argument bytes and contextual errors. |
 | `loadConfig` / `config.Default` | `cli::config_path`, `config::load`, `Config::default` | Missing config uses defaults. Invalid/unreadable config does not prevent execution; its error is recorded as an initial warning. Manual runs print the warning before signal registration; cron runs keep it in history only. |
-| `signal.Notify` / `signal.NotifyContext` | Tokio signal streams plus `runner::Context` | Observe Unix SIGPIPE during capture. SIGINT/SIGTERM/SIGHUP cancel through the actual runner; retain the runner future until group escalation, draining and metadata completion finish. Windows listens for CtrlC/close/logoff/shutdown; native acceptance remains unproven. |
+| `signal.Notify` / `signal.NotifyContext` | Tokio signal streams plus `runner::Context` | Observe Unix SIGPIPE during capture. SIGINT/SIGTERM/SIGHUP cancel through the actual runner; retain the runner future until group escalation, draining and metadata completion finish. Windows listens for CtrlC/CtrlBreak/close/logoff/shutdown; native acceptance remains incomplete. |
 | `runner.ExecOptions` | Native `runner::ExecOptions` | Pass absolute directory, joined command, actual history log, trigger, retention limits, per-run byte limit and initial warnings. Stdin inherits the real handle; the runner writes real stdout/stderr and owns process groups, shell/environment preparation and capture. |
 | `runHistory` | `history::new(history::dir_for_store(store.path()))` | History is relative to the absolute authorization-store path, not the current directory or the config file. Refused attempts are recorded by the real runner. |
 | `reportRunID` | `report_run_id` | Open an existing path write-only with truncation, never create it; ignore missing path. Publish before execution via `on_start`. Preserve open/write/short-write/close failures using native `LockFile::from_file` and fallible `close`. Windows permits read/write sharing without delete sharing. |
@@ -117,7 +119,7 @@ fields and captured bytes. Random run IDs and timestamps are checked for
 presence/completion rather than declared equal. They do not replace two fresh
 original recordings, genuine replay/gate/shadow, or the full CLI corpus.
 
-## Validation and remaining acceptance
+## Initial source-only handoff
 
 Only Rust formatting/grammar parsing and source inspection are authorized in
 this allocation. `rustfmt --edition 2024 --check` passes for the two new Rust
@@ -127,16 +129,27 @@ cache deletion or workflow dispatch is performed. Source/test/evidence files
 are the only attributable growth; no process fixture or compiled artifact is
 created locally.
 
-Parent integration must compile both platform branches, run strict Clippy and
-these real process tests against fresh Go originals, repair any compiler or
-behavioral failures, record genuine application replay with no hidden native
-fallbacks, and measure first-party coverage under the existing thresholds.
-Native Linux/macOS/Windows x64/ARM64 execution is pending; Windows console
-cancellation and full DWORD exit status particularly require actual native
-evidence. Exceptional close/short-write failure injection and runtime/signal
-registration resource failures remain unexecuted.
+## Current assembled validation
 
-The retained terminal baseline is under `.state/rust-ui-baseline`. No new
-rendered application exists from this source-only work. Parent final terminal
-captures and independent blind review remain required. No unit acceptance,
-publication, installation, default-build cutover or release is asserted.
+[Independent Linux coverage R1](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46324738578)
+at `a239bec` executes the full execution target and real stdin/environment/
+persisted-history consumer successfully. All 556 CLI observations match with
+only the eighteen exact approved differences and zero fallback. The whole
+application still fails the history timezone regression and coverage accounting;
+this is no assembled coverage or standalone acceptance claim.
+
+[Native application R2](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46323897019)
+compiles and executes the platform targets. Windows comparisons expose two real
+error differences: directory run-ID opening and pruning when the history root
+is a file. The published repair reuses Go-compatible writable-open mapping and
+maps the Windows directory-scan error at its owning boundary. Exact diagnostics,
+task status and history assertions remain enabled. The separate cwd assertion
+now compares physical identity only after exact original/native output equality.
+[R3](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46325811995)
+validates the repaired source; no result is inferred before execution finishes.
+
+Final six-host behavior, application coverage, lift and default integration
+remain required. Exceptional close/short-write failure injection and runtime/
+signal registration resource failures remain unexecuted. Current rendered
+comparison evidence and its independent blind review are inventoried in the
+application ledger; historical source-only checks above do not supersede it.
