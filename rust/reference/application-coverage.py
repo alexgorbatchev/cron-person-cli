@@ -52,8 +52,9 @@ LINUX_PLATFORM_EXCLUSIONS = {
 SOURCE_DIRECTORIES = ("rust/app/src", "rust/go-timezone-rs/src")
 
 
-def source_inventory(root=ROOT):
-    directories = [root / name for name in SOURCE_DIRECTORIES]
+def source_inventory(root=ROOT, *, directories=SOURCE_DIRECTORIES,
+                     exclusions=LINUX_PLATFORM_EXCLUSIONS, cfg_sources=LINUX_CFG_SOURCES):
+    directories = [root / name for name in directories]
     for directory in directories:
         if directory.is_symlink() or any(path.is_symlink() for path in directory.rglob("*")):
             raise ValueError("application source escapes its inventory through a symlink")
@@ -66,12 +67,12 @@ def source_inventory(root=ROOT):
         if path.is_symlink() or not resolved.is_relative_to(directory.resolve()):
             raise ValueError(f"application source escapes its inventory: {path}")
         name = path.relative_to(root).as_posix()
-        if audit := LINUX_PLATFORM_EXCLUSIONS.get(name):
-            cfg_sources = {source: DASHBOARD.digest(root / source) for source in audit["cfg_sources"]}
-            if any(value != LINUX_CFG_SOURCES[source] for source, value in cfg_sources.items()):
+        if audit := exclusions.get(name):
+            actual_cfg = {source: DASHBOARD.digest(root / source) for source in audit["cfg_sources"]}
+            if any(value != cfg_sources[source] for source, value in actual_cfg.items()):
                 raise ValueError(f"Linux platform exclusion requires a fresh module reachability audit: {name}")
             excluded.append({"path": name, "sha256": DASHBOARD.digest(resolved),
-                "reason": audit["reason"], "cfg_sources": cfg_sources})
+                "reason": audit["reason"], "cfg_sources": actual_cfg})
         else:
             sources.append(resolved)
     if not sources or len(set(sources)) != len(sources):
@@ -320,7 +321,93 @@ def retain_profiles(state, scratch):
     return profiles
 
 
-class Qualification(DASHBOARD.Qualification):
+class CoverageExporter:
+    """Common exact LLVM reconstruction; each consumer declares its source scope."""
+
+    coverage_scope = "all compiled rust/app/src production source, including main, dispatch and fallback"
+    coverage_attribution = (
+        "The complete export retains test, dependency, generated and macro mappings. "
+        "Application and shared Go timezone src definition groups form this independent denominator; "
+        "every inventoried application file must map and reconstruct exactly. "
+        "Build scripts are build-tool source, outside the linked application scope.")
+    coverage_limits = LIMITS
+    coverage_stdout_suffix = ".log"
+    coverage_timeout_suffix = "-timeout.log"
+
+    def coverage_summary(self, report, details, sources):
+        return application_summary(report, details, sources, ROOT)
+
+    def export(self, scratch, paths, sources):
+        profiles = retain_profiles(self.run.state, scratch)
+        if not profiles or not paths:
+            raise ValueError("coverage requires actual Cargo objects and fresh process profiles")
+        binaries = sorted(set(paths.values()))
+        if any(not path.is_file() for path in binaries):
+            raise ValueError("an actual Cargo executable artifact is absent")
+        sysroot = Path(self.command("coverage-sysroot", ["rustc", "--print", "sysroot"]).decode().strip())
+        llvm = sysroot / "lib/rustlib/x86_64-unknown-linux-gnu/bin"
+        merged = scratch / "merged.profdata"
+        self.command("coverage-merge", [llvm / "llvm-profdata", "merge", "-sparse",
+                                       *profiles, "-o", merged])
+        arguments = [llvm / "llvm-cov", "export", "-instr-profile=" + str(merged), binaries[0]]
+        for binary in binaries[1:]:
+            arguments += ["-object", binary]
+        # No filename filter: retain all mappings, including macro/generated origins.
+        raw = self.command("coverage-export", arguments)
+        (self.run.state / "coverage.json.gz").write_bytes(gzip.compress(raw, mtime=0))
+        (self.run.state / ("coverage-export" + self.coverage_stdout_suffix)).unlink()
+        arguments[1] = "report"
+        report = json.loads(raw)
+        filenames = sorted({item["filename"] for data in report["data"] for item in data["files"]
+            if source_identity(item["filename"], ROOT) in set(sources)})
+        self.write("coverage-function-filenames.json", filenames)
+        details = self.command("coverage-functions", [*arguments, "--show-functions",
+            "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *filenames])
+        details = compiler_function_details(details.decode())
+        missing = missing_alias_functions(report, details, sources, ROOT)
+        diagnostic = {"missing_instantiations": len(missing), "queries": [],
+            "accounting": "Exact raw JSON symbol/filename bindings and primary geometry; "
+                "LLVM show mapped/zero/nonzero line rows, never rounded execution totals"}
+        show_arguments = list(arguments)
+        show_arguments[1] = "show"
+        for start in range(0, len(missing), 32):
+            batch = missing[start:start + 32]
+            name = "coverage-alias-show-" + str(start // 32)
+            # show discovers exact mapping filenames when no source paths
+            # are supplied. report normalizes those paths and ignores name
+            # filters, so it cannot supply the missing alias evidence.
+            expression = "^(" + "|".join(re.escape(item["symbol"]) for item in batch) + ")$"
+            argv = [*show_arguments, "--name-regex=" + expression,
+                "--show-instantiations=false", "--show-expansions=false",
+                "--show-line-counts=true", "--show-regions=false", "--use-color=false"]
+            diagnostic["queries"].append({"name": name, "argv": list(map(str, argv)),
+                "functions": batch, "timeout_seconds": 30,
+                "phase": name + "-phase.json", "output": name + self.coverage_stdout_suffix,
+                "partial_output_on_timeout": name + self.coverage_timeout_suffix})
+        # Keep planned argv even if a timeout prevents Run.command's receipt.
+        self.write("coverage-alias-diagnostic.json", diagnostic)
+        views = []
+        for query in diagnostic["queries"]:
+            def read_views(query=query):
+                output = self.command(query["name"], query["argv"], timeout=query["timeout_seconds"])
+                parsed, evidence = compiler_function_views(output.decode(), query["functions"])
+                details.update(parsed)
+                views.extend(evidence)
+            self.check(query["name"], read_views)
+        self.write("coverage-alias-lines.json", views)
+        # Every raw compiler filename must reconstruct against the complete
+        # export before any alias denominator can be merged. Missing, timed out
+        # or malformed views stay failures and cannot become canonical totals.
+        summary = self.coverage_summary(report, details, sources)
+        summary.update(objects=list(map(str, binaries)), profile_files=len(profiles),
+            scope=self.coverage_scope, attribution=self.coverage_attribution, limits=self.coverage_limits)
+        summary["filename_resolution"] = summary["filename_resolution"].replace("application compiler", "selected-source compiler")
+        summary["llvm"] = self.command("coverage-llvm-version", [llvm / "llvm-cov", "--version"]).decode().strip()
+        self.write("coverage-summary.json", summary)
+        LINUX.enforce(summary)
+
+
+class Qualification(CoverageExporter, DASHBOARD.Qualification):
     def __init__(self, evidence, tool):
         if evidence.exists():
             raise ValueError("coverage evidence directory must be invocation-owned and new")
@@ -474,72 +561,6 @@ class Qualification(DASHBOARD.Qualification):
             self.check("real-exec-history-consumer", lambda: self.process_consumer(reference, candidate))
         return paths
 
-    def export(self, scratch, paths, sources):
-        profiles = retain_profiles(self.run.state, scratch)
-        if not profiles or not paths:
-            raise ValueError("coverage requires actual Cargo objects and fresh process profiles")
-        binaries = sorted(set(paths.values()))
-        if any(not path.is_file() for path in binaries):
-            raise ValueError("an actual Cargo executable artifact is absent")
-        sysroot = Path(self.command("coverage-sysroot", ["rustc", "--print", "sysroot"]).decode().strip())
-        llvm = sysroot / "lib/rustlib/x86_64-unknown-linux-gnu/bin"
-        merged = scratch / "merged.profdata"
-        self.command("coverage-merge", [llvm / "llvm-profdata", "merge", "-sparse",
-                                       *profiles, "-o", merged])
-        arguments = [llvm / "llvm-cov", "export", "-instr-profile=" + str(merged), binaries[0]]
-        for binary in binaries[1:]:
-            arguments += ["-object", binary]
-        # No filename filter: retain all mappings, including macro/generated origins.
-        raw = self.command("coverage-export", arguments)
-        (self.run.state / "coverage.json.gz").write_bytes(gzip.compress(raw, mtime=0))
-        (self.run.state / "coverage-export.log").unlink()
-        arguments[1] = "report"
-        report = json.loads(raw)
-        filenames = sorted({item["filename"] for data in report["data"] for item in data["files"]
-            if source_identity(item["filename"], ROOT) in set(sources)})
-        self.write("coverage-function-filenames.json", filenames)
-        details = self.command("coverage-functions", [*arguments, "--show-functions",
-            "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *filenames])
-        details = compiler_function_details(details.decode())
-        missing = missing_alias_functions(report, details, sources, ROOT)
-        diagnostic = {"missing_instantiations": len(missing), "queries": [],
-            "accounting": "Exact raw JSON symbol/filename bindings and primary geometry; "
-                "LLVM show mapped/zero/nonzero line rows, never rounded execution totals"}
-        show_arguments = list(arguments)
-        show_arguments[1] = "show"
-        for start in range(0, len(missing), 32):
-            batch = missing[start:start + 32]
-            name = "coverage-alias-show-" + str(start // 32)
-            # show discovers exact mapping filenames when no source paths
-            # are supplied. report normalizes those paths and ignores name
-            # filters, so it cannot supply the missing alias evidence.
-            expression = "^(" + "|".join(re.escape(item["symbol"]) for item in batch) + ")$"
-            argv = [*show_arguments, "--name-regex=" + expression,
-                "--show-instantiations=false", "--show-expansions=false",
-                "--show-line-counts=true", "--show-regions=false", "--use-color=false"]
-            diagnostic["queries"].append({"name": name, "argv": list(map(str, argv)),
-                "functions": batch, "timeout_seconds": 30,
-                "phase": name + "-phase.json", "output": name + ".log",
-                "partial_output_on_timeout": name + "-timeout.log"})
-        # Keep planned argv even if a timeout prevents Run.command's receipt.
-        self.write("coverage-alias-diagnostic.json", diagnostic)
-        views = []
-        for query in diagnostic["queries"]:
-            def read_views(query=query):
-                output = self.command(query["name"], query["argv"], timeout=query["timeout_seconds"])
-                parsed, evidence = compiler_function_views(output.decode(), query["functions"])
-                details.update(parsed)
-                views.extend(evidence)
-            self.check(query["name"], read_views)
-        self.write("coverage-alias-lines.json", views)
-        # Every raw compiler filename must reconstruct against the complete
-        # export before any alias denominator can be merged. Missing, timed out
-        # or malformed views stay failures and cannot become canonical totals.
-        summary = application_summary(report, details, sources, ROOT)
-        summary.update(objects=list(map(str, binaries)), profile_files=len(profiles), limits=LIMITS)
-        summary["llvm"] = self.command("coverage-llvm-version", [llvm / "llvm-cov", "--version"]).decode().strip()
-        self.write("coverage-summary.json", summary)
-        LINUX.enforce(summary)
 
     def coverage(self, reference):
         (ROOT / ".tmp").mkdir(exist_ok=True)

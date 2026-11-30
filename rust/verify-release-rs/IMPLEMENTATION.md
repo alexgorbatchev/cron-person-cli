@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 15:31
-last_modified: 2026-11-30 15:05
+last_modified: 2026-11-30 15:44
 status: current
 ---
 
@@ -16,6 +16,38 @@ compare exactly; the original 256 retain one narrowly specified missing-assets
 error-order comparator. This establishes the recorded Linux scope, not complete
 decoder/network equivalence or six-platform acceptance. SDK gates, coverage,
 shadow/benchmark and actual twelve-archive qualification remain open.
+
+[Focused native qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46537751689)
+at `46ae86c` passes formatting, strict Clippy, library and network contracts on
+Linux, macOS and Windows, each x64 and ARM64. Complete paired replay on those
+six hosts remains separate from these focused checks.
+
+## Independent source coverage
+
+The manual migration workflow's verifier `coverage` phase runs
+`uv run --no-project python -B -W error::ResourceWarning rust/reference/verifier-coverage.py --evidence <new-directory>`
+on native Linux x64 with the pinned compiler and matching LLVM tools. It reuses
+the complete genuine verifier qualification controller, including two fresh Go
+recordings and every strict input/provenance check. It also executes the shared
+timezone crate's native tests. This controller is implemented; its measured
+coverage result remains pending.
+
+The denominator includes every verifier `src` file, including `main.rs`,
+`lib.rs` and the real characterization `probe.rs`, plus every shared timezone
+production source compiled on Linux. Only the two source-audited Windows-only
+timezone modules and two complete YAML regression modules behind `cfg(test)`
+are omitted; module-owner hashes pin those exclusions. Inline test definitions
+are removed only after each raw LLVM mapping reconstructs exactly. Registry
+dependencies and build scripts remain in the unfiltered compiler export but
+cannot add coverage credit. Both packages independently require at least 90%
+of production lines and functions. Shared timezone coverage cannot compensate
+for uncovered verifier code, or conversely.
+
+The controller retains Cargo's actual executable identities, every child raw
+profile, the complete compressed LLVM export, per-file/function accounting,
+source hashes and failed commands. A failed native suite or paired replay stays
+failed even if coverage passes. This Linux metric does not replace six-host
+behavior, genuine SDK gates, archive verification, shadowing or benchmarking.
 
 ## Original surfaces and implementation
 

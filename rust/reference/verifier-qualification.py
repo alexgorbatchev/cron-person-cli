@@ -464,8 +464,11 @@ def focused_checks(run, cargo):
         run.check(name, cargo("test", "--locked", "--offline", "--all-features", *args), 900)
 
 
-def qualify(evidence, *, phase="full", target=None):
-    run = Run(evidence, target)
+def qualify(evidence, *, phase="full", target=None, run=None):
+    if run is None:
+        run = Run(evidence, target)
+    elif run.state != evidence.resolve() or (target is not None and run.platform_target != target):
+        raise ValueError("provided verifier runner has a different evidence directory or target")
     before, lock_hash, binaries = None, None, None
     try:
         before = source_identity()
