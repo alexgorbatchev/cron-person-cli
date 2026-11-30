@@ -10,6 +10,7 @@ import gzip
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shlex
 import shutil
 import signal
@@ -56,13 +57,18 @@ def source_identity(filename, root):
 
 def compiler_function_details(text):
     """Keep exact compiler filenames until each LLVM file has reconstructed."""
-    result, filename, block = {}, None, []
+    result, records, filename, block = {}, {}, None, []
 
     def finish():
+        rows = {fields[0]: tuple(fields) for line in block
+                if len(fields := line.split()) == 7 and fields[0] not in ("Name", "TOTAL")}
         for (_path, name), detail in LINUX.function_report("".join(block)).items():
             key = filename, name
-            if key in result:
-                raise ValueError(f"duplicate exact LLVM function detail: {key}")
+            if key in records and records[key] != rows[name]:
+                raise ValueError(f"conflicting exact LLVM function detail: {key}")
+            # LLVM normalizes source arguments, so selecting canonical and ../
+            # names can repeat a table. Equal complete rows add no evidence.
+            records[key] = rows[name]
             result[key] = detail
 
     for line in text.splitlines(keepends=True):
@@ -72,6 +78,34 @@ def compiler_function_details(text):
         block.append(line)
     finish()
     return result
+
+
+def missing_alias_samples(report, details, sources, root=ROOT):
+    """Select diagnostic views from raw JSON, never manufacture line details."""
+    selected, missing, samples = set(sources), [], {}
+    for data in report["data"]:
+        for function in data["functions"]:
+            expanded = {row[6] for row in function["regions"] if row[7] == 1}
+            primary = next((i for i in range(len(function["filenames"])) if i not in expanded), None)
+            if primary is None:
+                continue
+            filename = function["filenames"][primary]
+            if (source_identity(filename, root) not in selected
+                    or (filename, function["name"]) in details):
+                continue
+            regions = [row for row in function["regions"] if row[5] == primary]
+            code_counts = [row[4] for row in regions if row[7] == 0]
+            category = ("uncovered" if not function["count"] else
+                        "partial" if 0 in code_counts else "covered")
+            missing.append({"category": category, "filename": filename,
+                "symbol": function["name"], "function_count": function["count"],
+                "primary_regions": regions})
+    for item in sorted(missing, key=lambda item: (item["filename"], item["symbol"])):
+        samples.setdefault(item["category"], item)
+    return {"missing_instantiations": len(missing),
+        "classification": "JSON function and primary code-region counters only; no line coverage inferred",
+        "categories_without_sample": sorted({"covered", "partial", "uncovered"} - samples.keys()),
+        "samples": [samples[key] for key in ("covered", "partial", "uncovered") if key in samples]}
 
 
 def compiler_groups(functions, filename, details):
@@ -384,7 +418,30 @@ class Qualification(DASHBOARD.Qualification):
         self.write("coverage-function-filenames.json", filenames)
         details = self.command("coverage-functions", [*arguments, "--show-functions",
             "--show-branch-summary=false", "--show-mcdc-summary=false", "--use-color=false", *filenames])
-        summary = application_summary(report, compiler_function_details(details.decode()), sources, ROOT)
+        details = compiler_function_details(details.decode())
+        diagnostic = missing_alias_samples(report, details, sources, ROOT)
+        show_arguments = list(arguments)
+        show_arguments[1] = "show"
+        for sample in diagnostic["samples"]:
+            name = "coverage-alias-show-" + sample["category"]
+            # show discovers exact mapping filenames when no source paths
+            # are supplied. report normalizes those paths and ignores name
+            # filters, so it cannot supply the missing alias evidence.
+            argv = [*show_arguments, "--name-regex=^" + re.escape(sample["symbol"]) + "$",
+                "--show-instantiations=false", "--show-expansions=false",
+                "--show-line-counts=true", "--show-regions=false", "--use-color=false"]
+            sample["query"] = {"name": name, "argv": list(map(str, argv)), "timeout_seconds": 30,
+                "phase": name + "-phase.json", "output": name + ".log",
+                "partial_output_on_timeout": name + "-timeout.log"}
+        # Keep planned argv even if a timeout prevents Run.command's receipt.
+        self.write("coverage-alias-diagnostic.json", diagnostic)
+        for sample in diagnostic["samples"]:
+            query = sample["query"]
+            self.check(query["name"], lambda query=query: self.command(
+                query["name"], query["argv"], timeout=query["timeout_seconds"]))
+        # Diagnostic output is retained for a later verified accounting repair;
+        # missing alias line details still fail strict raw-file reconstruction.
+        summary = application_summary(report, details, sources, ROOT)
         summary.update(objects=list(map(str, binaries)), profile_files=len(profiles), limits=LIMITS)
         summary["llvm"] = self.command("coverage-llvm-version", [llvm / "llvm-cov", "--version"]).decode().strip()
         self.write("coverage-summary.json", summary)

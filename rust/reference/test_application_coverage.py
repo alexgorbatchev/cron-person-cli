@@ -98,7 +98,7 @@ class ApplicationCoverageContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing production mappings"):
                 COVERAGE.application_summary(report, details, [source], root)
 
-    def test_function_details_keep_exact_r1_compiler_aliases_and_reject_duplicates(self):
+    def test_function_details_keep_aliases_and_merge_only_equal_complete_r2_rows(self):
         canonical = "/home/runner/work/cron-person-cli/cron-person-cli/rust/app/src/cli.rs"
         alias = canonical.replace("/src/", "/tests/../src/")
         # Same raw symbol may occur in separate LLVM files. Resolving first
@@ -110,8 +110,25 @@ class ApplicationCoverageContracts(unittest.TestCase):
         details = COVERAGE.compiler_function_details(text)
         self.assertEqual(details[canonical, "symbol"], {"count": 3, "covered": 3})
         self.assertEqual(details[alias, "symbol"], {"count": 3, "covered": 0})
-        with self.assertRaisesRegex(ValueError, "duplicate exact LLVM function detail"):
-            COVERAGE.compiler_function_details(text + text)
+        self.assertEqual(COVERAGE.compiler_function_details(text + text), details)
+        # A repeat with equal line totals but different region evidence must
+        # fail too. Reducing rows to line totals before checking loses this.
+        for changed in ("symbol 5 0 100.00% 3 0 100.00%",
+                        "symbol 4 1 75.00% 3 0 100.00%",
+                        "symbol 4 0 99.99% 3 0 100.00%",
+                        "symbol 4 0 100.00% 4 0 100.00%",
+                        "symbol 4 0 100.00% 3 1 66.67%",
+                        "symbol 4 0 100.00% 3 0 99.99%"):
+            repeated = f"File '{canonical}':\n{changed}\n"
+            with self.subTest(changed=changed), self.assertRaisesRegex(
+                    ValueError, "conflicting exact LLVM function detail"):
+                COVERAGE.compiler_function_details(text + repeated)
+        # The shared parser still rejects ambiguous duplicate rows inside one
+        # table; equality across independently repeated tables is the R2 case.
+        with self.assertRaisesRegex(ValueError, "duplicate LLVM function"):
+            COVERAGE.compiler_function_details(
+                f"File '{canonical}':\nsymbol 4 0 100.00% 3 0 100.00%\n"
+                "symbol 4 0 100.00% 3 0 100.00%\n")
 
     def test_export_requests_alias_function_details_and_retains_complete_report(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -162,6 +179,92 @@ class ApplicationCoverageContracts(unittest.TestCase):
             self.assertEqual(len(saved["compiler_mappings"]), 2)
             retained = gzip.decompress((qualification.run.state / "coverage.json.gz").read_bytes())
             self.assertEqual(json.loads(retained), report)
+
+    def test_missing_alias_views_are_bounded_independent_diagnostics_not_line_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rust/app/src/cli.rs"
+            source.parent.mkdir(parents=True)
+            (root / "rust/app/tests").mkdir()
+            source.write_text("fn production() {}\n" * 5)
+            alias = root / "rust/app/tests/../src/cli.rs"
+            report, _ = llvm_fixture([(source, 1, 1), (alias, 4, 2)])
+            report["data"][0]["functions"] = report["data"][0]["functions"][:1]
+            # Match R2's raw JSON shape: distinct alias symbols, ordinary code
+            # regions, real execution counters, and no alias function table.
+            for category, count, counters in (("covered", 3, [3]),
+                                                ("partial", 2, [2, 0]),
+                                                ("uncovered", 0, [0])):
+                report["data"][0]["functions"].append({
+                    "name": "_R_alias_" + category + "$", "count": count,
+                    "filenames": [str(alias)], "regions": [
+                        [i + 2, 1, i + 2, 8, value, 0, 0, 0]
+                        for i, value in enumerate(counters)]})
+
+            class FixtureQualification(COVERAGE.Qualification):
+                def command(self, name, argv, timeout=900, env=None):
+                    if name == "coverage-sysroot":
+                        return str(root / "sysroot").encode()
+                    if name == "coverage-export":
+                        output = json.dumps(report).encode()
+                        (self.run.state / "coverage-export.log").write_bytes(output)
+                        return output
+                    if name == "coverage-functions":
+                        # R2 prints canonical tables again for ../ arguments.
+                        block = f"File '{source}':\nsymbol_0 1 0 100.00% 1 0 100.00%\n"
+                        return (block + block).encode()
+                    if name.startswith("coverage-alias-show-"):
+                        self.views.append((name, [str(arg) for arg in argv], timeout))
+                        (self.run.state / (name + ".log")).write_bytes(
+                            b"diagnostic fixture, not LLVM coverage evidence\n")
+                        if name.endswith("covered") and not name.endswith("uncovered"):
+                            raise subprocess.TimeoutExpired(argv, timeout,
+                                output=b"partial diagnostic fixture\n", stderr=b"fixture timeout\n")
+                        return b"diagnostic fixture"
+                    if name != "coverage-merge":
+                        raise AssertionError(f"unexpected command: {name}")
+                    return b""
+
+            qualification = FixtureQualification(root / "evidence", root / "unused-tool")
+            qualification.views = []
+            scratch = root / "profiles"
+            scratch.mkdir()
+            (scratch / "child.profraw").write_bytes(b"profile fixture, not native evidence")
+            binary = root / "binary"
+            binary.write_bytes(b"object fixture, not executable")
+            with patch.object(COVERAGE, "ROOT", root), self.assertRaisesRegex(
+                    ValueError, "missing exact LLVM function detail"):
+                qualification.export(scratch, {"fixture": binary}, [source])
+            diagnostic = json.loads((qualification.run.state / "coverage-alias-diagnostic.json").read_text())
+            self.assertEqual(diagnostic["missing_instantiations"], 3)
+            self.assertEqual(diagnostic["categories_without_sample"], [])
+            self.assertEqual([item["filename"] for item in diagnostic["samples"]], [str(alias)] * 3)
+            self.assertEqual([item["category"] for item in diagnostic["samples"]],
+                             ["covered", "partial", "uncovered"])
+            for item in diagnostic["samples"]:
+                query = item["query"]
+                self.assertEqual(query["timeout_seconds"], 30)
+                phase = json.loads((qualification.run.state / query["phase"]).read_text())
+                self.assertEqual(phase["name"], query["name"])
+                self.assertEqual(phase["status"], "failed" if item["category"] == "covered" else "passed")
+                if item["category"] == "covered":
+                    self.assertEqual(phase["type"], "TimeoutExpired")
+                    self.assertEqual((qualification.run.state / query["partial_output_on_timeout"]).read_bytes(),
+                        b"partial diagnostic fixture\n\n--- stderr ---\nfixture timeout\n")
+            self.assertEqual(len(qualification.views), 3)
+            for name, arguments, timeout in qualification.views:
+                category = name.removeprefix("coverage-alias-show-")
+                self.assertEqual(arguments[1], "show")
+                self.assertIn("--name-regex=^_R_alias_" + category + r"\$$", arguments)
+                self.assertNotIn(str(source), arguments)
+                self.assertNotIn(str(alias), arguments)
+                self.assertEqual(timeout, 30)
+                self.assertTrue((qualification.run.state / (name + ".log")).is_file())
+            self.assertEqual([item["name"] for item in qualification.failures],
+                             ["coverage-alias-show-covered"])
+            self.assertFalse((qualification.run.state / "coverage-summary.json").exists())
+            self.assertEqual(json.loads(gzip.decompress(
+                (qualification.run.state / "coverage.json.gz").read_bytes())), report)
 
     def test_r1_http_schema_requires_full_replay_and_both_zero_fallback_measurements(self):
         result = {"build": ["bun", "http-run.mjs", "cron-person", "{port}"],
