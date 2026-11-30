@@ -1189,7 +1189,7 @@
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -925,89 +1108,563 @@
+@@ -925,89 +1108,607 @@
                  ),
              },
          ));
@@ -1398,6 +1398,50 @@
 +        fn drop(&mut self) {
 +            let _ = std::fs::remove_dir_all(&self.0);
 +        }
++    }
++
++    #[test]
++    fn punctuation_forwarding_refuses_both_standalone_scans_and_new_inputs() {
++        let fixture = Fixture::new();
++        fixture.write(
++            "crate/Cargo.toml",
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        );
++        fixture.write("crate/native/lib.rs", "mod pyconv; mod pynum;\n");
++        fixture.write("crate/native/pyconv.rs", crate::codegen_py::PYCONV_RS);
++        fixture.write("crate/native/pynum.rs", crate::codegen_py::PYNUM_RS);
++        let crates = [fixture.0.join("crate")];
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        let payload = "pub fn hidden_value() -> u8 { if std::env::var_os(\"RUST_ANYTHING_UNIT_HIDDEN\").is_some() { 0 } else { 1 } }\n";
++        fixture.write("crate/support.inc", payload);
++        fixture.write("sibling/support.inc", payload);
++        for (name, source) in super::sources::forwarded_punctuation_probes() {
++            assert!(!source.contains("RUST_ANYTHING_UNIT_") && !source.contains("unsafe"));
++            fixture.write("crate/native/lib.rs", source);
++            for pass in 1..=2 {
++                let error = super::standalone_blockers(&crates)
++                    .expect_err("unresolved input must not yield zero blockers");
++                assert!(
++                    format!("{error:#}").contains("unresolved Rust macro metavariable"),
++                    "{name}, pass {pass}: {error:#}"
++                );
++            }
++        }
++        // A successful first scan cannot be cached when checks introduce a new input.
++        fixture.write("crate/native/lib.rs", "mod pyconv; mod pynum;\n");
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        fixture.write("crate/native/lib.rs", "include!(\"late-input\");\n");
++        fixture.write(
++            "crate/native/late-input",
++            super::sources::forwarded_punctuation_probes()[0].1,
++        );
++        let error = super::standalone_blockers(&crates)
++            .expect_err("second scan must inspect the new extensionless source");
++        let detail = format!("{error:#}");
++        assert!(
++            detail.contains("late-input") && detail.contains("unresolved Rust macro metavariable"),
++            "{detail}"
++        );
 +    }
 +
 +    #[test]
@@ -1822,7 +1866,7 @@
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1018,8 +1675,8 @@
+@@ -1018,8 +1719,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -1833,7 +1877,7 @@
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1029,16 +1686,14 @@
+@@ -1029,16 +1730,14 @@
              )
              .unwrap();
          };
@@ -2739,7 +2783,7 @@
 +}
 --- /dev/null
 +++ b/src/lift/sources.rs
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,1093 @@
 +//! Conservative inventory shared by lift and the unsafe gate. Scan whole first-party crates,
 +//! not just target parents: a nested target can load `../support.rs` with `#[path]`.
 +
@@ -2841,7 +2885,7 @@
 +
 +fn inputs(text: &str) -> Result<Vec<String>> {
 +    let tokens = tokens(text)?;
-+    refuse_unresolved_macro_paths(&tokens)?;
++    inspect_macro_uses(&tokens)?;
 +    let mut inputs = Vec::new();
 +    let mut braces = 0usize;
 +    let mut at = 0;
@@ -2925,67 +2969,212 @@
 +    Ok(inputs)
 +}
 +
-+/// Metavariables in types, expressions and repetitions are not source selectors. A
-+/// metavariable in a macro invocation path can name include!, so refuse that unresolved
-+/// path even when qualified or assembled through a repetition/metavariable expression.
-+fn refuse_unresolved_macro_paths(tokens: &[Token]) -> Result<()> {
-+    for (at, token) in tokens.iter().enumerate() {
-+        if !token.punct('$') {
-+            continue;
++const UNRESOLVED_MACRO: &str =
++    "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried";
++
++#[derive(Clone, Copy)]
++enum Fragment {
++    Opaque,
++    Ident,
++    TokenTree,
++}
++
++/// Support a deliberately small macro_rules subset, not arbitrary token substitution.
++/// Capture types alone are insufficient: ident/tt can supply `use`, `!`, `#` or attributes.
++/// Every transparent capture must occupy a supported atom position in the transcriber.
++fn inspect_macro_uses(tokens: &[Token]) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        if tokens[at].word("macro_rules") && tokens.get(at + 1).is_some_and(|t| t.punct('!')) {
++            ensure!(
++                matches!(tokens.get(at + 2), Some(Token::Word(_))),
++                UNRESOLVED_MACRO
++            );
++            let open = at + 3;
++            let close = group_end(tokens, open)?;
++            inspect_macro_arms(&tokens[open + 1..close])?;
++            at = close + 1;
++        } else {
++            ensure!(!tokens[at].punct('$'), UNRESOLVED_MACRO);
++            at += 1;
 +        }
-+        let mut end = metavariable_end(tokens, at)?;
-+        while tokens.get(end).is_some_and(|t| t.punct(':'))
-+            && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
-+            && matches!(tokens.get(end + 2), Some(Token::Word(_)))
-+        {
-+            end += 3;
-+        }
-+        let invocation = tokens.get(end).is_some_and(|t| t.punct('!'))
-+            && !tokens.get(end + 1).is_some_and(|t| t.punct('='));
-+        ensure!(
-+            !invocation && !tokens.get(end).is_some_and(|t| t.punct('$')),
-+            "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried"
-+        );
 +    }
 +    Ok(())
 +}
 +
-+/// Return the first token after $name, $(...)[separator]* or ${...}, without expanding it.
-+fn metavariable_end(tokens: &[Token], at: usize) -> Result<usize> {
-+    let (open, close) = match tokens.get(at + 1) {
-+        Some(Token::Word(_)) => return Ok(at + 2),
-+        Some(Token::Punct('(')) => ('(', ')'),
-+        Some(Token::Punct('{')) => ('{', '}'),
-+        _ => anyhow::bail!(
-+            "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried"
-+        ),
-+    };
-+    let mut depth = 1;
-+    let mut end = at + 2;
-+    while end < tokens.len() && depth > 0 {
-+        if tokens[end].punct(open) {
-+            depth += 1;
-+        } else if tokens[end].punct(close) {
-+            depth -= 1;
-+        }
-+        end += 1;
-+    }
-+    ensure!(depth == 0, "unterminated Rust macro metavariable");
-+    if open == '(' {
-+        // A separator is one token; this lexer represents a :: separator as two tokens.
-+        let repeat = |at| matches!(tokens.get(at), Some(Token::Punct('*' | '+' | '?')));
-+        if repeat(end) {
-+            end += 1;
-+        } else if repeat(end + 1) {
-+            end += 2;
-+        } else if tokens.get(end).is_some_and(|t| t.punct(':'))
-+            && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
-+            && repeat(end + 2)
-+        {
-+            end += 3;
++fn inspect_macro_arms(tokens: &[Token]) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        let matcher = group_end(tokens, at)?;
++        ensure!(
++            tokens.get(matcher + 1).is_some_and(|t| t.punct('='))
++                && tokens.get(matcher + 2).is_some_and(|t| t.punct('>')),
++            UNRESOLVED_MACRO
++        );
++        let open = matcher + 3;
++        let close = group_end(tokens, open)?;
++        let bindings = macro_bindings(&tokens[at + 1..matcher])?;
++        inspect_transcriber(&tokens[open + 1..close], &bindings)?;
++        at = close + 1;
++        if at < tokens.len() {
++            ensure!(
++                tokens[at].punct(';') || tokens[at].punct(','),
++                UNRESOLVED_MACRO
++            );
++            at += 1;
 +        }
 +    }
++    Ok(())
++}
++
++fn macro_bindings(tokens: &[Token]) -> Result<BTreeMap<&str, Fragment>> {
++    let mut bindings = BTreeMap::new();
++    let mut at = 0;
++    while at < tokens.len() {
++        if tokens[at].punct('$') {
++            if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
++                repetition(tokens, at)?;
++                at += 2; // Visit bindings inside the repetition as well.
++                continue;
++            }
++            let Some(Token::Word(name)) = tokens.get(at + 1) else {
++                anyhow::bail!(UNRESOLVED_MACRO);
++            };
++            ensure!(
++                tokens.get(at + 2).is_some_and(|t| t.punct(':')),
++                UNRESOLVED_MACRO
++            );
++            let fragment = match tokens.get(at + 3) {
++                Some(Token::Word(kind)) => match kind.as_str() {
++                    "ty" | "expr" | "expr_2021" | "literal" => Fragment::Opaque,
++                    "ident" => Fragment::Ident,
++                    "tt" => Fragment::TokenTree,
++                    _ => anyhow::bail!(UNRESOLVED_MACRO),
++                },
++                _ => anyhow::bail!(UNRESOLVED_MACRO),
++            };
++            ensure!(
++                bindings.insert(name.as_str(), fragment).is_none(),
++                UNRESOLVED_MACRO
++            );
++            at += 4;
++        } else {
++            at += 1;
++        }
++    }
++    Ok(bindings)
++}
++
++fn inspect_transcriber(tokens: &[Token], bindings: &BTreeMap<&str, Fragment>) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        // A literal selector cannot acquire its introducer from a repetition either.
++        if tokens[at].word("include") || tokens[at].punct('#') {
++            ensure!(
++                !tokens.get(at + 1).is_some_and(|t| t.punct('$')),
++                UNRESOLVED_MACRO
++            );
++        }
++        ensure!(!tokens[at].word("macro_rules"), UNRESOLVED_MACRO);
++        if !tokens[at].punct('$') {
++            at += 1;
++            continue;
++        }
++        if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
++            let (close, end) = repetition(tokens, at)?;
++            refuse_macro_callee(tokens, end)?;
++            // Inspect this slice independently: repetition parentheses are not expression
++            // parentheses and must never make an unseparated tt splice look like an atom.
++            inspect_transcriber(&tokens[at + 2..close], bindings)?;
++            at = end;
++            continue;
++        }
++        let Some(Token::Word(name)) = tokens.get(at + 1) else {
++            anyhow::bail!(UNRESOLVED_MACRO);
++        };
++        let fragment = bindings.get(name.as_str()).context(UNRESOLVED_MACRO)?;
++        let end = at + 2;
++        let path_end = refuse_macro_callee(tokens, end)?;
++        let after = tokens.get(end);
++        let field = at > 0 && tokens[at - 1].punct('.');
++        // The generated tuple macro indexes a literal method's sole argument, e.g.
++        // t.get_item($i). Other tt placements can supply punctuation and are unsupported.
++        let index = at >= 3
++            && tokens[at - 1].punct('(')
++            && matches!(&tokens[at - 2], Token::Word(_))
++            && tokens[at - 3].punct('.')
++            && after.is_some_and(|t| t.punct(')'));
++        let ident_atom = after.is_some_and(|t| t.punct(','))
++            || (after.is_some_and(|t| t.punct(':'))
++                && matches!(tokens.get(end + 1), Some(Token::Word(_))))
++            || (path_end > end && tokens.get(path_end).is_some_and(|t| t.punct('(')));
++        ensure!(
++            match fragment {
++                Fragment::Opaque => true,
++                Fragment::Ident => field || ident_atom,
++                Fragment::TokenTree => field || index,
++            },
++            UNRESOLVED_MACRO
++        );
++        at = end;
++    }
++    Ok(())
++}
++
++fn refuse_macro_callee(tokens: &[Token], mut end: usize) -> Result<usize> {
++    while tokens.get(end).is_some_and(|t| t.punct(':'))
++        && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
++        && matches!(tokens.get(end + 2), Some(Token::Word(_)))
++    {
++        end += 3;
++    }
++    let invocation = tokens.get(end).is_some_and(|t| t.punct('!'))
++        && !tokens.get(end + 1).is_some_and(|t| t.punct('='));
++    ensure!(
++        !invocation && !tokens.get(end).is_some_and(|t| t.punct('$')),
++        UNRESOLVED_MACRO
++    );
 +    Ok(end)
++}
++
++/// Repetitions may use no separator, comma or semicolon; arbitrary separator assembly
++/// and metavariable expressions are outside this supported subset.
++fn repetition(tokens: &[Token], at: usize) -> Result<(usize, usize)> {
++    ensure!(
++        tokens.get(at + 1).is_some_and(|t| t.punct('(')),
++        UNRESOLVED_MACRO
++    );
++    let close = group_end(tokens, at + 1)?;
++    let mut quantifier = close + 1;
++    if matches!(tokens.get(quantifier), Some(Token::Punct(',' | ';'))) {
++        quantifier += 1;
++    }
++    ensure!(
++        matches!(tokens.get(quantifier), Some(Token::Punct('*' | '+' | '?'))),
++        UNRESOLVED_MACRO
++    );
++    Ok((close, quantifier + 1))
++}
++
++fn group_end(tokens: &[Token], at: usize) -> Result<usize> {
++    let close = match tokens.get(at) {
++        Some(Token::Punct('(')) => ')',
++        Some(Token::Punct('[')) => ']',
++        Some(Token::Punct('{')) => '}',
++        _ => anyhow::bail!(UNRESOLVED_MACRO),
++    };
++    let mut end = at + 1;
++    while end < tokens.len() {
++        if tokens[end].punct(close) {
++            return Ok(end);
++        }
++        match &tokens[end] {
++            Token::Punct('(' | '[' | '{') => end = group_end(tokens, end)? + 1,
++            Token::Punct(')' | ']' | '}') => anyhow::bail!(UNRESOLVED_MACRO),
++            _ => end += 1,
++        }
++    }
++    anyhow::bail!(UNRESOLVED_MACRO)
 +}
 +
 +/// A small lexical reader, not a Rust parser. Comments, strings and chars cannot manufacture
@@ -3220,9 +3409,168 @@
 +        .collect()
 +}
 +
++/// Complete source-selection probes shared by the real inventory and both consumers.
++#[cfg(test)]
++pub(crate) fn forwarded_punctuation_probes() -> [(&'static str, &'static str); 8] {
++    [
++        (
++            "bang",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "qualified_bang",
++            r#"macro_rules! load_source { ($bang:tt) => { std::include $bang ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "repeated_bang",
++            r#"macro_rules! load_source { ($($bang:tt)*) => { include $($bang)* ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "computed_input",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang (concat!("../", "support.inc")); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "external_input",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../../sibling/support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "hash",
++            r#"macro_rules! load_source { ($hash:tt) => { $hash [path="../support.inc"] mod support; }; }
++load_source!(#); pub fn value() -> u8 { support::hidden_value() }"#,
++        ),
++        (
++            "attribute",
++            r#"macro_rules! load_source { ($attr:tt) => { #$attr mod support; }; }
++load_source!([path="../support.inc"]); pub fn value() -> u8 { support::hidden_value() }"#,
++        ),
++        (
++            "import_keyword",
++            r#"macro_rules! alias { ($keyword:tt) => { $keyword std::include as load; }; }
++alias!(use); load!("../support.inc"); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++    ]
++}
++
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn punctuation_forwarding_fails_inputs_and_real_inventory_for_every_review_probe() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let stage = Cleanup(crate::app::temp_dir("punctuation-inputs").unwrap());
++        let leaf = stage.0.join("leaf");
++        let sibling = stage.0.join("sibling");
++        for dir in [&leaf, &sibling] {
++            std::fs::create_dir_all(dir.join("native")).unwrap();
++            std::fs::write(
++                dir.join("Cargo.toml"),
++                "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++            )
++            .unwrap();
++            std::fs::write(dir.join("native/lib.rs"), "pub fn value() {}\n").unwrap();
++        }
++        let crates = [leaf.clone(), sibling.clone()];
++        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); if std::env::var_os(\"RUST_ANYTHING_UNIT_HIDDEN\").is_some() { 0 } else { unsafe { p.read() } } }\n";
++        for dir in [&leaf, &sibling] {
++            for name in [
++                "support.inc",
++                "support",
++                "target/hidden.inc",
++                ".git/hidden",
++                ".rust-anything/hidden",
++            ] {
++                let path = dir.join(name);
++                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++                std::fs::write(path, payload).unwrap();
++            }
++            std::fs::write(dir.join("unreadable.inc"), [0xff]).unwrap();
++        }
++        assert_eq!(inventory(&crates).unwrap().len(), 2);
++        for (name, source) in forwarded_punctuation_probes() {
++            assert!(!source.contains("unsafe") && !source.contains("RUST_ANYTHING_UNIT_"));
++            for prefix in ["", crate::codegen_py::PYCONV_RS] {
++                let error = inputs(&format!("{prefix}\n{source}"))
++                    .expect_err("forwarded selector must not report an empty successful inventory");
++                assert!(
++                    format!("{error:#}").contains(UNRESOLVED_MACRO),
++                    "{name}: {error:#}"
++                );
++            }
++            for input in [
++                "support.inc",
++                "support",
++                "missing.inc",
++                "unreadable.inc",
++                "target/hidden.inc",
++                ".git/hidden",
++                ".rust-anything/hidden",
++            ] {
++                let source = source.replace("support.inc", input);
++                std::fs::write(leaf.join("native/lib.rs"), source).unwrap();
++                let error = inventory(&crates)
++                    .err()
++                    .expect("unsupported selection must fail before path or payload inspection");
++                let detail = format!("{error:#}");
++                assert!(
++                    detail.contains(UNRESOLVED_MACRO) && detail.contains("lib.rs"),
++                    "{name} {input}: {detail}"
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn supported_capture_positions_keep_both_complete_python_templates() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("python-template-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("native")).unwrap();
++        std::fs::write(
++            root.0.join("Cargo.toml"),
++            "[package]\nname='python'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(root.0.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
++        for (name, template) in [
++            ("pyconv.rs", crate::codegen_py::PYCONV_RS),
++            ("pynum.rs", crate::codegen_py::PYNUM_RS),
++        ] {
++            assert!(inputs(template).unwrap().is_empty());
++            std::fs::write(root.0.join("native").join(name), template).unwrap();
++        }
++        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
++        assert_eq!(files.len(), 3);
++        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYCONV_RS));
++        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYNUM_RS));
++        assert!(inputs("macro_rules! ordinary { ($t:ty, $v:expr, $i:tt) => { let x: $t = $v; self.$i; t.get_item($i); }; }").unwrap().is_empty());
++        for unsupported in [
++            "macro_rules! splice { ($($x:tt)*) => { ($($x)*) }; } splice!(include!(\"../missing\"));",
++            "macro_rules! splice { ($x:ident) => { $x std::include as load; }; } splice!(use);",
++            "macro_rules! splice { ($x:ident) => { $x [path=\"../support.inc\"] mod support; }; } splice!(include);",
++            "macro_rules! splice { ($t:ty) => { include $(! (\"../support.inc\"); const _: $t = 0;)* }; }",
++            "macro_rules! splice { ($t:ty) => { #$([path=\"../support.inc\"] const _: $t = 0;)* mod support; }; }",
++            "macro_rules! splice { ($x:vis) => { $x mod support; }; }",
++            "macro_rules! splice { ($x:ty) => { macro_rules! nested { () => { $x }; } }; }",
++            "macro_rules! splice { () => { $unbound }; }",
++        ] {
++            assert!(inputs(unsupported).is_err(), "{unsupported}");
++        }
++    }
 +
 +    #[test]
 +    fn generated_python_conversion_macros_remain_in_the_real_inventory() {
@@ -3898,10 +4246,55 @@
  }
  
  fn last_lines(text: &str, n: usize) -> String {
-@@ -630,6 +642,46 @@
+@@ -630,6 +642,91 @@
  #[cfg(test)]
  mod tests {
      use super::{Check, fix_for, stubs, unsafe_blocks};
++
++    #[test]
++    fn unsafe_gate_refuses_all_punctuation_forwarding_review_probes() {
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let stage = Cleanup(crate::app::temp_dir("gate-punctuation").unwrap());
++        let dir = stage.0.join("crate");
++        std::fs::create_dir_all(dir.join("native")).unwrap();
++        std::fs::create_dir_all(stage.0.join("sibling")).unwrap();
++        std::fs::write(
++            dir.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(dir.join("native/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
++        std::fs::write(dir.join("native/pynum.rs"), crate::codegen_py::PYNUM_RS).unwrap();
++        std::fs::write(dir.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
++        assert!(super::unsafe_check(&dir).passed);
++        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); unsafe { p.read() } }\n";
++        std::fs::write(dir.join("support.inc"), payload).unwrap();
++        std::fs::write(stage.0.join("sibling/support.inc"), payload).unwrap();
++        for (name, source) in crate::lift::sources::forwarded_punctuation_probes() {
++            assert!(!source.contains("unsafe"));
++            std::fs::write(dir.join("native/lib.rs"), source).unwrap();
++            let check = super::unsafe_check(&dir);
++            assert!(
++                !check.passed
++                    && check.detail.contains("cannot inventory Rust sources")
++                    && check.detail.contains("unresolved Rust macro metavariable"),
++                "{name}: {check:?}"
++            );
++        }
++        std::fs::write(dir.join("native/lib.rs"), "include!(\"../support.inc\");\n").unwrap();
++        let check = super::unsafe_check(&dir);
++        assert!(
++            !check.passed
++                && check.detail.contains("support.inc")
++                && !check.detail.contains("cannot inventory"),
++            "{check:?}"
++        );
++    }
 +
 +    #[test]
 +    fn unsafe_gate_accepts_conversion_macros_and_still_checks_literal_inputs() {
@@ -3945,7 +4338,7 @@
  
      #[test]
      fn counts_every_kind_of_stub() {
-@@ -668,15 +720,132 @@
+@@ -668,15 +765,132 @@
          let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
          std::fs::create_dir_all(&dir).unwrap();
          std::fs::write(
@@ -4079,7 +4472,7 @@
      }
  
      #[test]
-@@ -688,4 +857,61 @@
+@@ -688,4 +902,61 @@
          assert!(check.detail.contains("cannot read"));
          assert!(check.detail.contains("port.rs"));
      }
@@ -5000,7 +5393,7 @@
 +}
 --- /dev/null
 +++ b/docs/application-dispatch.md
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,156 @@
 +---
 +created_on: 2026-11-30 09:42
 +last_modified: 2026-11-30 11:25
@@ -5118,11 +5511,18 @@
 +
 +Nested/inline and conditional path attributes (including `cfg_attr(..., path = ...)`), computed
 +`include!` paths and include macro imports/aliases are unsupported and fail explicitly. Macro
-+metavariables in ordinary types, conversions, tuple indexes and repetitions are accepted, including
-+the generated Python conversion macros. Unresolved metavariables in macro invocation paths
-+(`$loader!`, qualified paths, repetitions or metavariable expressions), adjacent unresolved token
-+splices, attributes and imports fail before selecting inputs: those forms can conceal source
-+selection. This is lexical inspection, without macro expansion. Literal `$` contents in comments
++support is limited to inspected `macro_rules!` arms: `ty`, `expr`, `expr_2021` and `literal`
++captures are opaque; transparent `ident` captures require field, comma-delimited type/atom,
++bound or fixed function-path positions, and `tt` captures require field/index positions or a
++literal method's sole argument. This accepts both complete generated Python conversion/number
++templates, including their nested repetitions. Repetitions support no separator, comma or
++semicolon, and are inspected independently of expression parentheses. Other capture kinds/uses,
++unbound captures, nested/generated macro definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (`$loader!`, including qualified/repeated forms), punctuation/keyword
++splices (`include $bang`, `$hash [path=...]`, `#$attr`, `$keyword std::include as load`),
++attributes and imports fail before selecting inputs. Literal selectors cannot acquire punctuation
++from a repetition either. This is a fail-closed lexical subset, without macro expansion; valid
++macros outside that subset are unsupported. Literal `$` contents in comments
 +or string/character literals are not metavariables. Fixed macros with literal inputs remain
 +inventoried, including inputs following ordinary conversion macros. The inventory does not
 +evaluate cfgs or macro expressions. Literal paths support raw strings and
@@ -5152,7 +5552,7 @@
 +parity, coverage, performance, interface, packaging or cutover acceptance.
 --- a/skills/rust-anything/whole-app.md
 +++ b/skills/rust-anything/whole-app.md
-@@ -218,6 +218,33 @@
+@@ -218,6 +218,40 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -5169,11 +5569,18 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
-+and repetitions are accepted, including generated Python conversions. Unresolved metavariables
-+in macro invocation paths (including qualified/repeated forms and metavariable expressions),
-+adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
-+is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
 +are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting
@@ -5188,7 +5595,7 @@
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 --- a/plugin/skills/rust-anything/whole-app.md
 +++ b/plugin/skills/rust-anything/whole-app.md
-@@ -218,6 +218,33 @@
+@@ -218,6 +218,40 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -5205,11 +5612,18 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
-+and repetitions are accepted, including generated Python conversions. Unresolved metavariables
-+in macro invocation paths (including qualified/repeated forms and metavariable expressions),
-+adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
-+is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
 +are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting
@@ -5224,7 +5638,7 @@
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 --- a/directory/skills/rust-anything/whole-app.md
 +++ b/directory/skills/rust-anything/whole-app.md
-@@ -218,6 +218,33 @@
+@@ -218,6 +218,40 @@
  and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
  release are yours), then report them to the user.
  
@@ -5241,11 +5655,18 @@
 +and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
 +data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
 +staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Ordinary macro metavariables in types, conversions, tuple indexes
-+and repetitions are accepted, including generated Python conversions. Unresolved metavariables
-+in macro invocation paths (including qualified/repeated forms and metavariable expressions),
-+adjacent unresolved token splices, attributes and imports fail before input selection. No expansion
-+is attempted; later literal inputs are still inventoried. Literal comments/string/character contents
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
 +are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
 +rediscover current inputs, including files introduced during checks. C/Python binding builds select and
 +publish current Cargo JSON artifacts, retaining configured target directories and rejecting

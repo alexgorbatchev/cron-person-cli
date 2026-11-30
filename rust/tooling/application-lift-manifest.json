@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "b16a006d6a3557fa2b0d3aa13cfb9b4ea594e9843bc8996c8673b0f68aad9097"
+      "sha256": "e8da46da2bf1b5189bfe089464779c8fdf0919c7037c8b73024272c1c1d630fe"
     }
   ],
   "files": [
@@ -24,7 +24,7 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "f0ccabb852b16eba95d3230734bbf9b8b799144f1bd60185c258e85b32ed8462",
-      "afterSha256": "8b7b2a4ac023cd05f24eabc4dc98a8a741b66e34c3641d3a4f077df89af90ebb"
+      "afterSha256": "8953d5bc209f385f29c52e5f677d36a9858782cd7b3dda7545f1de2e3788e759"
     },
     {
       "path": "src/lift/cargo.rs",
@@ -34,7 +34,7 @@
     {
       "path": "src/lift/sources.rs",
       "beforeSha256": null,
-      "afterSha256": "72fdd4dc4eca7ff4c573a2e78ce45d63ed07557451d7be35b70686c28c6089e3"
+      "afterSha256": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60"
     },
     {
       "path": "src/lift/artifacts.rs",
@@ -44,7 +44,7 @@
     {
       "path": "src/gate.rs",
       "beforeSha256": "b71e5bc5d719fe8cc365cabce2f6bb416d7b921e98efdcba262975eaf7e449e7",
-      "afterSha256": "5ce07215820f88f1e467ef5d5cccf7712ad09cb4cee52b978a4c6299d905c09c"
+      "afterSha256": "be018962b62fa8199e9572abe14de6e7aa671ebe584808ac981a129a8c9bf50d"
     },
     {
       "path": "src/library.rs",
@@ -79,47 +79,47 @@
     {
       "path": "docs/application-dispatch.md",
       "beforeSha256": null,
-      "afterSha256": "47d63b89156118bf3a20e2e7bf34b7e5ae3cec4da7965dabdb691d3fae9c927f"
+      "afterSha256": "29ee2f4eb01eeaa32dd3db37ac2af058615671a6edcba257aadbd0eb4f948856"
     },
     {
       "path": "skills/rust-anything/whole-app.md",
       "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
-      "afterSha256": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6"
+      "afterSha256": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134"
     },
     {
       "path": "plugin/skills/rust-anything/whole-app.md",
       "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
-      "afterSha256": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6"
+      "afterSha256": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134"
     },
     {
       "path": "directory/skills/rust-anything/whole-app.md",
       "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
-      "afterSha256": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6"
+      "afterSha256": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134"
     }
   ],
   "combinedSourceSha256": {
     "Cargo.lock": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
     "Cargo.toml": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
     "README.md": "36401c344bc109fa779f7b9bab97715b60ee03f5128ec103035d5fc9faef2868",
-    "directory/skills/rust-anything/whole-app.md": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6",
-    "docs/application-dispatch.md": "47d63b89156118bf3a20e2e7bf34b7e5ae3cec4da7965dabdb691d3fae9c927f",
+    "directory/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
+    "docs/application-dispatch.md": "29ee2f4eb01eeaa32dd3db37ac2af058615671a6edcba257aadbd0eb4f948856",
     "docs/install.md": "a923adf1d72c253de97fd087f6d6397027badc5a4691f072bcab976a3c6ec5ba",
     "docs/source-attribution.md": "068277c9ef5d5455dad0e5601d600cfa109afb1b856d26610289c9799795c205",
-    "plugin/skills/rust-anything/whole-app.md": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6",
-    "skills/rust-anything/whole-app.md": "891aa35759cdd83816bf914ca6bf5087f8e6d63672af3e7d2ff480907f3390c6",
+    "plugin/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
+    "skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
     "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
-    "src/gate.rs": "5ce07215820f88f1e467ef5d5cccf7712ad09cb4cee52b978a4c6299d905c09c",
+    "src/gate.rs": "be018962b62fa8199e9572abe14de6e7aa671ebe584808ac981a129a8c9bf50d",
     "src/harness.rs": "1a7d98e0846fe89b75baacf0908893c2bc74bac251022154d0bd5c7e5238375a",
     "src/harness_c.rs": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6",
     "src/harness_go.rs": "a23d736b4a18653bf7e604c72d8626d4a9c9e97302c9e17fe344caac71f7a36a",
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
     "src/lib.rs": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "8b7b2a4ac023cd05f24eabc4dc98a8a741b66e34c3641d3a4f077df89af90ebb",
+    "src/lift.rs": "8953d5bc209f385f29c52e5f677d36a9858782cd7b3dda7545f1de2e3788e759",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
-    "src/lift/sources.rs": "72fdd4dc4eca7ff4c573a2e78ce45d63ed07557451d7be35b70686c28c6089e3",
+    "src/lift/sources.rs": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
     "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
     "src/managed_go_reference.rs": "00c39edfba41301bbf04df4f2c54cfd0ddd5492cbf4c05c3aaf178b7d7601ad2",
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
@@ -131,5 +131,5 @@
     "tests/support/go_managed_reference.rs": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
     "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
   },
-  "qualification": "Source-only Python conversion macro repair; exact in-memory patch composition and offline lexical-model checks pass. The full generated PYCONV_RS template is accepted without blanket macro refusal, while unresolved source selection is rejected. The added Rust tests and unchanged hosted acceptance suites have not run for this candidate."
+  "qualification": "Source-only F5.1 repair: explicit macro capture/position subset refuses unresolved punctuation, keyword, attribute and import assembly while retaining both full generated Python templates. Strict in-memory composition, cached rustfmt and bounded offline Python source/model checks pass. New and retained Rust tests and hosted acceptance are unrun for this candidate; prior hosted46518601671 does not qualify this delta."
 }
