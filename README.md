@@ -10,6 +10,7 @@
 - **Shell Integration**: Alerts developers when entering directories with unauthorized or modified `.cronrc` files in Bash, Zsh, or Fish.
 - **Non-Destructive System Sync**: Merges managed directory tasks into the user's system crontab inside an isolated, tagged block without modifying existing personal cron jobs.
 - **Run History & Logs**: Records every scheduled and manual run, including runs refused by authorization checks, with exit status, timing, and captured output.
+- **Local Dashboard**: Creates, edits, authorizes, and deletes directory schedules through a browser UI bundled into the executable.
 - **Dual-Mode Output**: Switches between human terminal output and token-conservative machine output when `AGENT=1` is set.
 
 # How It Works
@@ -51,15 +52,15 @@
 
 # Platform Support
 
-Release archives are published for every combination below. "Verified" means the full test suite, including the generated Bash, Zsh, and Fish hooks where those shells are installed, passed on that target.
+Release archives cover all six targets below. Native CI builds and starts the executable, runs platform-specific tests, and checks release packaging on each target. Linux and macOS also run the complete recorded CLI comparison suite; Windows runs its portable command and process contracts.
 
 | Target | Status | Scheduling | Verification |
 | :--- | :--- | :--- | :--- |
-| Linux amd64 | Supported | User crontab | CI on pushes to `main` and pull requests against it, including the Bash, Zsh, and Fish hooks |
-| Linux arm64 | Supported | User crontab | Verified manually in a container, including the Fish hook; not in CI |
-| macOS arm64 | Supported | User crontab (launchd starts cron); protected folders need Full Disk Access for cron | Verified manually from a terminal, which has its own privacy grants; not in CI |
-| macOS amd64 | Supported | User crontab (launchd starts cron); protected folders need Full Disk Access for cron | Verified manually under Rosetta from a terminal; not in CI |
-| Windows amd64, arm64 | Partial, unverified | None: no `crontab` executable, so `crontab sync` and `crontab uninstall` fail | Not verified: authorization, `exec`, `task run`, and run history are built for Windows, and tasks need `SHELL` naming a shell that accepts `-c` because `/bin/sh` does not exist |
+| Linux amd64 | Supported | User crontab | Native CI, including generated shell hooks |
+| Linux arm64 | Supported | User crontab | Native CI |
+| macOS arm64 | Supported | User crontab; protected folders need Full Disk Access for cron | Native Apple Silicon CI |
+| macOS amd64 | Supported | User crontab; protected folders need Full Disk Access for cron | Native Intel CI |
+| Windows amd64, arm64 | Portable commands supported | Requires a compatible `crontab` executable; Windows supplies none | Native CI covers authorization, task execution, run history, and compatible crontab process fixtures. Tasks require `SHELL` naming a shell that accepts `-c` |
 
 # Scheduler Compatibility
 
@@ -141,6 +142,22 @@ eval "$(cron-person hook zsh)"
 # Fish (~/.config/fish/config.fish)
 cron-person hook fish | source
 ```
+
+### 5. Open the dashboard (optional)
+
+```bash
+cron-person dashboard
+```
+
+Open the printed URL, including its session token after `#`. The dashboard listens
+on `127.0.0.1:8080`; use `--port <port>` to change the port, or `--port 0` to choose
+an available one. It includes all browser assets and needs no separate server or
+JavaScript runtime. Stop it with Ctrl-C.
+
+Open a directory by its absolute path to create or edit its `.cronrc`. Saving
+validates the schedule; Allow explicitly approves the saved file. Delete
+configuration asks for confirmation and removes only `.cronrc`, preserving the
+directory. Run `cron-person crontab sync` after approving schedule changes.
 
 # Options & Flags
 

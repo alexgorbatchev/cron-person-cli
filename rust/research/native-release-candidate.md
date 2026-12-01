@@ -1,16 +1,17 @@
 ---
 created_on: 2026-11-29 13:36
-last_modified: 2026-11-30 18:14
+last_modified: 2026-12-01 04:50
 status: current
 ---
 
 # Native release candidate verification
 
-This reference is for the migration owner qualifying native build artifacts. The
-existing Go build, development bootstrap, release workflow and installer remain
-the delivery defaults. The published-release verifier accepts Go and strictly
-identified native binaries. The candidate helper
-does not create tags, publish releases, download assets or replace that workflow.
+This reference is for maintainers qualifying native build artifacts. Development
+commands and the release workflow build the standalone Rust application with its
+embedded dashboard. The published-release verifier accepts Go and strictly
+identified native binaries. The candidate helper does not create tags, publish
+releases or download assets; the release workflow publishes qualified archives
+for an existing release tag.
 
 ## Version and binary identity
 

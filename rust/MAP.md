@@ -1,40 +1,93 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-11-30 22:05
+last_modified: 2026-12-01 04:50
 status: current
 ---
 
 # Rust migration map
 
-Goal: a standalone Rust cron-person preserving the CLI, persisted state, platform contracts and embedded CRUD dashboard. [Accepted decisions](DECISIONS.md), [validation plan](research/migration-plan.md), [domain terms](GLOSSARY.md), [resume point](HANDOFF.md).
+The standalone Rust application preserves the CLI, persisted state, platform
+contracts and embedded CRUD dashboard. Development, CI and release commands use
+the native application. The original Go source remains an independent oracle.
+See [accepted decisions](DECISIONS.md), [validation plan](research/migration-plan.md),
+[domain terms](GLOSSARY.md) and [integration reference](HANDOFF.md).
 
-| Order | Unit | State | Evidence / coverage ledger |
-| --- | --- | --- | --- |
-| 0 | Full CLI/HTTP baseline | recorded; current frontend recaptured | [Ledger](units/application-baseline.md): 556 original CLI and 337 HTTP cases. Fresh Go/Rust dashboard CRUD, 34 matching screenshots, four matching help texts and blind review pass at `0d1865d`. |
-| 1 | Rust front door | assembled; six native application hosts pass; actual lift retry running | [Native application](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46585578293) at `c5dbbe5` passes Linux, macOS and Windows, each x64 and ARM64, including real-Go timezone comparisons and Windows crontab execution. The persistent 556-case Cargo replay passes on all four POSIX hosts; Windows executes its portable CLI suites. |
-| 2 | display | library published as 8bb6179; six-host native checks pass | [Ledger](units/display.md): genuine gate and 1,975 exact comparisons; full application acceptance pending |
-| 3 | cronrc | library integrated; approved timezone-library behavior validated on Linux | [Ledger](units/cronrc.md): 12/12 gates, 878 cases with thirteen exact approved differences; original 777/830 prefixes retained; 138 native loader observations, 16 tests and 96.02% line / 94.74% function coverage |
-| 3 | filelock | library published as db231f9; six-host repairs in c3b1ee8 | [Ledger](units/filelock.md): all 12 gates, 62 exact comparisons; native contention checks pass on all six hosts; full application acceptance pending |
-| 3 | config | library integrated as c9aac39; shared diagnostics as 4c5f4b6 | [Ledger](units/config.md): all 12 gates, 892 exact comparisons, 98.80% lines / 98.11% functions; 536/536 source lines; native-platform acceptance pending |
-| 4 | history | library integrated; application history passes six native hosts | [Ledger](units/history.md): all 12 library gates, 3,971 exact comparisons and 305 Linux process assertions. Source-derived Go timezone handling and Windows history/log/follow pass the assembled application checks above; final lift remains pending. |
-| 4 | store | library integrated as 964110e; raw diagnostics repaired in 7c1a5a8 | [Ledger](units/store.md): all 12 gates, 93 cases with 16 approved authorization-data differences, 160 Linux assertions; raw path bytes survive Store and Cronrc contexts; native hook-export integration passes |
-| 5 | crontab | native Windows/Unix operations integrated; size and Linux gates pass | [Ledger](units/crontab.md): [full Linux acceptance](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46570733183) passes all 12 gates and 1,793 comparisons. Complete attributed closure is 3,779 Rust / 1,600 original Go lines under the unchanged limit; first-party coverage is 95.63% lines / 98.04% functions. Six-host application checks above pass the integrated process routes. |
-| 5 | crontab store integration | native CLI integrated on all six hosts | [Library ledger](units/crontab-sync.md), [application ledger](units/application-baseline.md): 12/12 gates, 234 exact observations, 215 native assertions; native sync/uninstall process routes pass the application matrix above. Six blind-reviewed terminal pairs remain recorded at their source revision. |
-| 5 | hook | generation published as 687ba4e; export library as 0e77f7a | [Generation](units/hook.md) passes all 12 gates and 468 exact comparisons. [Export](units/hook-export.md) passes all 12 gates, 104 cases with one approved JSON difference and 96.60% line coverage; native CLI/process/visual checks pass |
-| 5 | runner | library integrated; native application process routes pass six hosts | [Ledger](units/runner.md): all 12 gates, 318 cases with three approved authorization-data differences, 131 Linux lifecycle assertions, 91.35% lines / 90.11% functions; application process acceptance is bound to the six-host revision above. |
-| 6 | CLI/dashboard | native application wiring published; final lift pending | Existing React/shadcn bundle is embedded. Linux HTTP matches 337/337; actual CRUD and blind-reviewed UI pass at their recorded revision. [Application coverage](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46518595799) passes its full unfiltered suite and measures 3,587/3,786 production lines (94.74%) and 350/383 functions (91.38%) across all 23 Linux application source files, including shared timezone code. |
-| 7 | Build/release helpers | native archives and both verifiers qualified; default integration open | [Actual archive qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46561196962) at `1440840`: all six native hosts and both Go/Rust verification of twelve archive aliases pass. Isolated [bootstrap](units/bootstrap.md) is gated. Default recipe and release-workflow migration remain open. |
-| 7 | Native six-platform CI | assembled application and persistent POSIX replay pass | [Runbook](research/native-ci.md). [Application qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46585578293) passes all six native hosts at `c5dbbe5`, including the frozen-corpus Cargo test on Linux/macOS and repaired macOS process-group cleanup. Windows portable CLI suites pass; the POSIX corpus is explicitly excluded there. |
-| 7 | Standalone release verifier | six hosts, Linux coverage and twelve archives pass; SDK benchmark retry running | [Native qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46548140616) passes six hosts. [Linux coverage](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46547423022) measures 90.52% lines / 90.29% functions. Actual twelve-archive checks pass above. [SDK qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46575472287) passes 581 comparisons, genuine gate, shadow and adapter coverage, then reaches its benchmark controller deadline. A [retry with a measured workload allowance](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46587721759) preserves product deadlines and every benchmark audit. |
-| 7 | Application lift tool | composed extension qualified; actual project transaction retry running | [Qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46584632479) at `a00eca3` passes the complete composed-tool suites, then stops before project migration because the controller expects the literal disabled Go environment setting instead of its reported empty filename. The corrected [actual lift retry](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46587383984) at `59a185e` retains pinned native identity checks. Actual project lift success is not yet established. Installed tooling remains unchanged. |
-| 7 | Managed migration reference | Linux pure-Go managed qualification passes; installed tooling unchanged | [Hosted qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46564196946) at `0dcaf63` passes the reviewed dependency-attribution extension and dashboard checks. Earlier genuine 140-case gate/shadow and four 337-request HTTP controls remain recorded in [the dashboard ledger](units/dashboard.md). Final application lift refreshes its own originals. |
-| 7 | Capacity and real cron | paired Linux acceptance passes at `0d1865d` | [Capacity](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319943181): all 15 workloads at 10/100/1000 directories pass with zero fallback. [Debian daemon](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319944729): all 16 stages pass, including five real minute boundaries per implementation, upgrades, moved binary, refusal and preserved personal entries. |
-| 8 | Lift/default build | open | All unit gates, complete replay, zero fallbacks, native platforms, coverage, UI, capacity and daemon evidence required |
+## Application acceptance
 
-The assembled application and persistent POSIX Cargo replay have native acceptance at their recorded source closure. The final SDK audit and actual lift/default integration remain separate requirements. Historical size and Windows execution failures remain evidence for their earlier revisions; they are superseded within the passing scopes above. Unit ledgers inventory source APIs, side effects, adapters, observations, native tests and unresolved gaps. A passing generated gate alone never closes a source unit. Generate `PORT_MAP.md` with `rust-anything map --write` at checkpoints and reconcile its measured state with this plan.
+[Final qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46646979549)
+passes native Linux, macOS and Windows on x64 and ARM64. Each host builds and
+starts with Go and Bun absent, runs native tests and strict Clippy. Linux/macOS
+execute the persistent CLI corpus; Windows executes portable contracts.
+Application replay accepts 538 exact cases and eighteen narrowly approved
+differences out of 556; HTTP matches 337/337. First-party application coverage is
+94.84% of lines and 91.69% of functions; dashboard coverage is 94.94% and 90.77%.
+All twelve library coverage gates and the original Go race/per-package checks pass.
 
-The generated port map still lists historical glue registrations. The installed lift generator flattens nested routes and omits native dependencies. The qualified opt-in extension preserves the assembled dispatcher, dependency features and compiler-input inspection; use that staged extension for actual lift. Do not regenerate over the dispatcher or infer current fallback counts from stale glue registrations. Tool-fixture acceptance does not establish a successful project lift.
+The [actual project lift](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46629640670)
+passes converter tests, strict Clippy and the project transaction. The adopted,
+hash-verified source removes generated Go bridges and the original-runtime
+dispatcher. Direct native fixture calls preserve the original test inputs and
+assertions; the final qualification above exercises the adopted source.
 
-Reviewed original-source accounting is active with the unchanged three-times-plus-fifty limit. Configuration/history retain exact data behavior. Authorization serialization and direct-description timezone lookup have explicit library-semantics exceptions. The approved managed executable/provenance extension passes its Linux pure-Go qualification; final application lift must genuinely refresh its own originals and prove complete application acceptance. Linux library gates do not establish application wiring or native-platform acceptance.
+## Unit evidence
 
-Approval through validated completion and accepted behavior/provenance decisions are in ADR-005 and ADR-007 through ADR-013. ADR-014/015 record agent implementation choices under the current decision rule; they add no behavior waiver. Tagged releases, installed development override changes, a frontend rewrite and an in-process scheduler remain outside scope.
+The ledgers retain the genuine migration gates and source inventories at their
+recorded revisions. Final native acceptance and coverage are supplied by the
+application qualification above; historical bridge benchmarks describe fixture
+boundaries rather than whole-application performance.
+
+| Unit | Migration observations | Evidence |
+| --- | --- | --- |
+| Baseline | 556 CLI and 337 HTTP cases; comparable UI and terminal captures | [Application baseline](units/application-baseline.md) |
+| display | 1,975 exact comparisons; all twelve gates | [Ledger](units/display.md) |
+| cronrc | 878 cases, thirteen exact approved differences; original prefixes retained | [Ledger](units/cronrc.md) |
+| filelock | 62 exact comparisons, native contention and all twelve gates | [Ledger](units/filelock.md) |
+| config | 892 exact comparisons; all twelve gates and unchanged size limit | [Ledger](units/config.md) |
+| history | 3,971 exact comparisons; native lifecycle and source-derived timezone handling | [Ledger](units/history.md) |
+| store | 93 cases, sixteen approved authorization-data differences; raw path diagnostics | [Ledger](units/store.md) |
+| crontab | 1,793 comparisons; native Unix/Windows processes and accepted source accounting | [Ledger](units/crontab.md) |
+| crontab store integration | 234 exact observations; native sync/uninstall and process fixtures | [Ledger](units/crontab-sync.md) |
+| hook generation | 468 exact comparisons; all twelve gates | [Ledger](units/hook.md) |
+| hook export | 104 cases, one approved JSON difference; native integration | [Ledger](units/hook-export.md) |
+| runner | 318 cases, three approved authorization-data differences; cancellation and descendant cleanup | [Ledger](units/runner.md) |
+| history CLI | Native history, output, live follow and local timezone comparisons | [Ledger](units/history-cli.md) |
+| dashboard | Embedded existing React/shadcn bundle; real CRUD and independent visual review | [Ledger](units/dashboard.md) |
+| development bootstrap | Native build/install helper and original behavior comparisons | [Ledger](units/bootstrap.md) |
+
+## Delivery and tooling acceptance
+
+- [Native release qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46646956629)
+  passes stripped/LTO build, actual startup, notices and packaging on all six
+  hosts. Both production verifiers accept twelve archive aliases and checksums.
+  Default release recipes and the publication workflow use this native path.
+- [Security qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46647578938)
+  passes Rust advisories, three-platform Go vulnerability analysis, workflow
+  checks and the pinned distributed-skill validator.
+- [Standalone verifier](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46548140616)
+  passes six native hosts. [SDK qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46587721759)
+  passes 581 exact comparisons, genuine gate, shadow and benchmark. Its measured
+  fixture boundary is slower than Go.
+- [Managed migration reference](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46564196946)
+  passes Linux pure-Go provenance and dashboard qualification. Ordinary cgo
+  controls remain independent; managed cgo builds are explicitly rejected.
+  Installed migration tooling remains unchanged.
+- [Capacity](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46620507395)
+  passes fifteen paired workloads at 10/100/1000 directories with zero fallback.
+  [Real Debian cron](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46319944729)
+  passes sixteen stages including real fires, upgrades, moved binaries, refusals
+  and personal-entry preservation.
+- UI evidence retains 34 comparable screenshot pairs, independent blind review,
+  responsive geometry and real interactions. Native HTTP replay verifies the
+  preserved assets and server behavior.
+
+The generated `PORT_MAP.md` retains historical glue registrations; it is not a
+runtime dependency inventory. Source adoption and final acceptance above define
+the native delivery state.
+
+Reviewed original-source accounting uses the unchanged three-times-plus-fifty
+limit. Configuration and history preserve their data contracts. Authorization
+serialization and direct-description timezone lookup have explicit exceptions.
+ADR-005 and ADR-007 through ADR-013 record approved scope and behavior;
+ADR-014/015 record technical choices without new behavior waivers. Tagged
+releases, installed development override changes, a frontend rewrite and an
+in-process scheduler remain outside this migration's scope.
