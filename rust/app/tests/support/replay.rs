@@ -889,6 +889,61 @@ mod owned {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn group_has_live_members(group: i32) -> Result<bool> {
+        let mut members = [0_i32; 1024];
+        let capacity = std::mem::size_of_val(&members) as i32;
+        // SAFETY: libproc writes at most capacity bytes into this initialized PID array.
+        // The owned unreaped leader keeps the process-group ID reserved throughout.
+        let count =
+            unsafe { libc::proc_listpgrppids(group, members.as_mut_ptr().cast(), capacity) };
+        if count < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if count == 0 {
+            return Err(invalid("owned replay process-group inventory is empty"));
+        }
+        // Unlike proc_listpids, this convenience API returns a PID count, not bytes.
+        if count as usize >= members.len() {
+            return Err(invalid("owned replay process-group inventory is truncated"));
+        }
+        for pid in members[..count as usize]
+            .iter()
+            .copied()
+            .filter(|pid| *pid > 0)
+        {
+            // SAFETY: all fields are integers or byte arrays; zero is valid storage.
+            let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+            let size = std::mem::size_of_val(&info) as i32;
+            // SAFETY: the flavor matches the output struct and its exact writable size.
+            // arg=1 includes zombies, which libproc otherwise reports as missing.
+            let count = unsafe {
+                libc::proc_pidinfo(
+                    pid,
+                    libc::PROC_PIDT_SHORTBSDINFO,
+                    1,
+                    (&mut info as *mut libc::proc_bsdshortinfo).cast(),
+                    size,
+                )
+            };
+            if count != size {
+                let error = io::Error::last_os_error();
+                if count <= 0 && error.raw_os_error() == Some(libc::ESRCH) {
+                    continue;
+                }
+                return Err(if count <= 0 {
+                    error
+                } else {
+                    invalid("owned replay process information is truncated")
+                });
+            }
+            if info.pbsi_pgid == group as u32 && info.pbsi_status != libc::SZOMB {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn signal_group(group: i32, signal: i32) -> Result<bool> {
         // SAFETY: group is a checked positive ID of the child started with process_group(0).
         // A negative PID targets precisely that owned group, never the caller's group.
@@ -897,6 +952,12 @@ mod owned {
             return Ok(true);
         }
         let error = io::Error::last_os_error();
+        // Darwin excludes zombies from group signalling and can return EPERM when
+        // none remain alive. Preserve real permission failures and incomplete scans.
+        #[cfg(target_os = "macos")]
+        if error.raw_os_error() == Some(libc::EPERM) && !group_has_live_members(group)? {
+            return Ok(false);
+        }
         if error.raw_os_error() == Some(libc::ESRCH) {
             Ok(false)
         } else {
@@ -966,6 +1027,51 @@ mod owned {
             {
                 eprintln!("replay child cleanup: {error}");
             }
+        }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests {
+        use super::*;
+
+        fn shell(script: &str) -> Result<Process> {
+            let child = Command::new("/bin/sh")
+                .args(["-c", script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .process_group(0)
+                .spawn()?;
+            Ok(Process {
+                group: child.id() as i32,
+                child,
+                stopped: false,
+            })
+        }
+
+        #[test]
+        fn completed_group_is_reaped_after_zombie_inventory() -> Result<()> {
+            let mut process = shell("exit 7")?;
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !process.finished()? {
+                assert!(Instant::now() < deadline, "shell did not finish");
+                thread::sleep(Duration::from_millis(2));
+            }
+            assert!(!group_has_live_members(process.group)?);
+            assert!(signal_group(process.group, 0).is_ok());
+            assert_eq!(process.stop(Duration::ZERO)?.code(), Some(7));
+            assert!(process.stopped);
+            Ok(())
+        }
+
+        #[test]
+        fn live_group_still_receives_termination() -> Result<()> {
+            let mut process = shell("exec sleep 30")?;
+            assert!(group_has_live_members(process.group)?);
+            assert!(signal_group(process.group, 0)?);
+            assert!(!process.stop(Duration::ZERO)?.success());
+            assert!(process.stopped);
+            Ok(())
         }
     }
 
