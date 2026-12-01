@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-11-30 19:30
+  last_modified: 2026-11-30 20:20
   status: current
 ---
 
@@ -183,6 +183,8 @@ The entry point generated crontab lines call. Runs and records the task with tri
 ### `cron-person hook <bash|zsh|fish>`
 
 Prints a shell hook to `eval` (Bash, Zsh) or `source` (Fish). On every prompt it warns on stderr when the nearest `.cronrc` is unauthorized or modified, and preserves the previous command's exit status.
+
+`--` ends command discovery: `hook -- export` treats `export` as a shell name and reports an unsupported shell; it does not run `hook export`.
 
 ### `cron-person skill`
 

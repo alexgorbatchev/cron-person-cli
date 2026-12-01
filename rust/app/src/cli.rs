@@ -337,6 +337,9 @@ pub fn operational_matches(argv: &[OsString]) -> Result<Option<clap::ArgMatches>
     }
     let mut normalized = vec![OsString::from(ROOT)];
     normalized.extend(route.into_iter().map(OsString::from));
+    if resolved.path == "hook export" {
+        normalized.push("--resolved-hook-export".into());
+    }
     for (flag, value) in parsed.values {
         if !matches!(flag.name, "help" | "version") {
             let mut argument = OsString::from(format!("--{}=", flag.name));
@@ -600,6 +603,14 @@ pub fn command() -> Command {
             Command::new("hook")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                // Only operational_matches sets this after Cobra discovery.
+                // User flags are validated against metadata before this parser.
+                .arg(
+                    Arg::new("resolved-hook-export")
+                        .long("resolved-hook-export")
+                        .hide(true)
+                        .action(ArgAction::SetTrue),
+                )
                 .arg(rest().trailing_var_arg(false).allow_hyphen_values(false)),
         )
         .subcommand(

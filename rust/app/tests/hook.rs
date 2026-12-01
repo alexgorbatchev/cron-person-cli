@@ -151,6 +151,7 @@ fn unsupported_quoted_empty_and_literal_flag_shells_are_native() -> io::Result<(
             "--version",
             "--store",
             "--",
+            "export",
             "exported",
         ]
         .map(OsString::from),

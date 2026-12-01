@@ -387,6 +387,21 @@ fn operational(values: &[&str]) -> clap::ArgMatches {
 }
 
 #[test]
+fn hook_export_identity_survives_flat_adapter_arguments() {
+    for (argv, export) in [
+        (vec!["hook", "export"], true),
+        (vec!["hook", "export", "bash"], true),
+        (vec!["hook", "--", "export"], false),
+        (vec!["hook", "bash"], false),
+    ] {
+        let matches = operational(&argv);
+        let hook = matches.subcommand_matches("hook").unwrap();
+        assert_eq!(hook.get_flag("resolved-hook-export"), export, "{argv:?}");
+    }
+    assert!(cli::operational_matches(&args(&["hook", "--resolved-hook-export", "bash"])).is_err());
+}
+
+#[test]
 fn operational_base_zero_integers_reach_typed_matches_at_every_flag_position() {
     for (value, expected) in [
         ("0", 0),

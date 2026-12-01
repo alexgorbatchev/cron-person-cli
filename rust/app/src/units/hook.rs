@@ -16,9 +16,7 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         .into_iter()
         .flatten()
         .collect();
-    if matches.get_count("help") == 0
-        && matches!(args.as_slice(), [export] | [export, _] if export.as_os_str() == "export")
-    {
+    if matches.get_count("help") == 0 && matches.get_flag("resolved-hook-export") {
         if !std::env::var("RUST_ANYTHING_UNIT_HOOK_EXPORT").is_ok_and(|v| v == "original") {
             return hook_export::run(matches);
         }
