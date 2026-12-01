@@ -36,17 +36,17 @@ jobs:
       - name: Run original Go tests
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
-        run: just test 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
+        run: go test -v ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
 
       - name: Run original Go vet
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
-        run: just vet 2>&1 | tee "$GO_REFERENCE_EVIDENCE/vet.log"
+        run: go vet ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/vet.log"
 
       - name: Run original Go race and package coverage gate
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
-        run: just coverage 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
+        run: bash scripts/check-coverage.sh 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
 
       - name: Retain original Go validation results
         if: ${{ always() }}

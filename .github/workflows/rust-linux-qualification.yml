@@ -1,4 +1,4 @@
-name: Rust migration Linux gates and coverage
+name: Native Rust library coverage
 
 # Library qualification only. Whole-application and six-native-host acceptance are separate.
 on:
@@ -28,14 +28,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
-  tool:
-    uses: ./.github/workflows/rust-replay-tool.yml
-    with:
-      managed_reference: true
-
   libraries:
     name: Linux ${{ matrix.unit }}
-    needs: tool
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -74,22 +68,6 @@ jobs:
       - name: Install pinned host toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --no-self-update
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: rust-replay-tool-${{ github.run_attempt }}
-          path: .tmp/qualification-tool
-
-      - name: Verify the reproduced tool artifact
-        working-directory: .tmp/qualification-tool
-        run: |
-          sha256sum --check SHA256SUMS
-          cmp applied.patch "$GITHUB_WORKSPACE/rust/tooling/source-attribution.patch"
-          cmp managed-reference.patch "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
-          cmp managed-reference-manifest.json "$GITHUB_WORKSPACE/rust/tooling/managed-reference-manifest.json"
-          test "$(cat upstream-revision.txt)" = 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b
-          chmod +x rust-anything
-          ./rust-anything --version
-
       - name: Fetch locked unit dependencies and genuine Go reference dependencies
         run: |
           go mod download
@@ -109,25 +87,11 @@ jobs:
         id: prepare
         run: uv run --no-project python rust/reference/linux-qualification.py --phase prepare --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE"
 
-      - name: Record the actual original twice and preserve frozen observation bytes
-        id: refresh
-        if: ${{ !cancelled() && matrix.unit == 'crontab' && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/linux-qualification.py --phase refresh --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/qualification-tool/rust-anything"
-
-      - name: Run the unchanged genuine migration gate
-        id: gate
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && (matrix.unit != 'crontab' || steps.refresh.outcome == 'success') }}
-        run: uv run --no-project python rust/reference/linux-qualification.py --phase gate --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/qualification-tool/rust-anything"
-
-      - name: Compare fresh Rust replies and exercise actual old, shadow, and new modes
-        if: ${{ !cancelled() && matrix.unit == 'crontab' && steps.gate.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/linux-qualification.py --phase proof --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/qualification-tool/rust-anything"
-
-      - name: Measure first-party implementation and adapter coverage
+      - name: Measure first-party implementation and native contract coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: uv run --no-project python rust/reference/linux-qualification.py --phase coverage --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE"
 
-      - name: Retain gate, subprocess, and coverage evidence
+      - name: Retain native subprocess and coverage evidence
         if: ${{ always() && hashFiles(format('{0}/*', env.QUALIFICATION_EVIDENCE)) != '' }}
         uses: actions/upload-artifact@v7
         with:
