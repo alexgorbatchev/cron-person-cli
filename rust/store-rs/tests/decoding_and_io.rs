@@ -1,7 +1,7 @@
 use std::fs;
 use store_rs::store::Store;
 #[cfg(unix)]
-#[path = "../../reference/path-fixture.rs"]
+#[path = "support/path_fixture.rs"]
 mod path_fixture;
 
 #[test]

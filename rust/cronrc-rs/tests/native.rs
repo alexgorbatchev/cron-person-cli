@@ -3,7 +3,7 @@ use cronrc_rs::port::{self, native, raw};
 use sha2::{Digest, Sha256};
 use std::{error::Error as _, fs, io, path::Path};
 #[cfg(unix)]
-#[path = "../../reference/path-fixture.rs"]
+#[path = "support/path_fixture.rs"]
 mod path_fixture;
 
 fn parse(data: &[u8]) -> Result<native::CronFile, String> {

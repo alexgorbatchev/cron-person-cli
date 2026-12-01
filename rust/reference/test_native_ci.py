@@ -17,6 +17,18 @@ spec.loader.exec_module(native_ci)
 
 
 class ControllerTests(unittest.TestCase):
+    def test_copied_crate_path_fixtures_preserve_canonical_bytes(self):
+        root = native_ci.ROOT
+        canonical = (root / "rust/reference/path-fixture.rs").read_bytes()
+        files = {"cronrc": "native.rs", "config": "config.rs", "store": "decoding_and_io.rs",
+                 "runner": "native.rs", "hook-export": "contracts.rs"}
+        for unit, filename in files.items():
+            with self.subTest(unit=unit):
+                tests = root / f"rust/{unit}-rs/tests"
+                self.assertEqual((tests / "support/path_fixture.rs").read_bytes(), canonical)
+                self.assertIn('#[path = "support/path_fixture.rs"]', (tests / filename).read_text())
+                self.assertNotIn('../../reference/path-fixture.rs', (tests / filename).read_text())
+
     def test_copied_crate_probes_preserve_the_canonical_transport(self):
         root = native_ci.ROOT
         canonical = (root / "rust/reference/native-ci/transport.rs").read_text()

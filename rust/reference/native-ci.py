@@ -214,7 +214,7 @@ class Run:
                     self.command("revision", ["git", "rev-parse", "HEAD"]).decode().strip()}
         identity["coverage_limits"] = {
             "crontab_process": "Unix native API and fresh subprocess comparisons" if os.name != "nt"
-                else "not accepted: published process API and fixtures are Unix-only; text API tested",
+                else "Windows native PE/batch image, argv and stdin subprocess comparisons in both feature modes",
             "hook_shells": "Unix shells execute when installed; absent shells remain explicit test skips"
                 if os.name != "nt" else "generated script bytes tested; Unix shell execution unavailable",
             "release_acceptance": "requires all six native runs on the integrated revision and parent review",
@@ -222,7 +222,7 @@ class Run:
             "history": "portable cross-reader/writer OS-lock, follow/cancellation, abandonment and retention contracts",
             "store_bridge": "published FFI bridge and genuine native fixture adapter tested independently; debug test helper follows the compiled Cargo target directory and target executable suffix",
             "crontab_sync": "Unix system-crontab/lock contracts; portable preview API on every host" if os.name != "nt"
-                else "NOT ACCEPTED: sync/uninstall SystemCrontab APIs and existing native tests are Unix-only; preview tested",
+                else "portable preview and real OS-lock/lookup-error sync/uninstall tests; successful Windows system updates are not covered by those failure-path tests",
         }
         (self.state / "identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
 

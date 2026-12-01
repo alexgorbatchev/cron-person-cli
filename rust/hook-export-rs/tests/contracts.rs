@@ -7,7 +7,7 @@ use std::{
     io::{self, Write},
 };
 #[cfg(unix)]
-#[path = "../../reference/path-fixture.rs"]
+#[path = "support/path_fixture.rs"]
 mod path_fixture;
 use store_rs::store::Store;
 

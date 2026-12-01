@@ -130,7 +130,7 @@ fn unicode_replacement_and_duplicate_merge() {
 }
 
 #[cfg(unix)]
-#[path = "../../reference/path-fixture.rs"]
+#[path = "support/path_fixture.rs"]
 mod path_fixture;
 
 #[cfg(unix)]
