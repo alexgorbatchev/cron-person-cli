@@ -1,4 +1,4 @@
-//! Test-only scalar adapters around the native byte APIs.
+//! Exported bridge scalar adapters and process fixtures around the native byte APIs.
 #![forbid(unsafe_code)]
 use crate::native;
 
@@ -46,21 +46,6 @@ fn fixture(req: Request) -> Result<String, Box<dyn std::error::Error>> {
     let stdout = hex::decode(&req.stdout).map_err(|_| "invalid stdout hex")?;
     let stderr = hex::decode(&req.stderr).map_err(|_| "invalid stderr hex")?;
     let content = hex::decode(&req.content).map_err(|_| "invalid content hex")?;
-    if ![
-        "normal",
-        "missing",
-        "denied",
-        "format",
-        "interpreter",
-        "relative",
-        "closed",
-        "signal",
-    ]
-    .contains(&req.mode.as_str())
-    {
-        return Err("unknown process mode".into());
-    }
-    let dir = tempfile::Builder::new().prefix("crontab-rust-").tempdir()?;
     let mut script = format!(
         "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" > calls\nif [ \"$1\" = '-' ]; then /bin/cat > installed; fi\nprintf '%b' '{}'\nprintf '%b' '{}' >&2\nexit {}\n",
         octal(&stdout),
@@ -72,8 +57,10 @@ fn fixture(req: Request) -> Result<String, Box<dyn std::error::Error>> {
         "signal" => script = script.replace(&format!("exit {}", req.status), "kill -TERM $$"),
         "format" => script = "invalid executable\n".into(),
         "interpreter" => script = "#!/nonexistent-crontab-interpreter\n".into(),
-        _ => (),
+        "normal" | "missing" | "denied" | "relative" => (),
+        _ => return Err("unknown process mode".into()),
     }
+    let dir = tempfile::Builder::new().prefix("crontab-rust-").tempdir()?;
     if req.mode != "missing" {
         let executable = dir.path().join("crontab");
         fs::write(&executable, script)?;
@@ -103,21 +90,16 @@ fn fixture(req: Request) -> Result<String, Box<dyn std::error::Error>> {
             replace_prefix(&error.bytes, dir.path().as_os_str().as_encoded_bytes()),
         ),
     };
-    let mut files = Vec::new();
+    let mut response = vec![hex::encode(data), hex::encode(error)];
     for name in ["calls", "installed"] {
         let data = match fs::read(dir.path().join(name)) {
             Ok(data) => data,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e.into()),
         };
-        files.push(hex::encode(data));
+        response.push(hex::encode(data));
     }
-    Ok(serde_json::to_string(&[
-        hex::encode(data),
-        hex::encode(error),
-        files[0].clone(),
-        files[1].clone(),
-    ])?)
+    Ok(serde_json::to_string(&response)?)
 }
 
 #[cfg(unix)]

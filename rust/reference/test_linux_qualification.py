@@ -8,6 +8,7 @@ import signal
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 SPEC = importlib.util.spec_from_file_location("qualification", Path(__file__).with_name("linux-qualification.py"))
@@ -118,6 +119,51 @@ class CoverageTests(unittest.TestCase):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_frozen_calls_preserve_order_duplicates_and_unicode_line_separators(self):
+        row = {"fn": "Text", "args": ["a\u2028b\u2029c"], "ok": "literal"}
+        frozen = ((json.dumps(row, ensure_ascii=False) + "\n") * 2).encode()
+        inputs = Q.recording_inputs(frozen)
+        rows = [json.loads(line) for line in inputs.split(b"\n") if line]
+        self.assertEqual(rows, [{"fn": "Text", "args": row["args"]}] * 2)
+        self.assertEqual(Q.verify_fresh_recordings(frozen, frozen, frozen)["cases"], 2)
+
+    def test_different_original_bytes_and_missing_outcomes_fail(self):
+        frozen = b'{"fn":"Text","args":[],"ok":"x"}\n'
+        for first, second in ((frozen.replace(b'"x"', b'"y"'), frozen),
+                              (frozen, frozen.rstrip()), (b"", frozen)):
+            with self.assertRaisesRegex(ValueError, "differ from the frozen"):
+                Q.verify_fresh_recordings(frozen, first, second)
+        for data in (b"", b'{"fn":"Text","args":[]}\n',
+                     b'{"fn":"Text","args":[],"ok":0,"error":"bad"}\n'):
+            with self.assertRaises(ValueError):
+                Q.recording_inputs(data)
+
+    def test_failed_real_record_command_preserves_partial_cases_and_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            crate = root / "rust/crontab-rs"
+            state = root / "evidence"
+            crate.mkdir(parents=True)
+            state.mkdir()
+            frozen = b'{"fn":"Text","args":[],"ok":"x"}\n'
+            (crate / "cases.jsonl").write_bytes(frozen)
+            (crate / "recorded-from.json").write_text('{"fingerprint":"before"}\n')
+            partial = b'{"fn":"Text","args":[],"error":"partial"}\n'
+
+            def failed_record(*args, **kwargs):
+                (crate / "cases.jsonl").write_bytes(partial)
+                raise RuntimeError("original timed out")
+
+            qualification = Q.Qualification.__new__(Q.Qualification)
+            qualification.args = argparse.Namespace(unit="crontab", tool=Path("/owned/tool"))
+            qualification.run = argparse.Namespace(state=state, command=failed_record)
+            with mock.patch.object(Q, "ROOT", root):
+                with self.assertRaisesRegex(RuntimeError, "original timed out"):
+                    qualification.refresh()
+            self.assertEqual((state / "frozen-original.jsonl").read_bytes(), frozen)
+            self.assertEqual((state / "original-1-cases.jsonl").read_bytes(), partial)
+            self.assertFalse((state / "fresh-originals.json").exists())
+
     def test_recorded_home_preserves_actual_toolchains_and_go_caches(self):
         environment = {"HOME": "/home/runner", "PATH": "/bin", "GOCACHE": "/old"}
         actual = {"GOCACHE": "/cache/go-build", "GOMODCACHE": "/cache/modules",

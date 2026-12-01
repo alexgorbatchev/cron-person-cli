@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -339,6 +340,28 @@ def recorded_gate_environment(unit, environment, go_environment):
     return result
 
 
+def recording_inputs(recording):
+    """Replay every frozen call in order, including duplicate calls and raw strings."""
+    rows = [json.loads(line) for line in recording.decode().split("\n") if line.strip()]
+    if not rows:
+        raise ValueError("empty original recording")
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("fn"), str)
+                or not isinstance(row.get("args"), list)
+                or ("ok" in row) == ("error" in row)):
+            raise ValueError("invalid frozen original observation")
+    return b"".join((json.dumps({"fn": row["fn"], "args": row["args"]},
+                               ensure_ascii=True) + "\n").encode() for row in rows)
+
+
+def verify_fresh_recordings(frozen, first, second):
+    if first != frozen or second != frozen:
+        raise ValueError("fresh original recordings differ from the frozen original bytes")
+    return {"cases": len(recording_inputs(frozen).split(b"\n")) - 1,
+            "sha256": hashlib.sha256(frozen).hexdigest(),
+            "two_originals_byte_identical": True, "frozen_original_byte_identical": True}
+
+
 class Qualification:
     def __init__(self, args):
         self.args = args
@@ -386,6 +409,47 @@ class Qualification:
             except RuntimeError:
                 pass
             raise
+
+    def refresh(self):
+        if self.args.unit != "crontab":
+            raise ValueError("fresh recording qualification is scoped to crontab")
+        crate = ROOT / "rust/crontab-rs"
+        frozen = (crate / "cases.jsonl").read_bytes()
+        inputs = self.run.state / "original-inputs.jsonl"
+        inputs.write_bytes(recording_inputs(frozen))
+        (self.run.state / "frozen-original.jsonl").write_bytes(frozen)
+        shutil.copyfile(crate / "recorded-from.json", self.run.state / "recorded-from-before.json")
+        captures = []
+        for number in (1, 2):
+            try:
+                self.run.command(f"record-original-{number}", [self.args.tool, "record", crate,
+                    "--count", "0", "--inputs", inputs], timeout=900)
+            finally:
+                # A failed recording may contain useful partial observations. Retain
+                # those bytes without ever turning the failed command into success.
+                for source in ("cases.jsonl", "recorded-from.json"):
+                    path = crate / source
+                    if path.is_file():
+                        shutil.copyfile(path, self.run.state / f"original-{number}-{source}")
+            captures.append((crate / "cases.jsonl").read_bytes())
+        result = verify_fresh_recordings(frozen, *captures)
+        (self.run.state / "fresh-originals.json").write_text(json.dumps(result, indent=2) + "\n")
+
+    def proof(self):
+        if self.args.unit != "crontab":
+            raise ValueError("shadow qualification is scoped to crontab")
+        crate = ROOT / "rust/crontab-rs"
+        self.run.command("fresh-diff", [self.args.tool, "diff", crate, "--json"], timeout=900)
+        generated = self.run.state / "crontabreference.generated.go"
+        self.run.command("generate-shadow", [self.args.tool, "shadow", crate, "--out", generated])
+        shadow = crate / "go/shadow/crontabreference.go"
+        shutil.copyfile(shadow, self.run.state / "crontabreference.before.go")
+        shutil.copyfile(generated, shadow)
+        for mode in ("old", "shadow", "new"):
+            self.run.command("replay-" + mode,
+                ["go", "test", "-count=1", "-v", "./shadow"], cwd=crate / "go",
+                env=dict(self.run.env, RUST_ANYTHING_MODE=mode), timeout=900)
+        self.run.command("bridge-benchmark", [self.args.tool, "bench", crate, "--json"], timeout=900)
 
     def coverage(self):
         unit = self.args.unit
@@ -454,15 +518,15 @@ class Qualification:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("prepare", "gate", "coverage"), required=True)
+    parser.add_argument("--phase", choices=("prepare", "refresh", "gate", "proof", "coverage"), required=True)
     parser.add_argument("--unit", choices=UNITS, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--tool", type=Path)
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
         parser.error("Linux qualification requires a native Linux runner")
-    if args.phase == "gate" and not args.tool:
-        parser.error("gate requires the explicitly built patched tool")
+    if args.phase in ("refresh", "gate", "proof") and not args.tool:
+        parser.error("recording, gate and shadow require the explicitly built patched tool")
     getattr(Qualification(args), args.phase)()
 
 

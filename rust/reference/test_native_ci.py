@@ -128,7 +128,7 @@ class ControllerTests(unittest.TestCase):
         observed = runner.command("unicode", [sys.executable, "-c", "print(chr(0x96ea))"])
         self.assertEqual(observed.decode("utf-8").strip(), "雪")
 
-    def test_hung_process_is_killed_and_reaped(self):
+    def test_hung_process_is_killed_reaped_and_partial_output_retained(self):
         children = []
         original = subprocess.Popen
         def spawn(*args, **kwargs):
@@ -137,9 +137,36 @@ class ControllerTests(unittest.TestCase):
             return child
         with patch.object(native_ci.subprocess, "Popen", side_effect=spawn):
             with self.assertRaises(subprocess.TimeoutExpired):
-                self.runner.command("timeout", [sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.1)
+                self.runner.command("timeout", [sys.executable, "-c",
+                    "import sys,time; print('partial stdout',flush=True); "
+                    "print('partial stderr',file=sys.stderr,flush=True); time.sleep(30)"], timeout=1)
         self.assertIsNotNone(children[0].poll())
-        self.assertFalse((self.runner.state / "timeout.log").exists())
+        output = (self.runner.state / "timeout.log").read_bytes()
+        self.assertIn(b"partial stdout", output)
+        self.assertIn(b"partial stderr", output)
+        record = json.loads((self.runner.state / "commands.jsonl").read_text())
+        self.assertEqual(record["timeout_seconds"], 1)
+        self.assertEqual(record["exit"], children[0].returncode)
+
+    def test_timeout_without_exception_output_drains_after_cleanup(self):
+        expired = subprocess.TimeoutExpired(["fixture"], 1)
+        child = Mock(returncode=-9)
+        events = []
+        def communicate(*args, **kwargs):
+            events.append("communicate")
+            if len(events) == 1:
+                raise expired
+            return b"complete stdout", b"complete stderr"
+        child.communicate.side_effect = communicate
+        with patch.object(native_ci.subprocess, "Popen", return_value=child), \
+                patch.object(self.runner, "stop", side_effect=lambda _: events.append("stop")):
+            with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                self.runner.command("windows-timeout", ["fixture"], timeout=1)
+        self.assertIs(caught.exception, expired)
+        self.assertEqual(events, ["communicate", "stop", "communicate"])
+        self.assertEqual(child.communicate.call_args.kwargs, {"timeout": 5})
+        self.assertEqual((self.runner.state / "windows-timeout.log").read_bytes(),
+                         b"complete stdout\n--- stderr ---\ncomplete stderr")
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups")
     def test_zombie_group_permission_error_reaps_leader_then_retries(self):

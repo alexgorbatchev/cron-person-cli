@@ -1,5 +1,5 @@
 {
-  "schema": "rust-anything/source-attribution@1",
+  "schema": "rust-anything/source-attribution@4",
   "adapter_unit": "rust/reference/crontab/crontab.go",
   "targets": [
     { "goos": "linux", "goarch": "amd64" },
@@ -15,6 +15,48 @@
       "fingerprint": "13bacaabe560181b",
       "adapter_exports": ["Text", "Process"],
       "rationale": "Text directly calls the production RemoveBlock and MergeCrontab implementations. Process re-executes the adapter child, which calls production ReadSystemCrontab and WriteSystemCrontab; native Windows tests separately exercise executable lookup and the process boundary."
+    }
+  ],
+  "dependencies": [
+    {
+      "import": "os/exec",
+      "file": "exec.go",
+      "fingerprint": "d3370289f6ee7080",
+      "adapter_exports": ["Process"],
+      "owner": { "kind": "standard", "go_version": "go1.26.11" },
+      "targets": [
+        { "goos": "linux", "goarch": "amd64" },
+        { "goos": "linux", "goarch": "arm64" },
+        { "goos": "darwin", "goarch": "amd64" },
+        { "goos": "darwin", "goarch": "arm64" },
+        { "goos": "windows", "goarch": "amd64" },
+        { "goos": "windows", "goarch": "arm64" }
+      ],
+      "rationale": "Selected by the original crontab dependency graph. The Rust port preserves process setup, I/O draining, failure precedence and exit diagnostics. Process exercises this boundary on Unix; separate NativeSystem contracts exercise it on Windows, where Process returns unsupported."
+    },
+    {
+      "import": "os/exec",
+      "file": "lp_windows.go",
+      "fingerprint": "f18d71dec11c8109",
+      "adapter_exports": ["Process"],
+      "owner": { "kind": "standard", "go_version": "go1.26.11" },
+      "targets": [
+        { "goos": "windows", "goarch": "amd64" },
+        { "goos": "windows", "goarch": "arm64" }
+      ],
+      "rationale": "Selected by the Windows original dependency graph. The source-derived Rust port preserves executable lookup, PATHEXT and current-directory refusal. Separate NativeSystem contracts exercise this boundary; Process returns unsupported on Windows."
+    },
+    {
+      "import": "syscall",
+      "file": "exec_windows.go",
+      "fingerprint": "4db126023ecb4564",
+      "adapter_exports": ["Process"],
+      "owner": { "kind": "standard", "go_version": "go1.26.11" },
+      "targets": [
+        { "goos": "windows", "goarch": "amd64" },
+        { "goos": "windows", "goarch": "arm64" }
+      ],
+      "rationale": "Selected by the Windows original dependency graph. The source-derived Rust launcher preserves image/argv0 separation, UTF16 environment and cwd, explicit inherited handle selection and owned waiting. Separate NativeSystem contracts exercise this boundary; Process returns unsupported on Windows."
     }
   ]
 }

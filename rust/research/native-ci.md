@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-30 10:08
+last_modified: 2026-11-30 19:15
 status: current
 ---
 
@@ -12,6 +12,41 @@ foundations against the real Go implementation. The manual
 display, filelock, hook, crontab, development bootstrap, cronrc, config, history,
 store, runner, hook-export and crontab-sync. The normal Go CI and
 release workflows retain their existing triggers and checks.
+
+The `native_unit=crontab` input selects only crontab formatting, default/plain
+tests, strict Clippy, fresh Go/Rust process contracts and compilation on all six
+hosts. The default `all` selection preserves the complete library matrix.
+
+## Fresh crontab recording and Linux gate
+
+Dispatch [`rust-linux-qualification.yml`](../../.github/workflows/rust-linux-qualification.yml)
+with `unit=crontab` for the focused Linux lane. It reproduces the reviewed
+migration tool with the managed-reference extension, then records every frozen
+crontab call twice. Order and duplicate calls are preserved; both resulting
+recordings must match the complete frozen observation bytes exactly. Partial
+recordings and provenance remain available when recording fails. Timeout logs
+retain partial stdout/stderr after bounded process cleanup, and evidence uploads
+run on cancellation whenever evidence files exist.
+
+After recording passes, the unchanged migration gate checks the candidate and
+its attributed source closure. Fresh diff, generated old/shadow/new replay and
+the bridge benchmark follow a passing gate. The existing first-party coverage
+check runs independently after fixture preparation, so a gate failure does not
+discard coverage evidence. These results do not substitute for the six native
+hosts or application acceptance.
+
+Crontab's source inventory pins the original implementation and the selected Go
+1.26.11 process, Windows lookup and launch dependencies. The tool validates each
+dependency against the declared target's actual Go graph and counts the full
+local Rust dependency closure, including tests and examples, under the unchanged
+three-times-plus-50 limit. Static graph membership establishes source accounting;
+it does not establish behavior. The bridge's `Process` function is Unix-only, so
+Windows acceptance requires the separate `NativeSystem` contracts and real
+process tests on both Windows architectures.
+
+The SDK benchmark times actual drivers but discards their returned values and
+errors. Its timing result adds no parity evidence to the fresh diff and shadow
+checks, and is not a whole-application performance measurement.
 
 ## Managed dashboard reference qualification
 

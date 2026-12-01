@@ -121,25 +121,42 @@ class Run:
         child = subprocess.Popen([str(a) for a in argv], cwd=cwd or ROOT, env=env or self.env,
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  start_new_session=os.name != "nt")
+        timed_out = None
         try:
             out, err = child.communicate(data, timeout=timeout)
-            code = child.returncode
+        except subprocess.TimeoutExpired as error:
+            timed_out = error
+            out, err = error.output or b"", error.stderr or b""
         finally:
             # Reap descendants even when their group leader has already exited.
             try:
                 self.stop(child)
+                if timed_out is not None:
+                    # Windows' TimeoutExpired carries no captured bytes while its
+                    # pipe reader threads are alive. Drain after stopping the tree;
+                    # communicate returns the complete output, including any prefix.
+                    try:
+                        out, err = child.communicate(timeout=5)
+                    except subprocess.TimeoutExpired as cleanup_error:
+                        out = cleanup_error.output or out
+                        err = cleanup_error.stderr or err
+                        timed_out.add_note("pipe readers did not finish after process cleanup")
             finally:
                 for stream in (child.stdin, child.stdout, child.stderr):
                     if stream is not None:
                         stream.close()
-        result = {"name": name, "argv": [str(a) for a in argv], "cwd": str(cwd or ROOT), "exit": code,
+        result = {"name": name, "argv": [str(a) for a in argv], "cwd": str(cwd or ROOT), "exit": child.returncode,
                   "seconds": round(time.monotonic() - start, 3)}
+        if timed_out is not None:
+            result["timeout_seconds"] = timeout
         self.results.append(result)
         (self.state / (name + ".log")).write_bytes(out + b"\n--- stderr ---\n" + err)
         with (self.state / "commands.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(result) + "\n")
-        if code:
-            raise RuntimeError(f"{name}: exit {code}; {(out + err)[-4000:]!r}")
+        if timed_out is not None:
+            raise timed_out
+        if child.returncode:
+            raise RuntimeError(f"{name}: exit {child.returncode}; {(out + err)[-4000:]!r}")
         return out
 
     @staticmethod

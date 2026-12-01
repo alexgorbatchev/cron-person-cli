@@ -4,6 +4,11 @@ name: Rust migration native foundations
 on:
   workflow_dispatch:
     inputs:
+      native_unit:
+        description: Library scope for the native six-host matrix
+        type: choice
+        options: [all, crontab]
+        default: all
       application_lift_qualification_only:
         description: Qualify application-owned dispatch and staged lift against complete tool app/library suites
         type: boolean
@@ -162,6 +167,7 @@ jobs:
       NATIVE_CI_GOOS: ${{ matrix.goos }}
       NATIVE_CI_GOARCH: ${{ matrix.goarch }}
       NATIVE_CI_RUNNER_ARCH: ${{ matrix.runner_arch }}
+      NATIVE_CI_UNIT: ${{ inputs.native_unit || 'all' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -195,7 +201,8 @@ jobs:
         run: |
           go mod download
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync')) {
+          $units = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('crontab') } else { @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync') }
+          foreach ($unit in $units) {
             cargo fetch --locked --manifest-path "rust/$unit-rs/Cargo.toml"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -233,35 +240,45 @@ jobs:
       - name: Check Rust formatting
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: |
-          foreach ($unit in @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync')) {
+          $units = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('crontab') } else { @('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync') }
+          foreach ($unit in $units) {
             cargo fmt --manifest-path "rust/$unit-rs/Cargo.toml" --all -- --check
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
       - name: Clippy all targets with default and plain features
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/native-ci.py --phase lint
+        run: |
+          $scope = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('--unit', 'crontab') } else { @() }
+          uv run --no-project python rust/reference/native-ci.py --phase lint @scope
 
       - name: Native Go and Rust tests with default and plain features
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/native-ci.py --phase test
+        run: |
+          $scope = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('--unit', 'crontab') } else { @() }
+          uv run --no-project python rust/reference/native-ci.py --phase test @scope
 
       - name: Compare native Go and Rust behavior subprocesses
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/native-ci.py --phase contracts
+        run: |
+          $scope = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('--unit', 'crontab') } else { @() }
+          uv run --no-project python rust/reference/native-ci.py --phase contracts @scope
 
       - name: Compile native Go CLI and Rust libraries
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/native-ci.py --phase compile
+        run: |
+          $scope = if ($env:NATIVE_CI_UNIT -eq 'crontab') { @('--unit', 'crontab') } else { @() }
+          uv run --no-project python rust/reference/native-ci.py --phase compile @scope
 
       - name: Retain contract summaries
-        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
+        if: ${{ always() && hashFiles(format('{0}/*', env.NATIVE_CI_EVIDENCE)) != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: native-foundations-${{ matrix.target }}-${{ github.run_attempt }}
           path: |
             ${{ env.NATIVE_CI_EVIDENCE }}/*.json
             ${{ env.NATIVE_CI_EVIDENCE }}/commands.jsonl
+            ${{ env.NATIVE_CI_EVIDENCE }}/*.log
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
