@@ -1,11 +1,13 @@
 #[test]
 #[cfg(target_os = "linux")]
 fn mixed_process_durability_and_locking() {
-    use std::{path::Path, process::Command};
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    use std::{path::PathBuf, process::Command};
+    let root = std::env::var_os("CRON_PERSON_TEST_REFERENCE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let scratch = tempfile::Builder::new()
         .prefix("rust-store-native-go-")
-        .tempdir_in(root.join(".tmp"))
+        .tempdir()
         .unwrap();
     let probe = scratch.path().join("store-go");
     let built = Command::new("go")
@@ -22,7 +24,8 @@ fn mixed_process_durability_and_locking() {
         String::from_utf8_lossy(&built.stderr)
     );
     let report = std::env::var_os("CRON_PERSON_STORE_NATIVE_REPORT")
-        .unwrap_or_else(|| ".state/rust-store-native-test.json".into());
+        .map(PathBuf::from)
+        .unwrap_or_else(|| scratch.path().join("report.json"));
     let output = Command::new("uv")
         .args([
             "run",

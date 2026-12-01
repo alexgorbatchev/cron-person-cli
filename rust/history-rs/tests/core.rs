@@ -586,6 +586,9 @@ fn setup_failures_and_final_metadata_failure() {
 #[test]
 #[cfg(all(feature = "bridge", target_os = "linux"))]
 fn real_go_rust_native_lifecycle() {
+    let root = std::env::var_os("CRON_PERSON_TEST_REFERENCE_ROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let status = std::process::Command::new("uv")
         .args([
             "run",
@@ -594,7 +597,7 @@ fn real_go_rust_native_lifecycle() {
             "rust/reference/history-native.py",
         ])
         .env("HISTORY_RUST_PROBE", env!("CARGO_BIN_EXE_history-probe"))
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .current_dir(root)
         .status()
         .unwrap();
     assert!(status.success());

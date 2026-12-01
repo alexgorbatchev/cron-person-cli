@@ -504,6 +504,8 @@ class Qualification:
             shutil.copy2(source, destination)
             self.before[name] = digest(source)
         write_json(self.evidence / "source-before.json", self.before)
+        (self.project / ".tmp").mkdir()
+        self.env["CRON_PERSON_TEST_REFERENCE_ROOT"] = str(self.project)
         self.arguments, self.approvals = frozen(self.project)
         self.contract = binding(self.project)
         self.check_prefixes = ["rust/app" if path.name == "app" else path.name for path in closure(self.project)]

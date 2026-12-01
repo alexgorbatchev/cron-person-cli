@@ -52,6 +52,27 @@ class AcceptanceTests(unittest.TestCase):
                 "fallback": {"cases": 0, "total": 556, "rate": 0.0, "names": []} if fallback == "zero" else None,
                 "report": "/owned/rust/app-cases/replay-report.md"}
 
+    def test_stage_routes_test_oracles_outside_the_lift_without_enabling_runtime_fallback(self):
+        with tempfile.TemporaryDirectory(prefix="lift-reference-contract-") as directory:
+            root = Path(directory)
+            source, evidence = root / "source", root / "evidence"
+            source.mkdir()
+            evidence.mkdir()
+            (source / "go.mod").write_text("module actual-reference\n")
+            qualification = LIFT.Qualification(evidence, root / "work", root / "tool")
+            qualification.env["CRON_PERSON_GO_REFERENCE"] = str(root / "absent-runtime-reference")
+            with (mock.patch.object(LIFT, "ROOT", source),
+                  mock.patch.object(qualification.run, "command", return_value=b"go.mod\0"),
+                  mock.patch.object(LIFT, "frozen", return_value=({}, {})),
+                  mock.patch.object(LIFT, "binding", return_value={}),
+                  mock.patch.object(LIFT, "closure", return_value=[])):
+                qualification.stage()
+            self.assertEqual(qualification.env["CRON_PERSON_TEST_REFERENCE_ROOT"], str(qualification.project))
+            self.assertEqual(qualification.run.environment["CRON_PERSON_TEST_REFERENCE_ROOT"], str(qualification.project))
+            self.assertEqual(qualification.env["CRON_PERSON_GO_REFERENCE"], str(root / "absent-runtime-reference"))
+            self.assertTrue((qualification.project / ".tmp").is_dir())
+            self.assertEqual((qualification.project / "go.mod").read_bytes(), (source / "go.mod").read_bytes())
+
     def check(self, value, native=True, fallback="zero"):
         return LIFT.validate_raw(value, self.arguments, self.approvals, native, fallback)
 
