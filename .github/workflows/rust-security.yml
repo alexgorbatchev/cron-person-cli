@@ -33,6 +33,22 @@ jobs:
           python-version: '3.14'
           enable-cache: true
 
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+
+      - name: Validate the distributed agent skill
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          validator_directory="$(mktemp -d "$GITHUB_WORKSPACE/.tmp/skill-validation.XXXXXXXX")"
+          trap 'rm -rf "$validator_directory"' EXIT
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/alexgorbatchev/ai-registry/a3dba608d37d0c905c0b06e314e182ff8eef32be/skills/agent/skill-writer/scripts/quick-validate.ts \
+            --output "$validator_directory/quick-validate.ts"
+          printf '%s  %s\n' 23090bfde099c7e4da055c97c10deb1ebcbc148b122b3c75da7f297d06af21a1 "$validator_directory/quick-validate.ts" | sha256sum --check -
+          bun "$validator_directory/quick-validate.ts" skills/cron-person
+
       - uses: actions/cache@v6
         with:
           path: |
