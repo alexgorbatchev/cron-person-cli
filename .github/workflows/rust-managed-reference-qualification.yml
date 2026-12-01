@@ -2,10 +2,20 @@ name: Rust managed dashboard reference qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      tool_run:
+        type: string
+        default: ''
+        description: Reuse an exactly source-bound qualified replay tool run
   workflow_call:
+    inputs:
+      tool_run:
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: rust-managed-reference-${{ github.ref }}
@@ -18,6 +28,7 @@ env:
 
 jobs:
   replay-tool:
+    if: ${{ inputs.tool_run == '' }}
     uses: ./.github/workflows/rust-replay-tool.yml
     with:
       managed_reference: true
@@ -25,6 +36,7 @@ jobs:
   dashboard:
     name: Compare managed and ordinary Go, then gate the genuine Rust bridge
     needs: replay-tool
+    if: ${{ always() && !cancelled() && (needs.replay-tool.result == 'success' || inputs.tool_run != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -63,7 +75,9 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: rust-replay-tool-${{ github.run_attempt }}
+          name: rust-replay-tool-${{ inputs.tool_run != '' && '1' || github.run_attempt }}
+          run-id: ${{ inputs.tool_run || github.run_id }}
+          github-token: ${{ github.token }}
           path: .tmp/managed-replay-tool
 
       - name: Restore replay tool executable permission

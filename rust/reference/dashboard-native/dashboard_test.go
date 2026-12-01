@@ -24,6 +24,39 @@ func spec(request Request) string {
 	return string(data)
 }
 
+func TestFixturePathsSurviveJSONAndResponseNormalization(t *testing.T) {
+	for _, directory := range []string{`C:\Users\fixture\project`, "/tmp/a\"b", "/tmp/é", "/tmp/a&b"} {
+		t.Run(directory, func(t *testing.T) {
+			body, err := fixtureBody(`{"dir":"{dir}"}`, directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var value map[string]string
+			if err := json.Unmarshal([]byte(body), &value); err != nil || value["dir"] != directory {
+				t.Fatalf("decoded %q: %v", body, err)
+			}
+			for _, input := range []string{body, directory} {
+				got, err := normalizeBody(input, directory)
+				want := "[ROOT]"
+				if input == body {
+					want = `{"dir":"[ROOT]"}`
+				}
+				if err != nil || got != want {
+					t.Fatalf("normalize %q: %q, %v", input, got, err)
+				}
+			}
+			file, err := json.Marshal(filepath.Join(directory, "project", ".cronrc"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := normalizeBody(string(file), directory)
+			if err != nil || got != `"[ROOT]/project/.cronrc"` {
+				t.Fatalf("normalize file: %q, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestProductionRecordings(t *testing.T) {
 	if os.Getenv("DASHBOARD_GO_REFERENCE") == "" {
 		root := repoRoot()

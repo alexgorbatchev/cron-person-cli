@@ -9,6 +9,30 @@ fn failure(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+fn json_string_contents(value: &str) -> Result<String, serde_json::Error> {
+    let quoted = serde_json::to_string(value)?;
+    Ok(quoted[1..quoted.len() - 1].into())
+}
+
+fn fixture_body(body: &str, directory: &str) -> Result<String, serde_json::Error> {
+    Ok(body.replace("{dir}", &json_string_contents(directory)?))
+}
+
+fn normalize_body(body: &str, root: &str) -> Result<String, serde_json::Error> {
+    let mut normalized = body.to_owned();
+    for suffix in ["/project/.cronrc", "/project", "/allowed.json", ""] {
+        let path = format!(
+            "{root}{}",
+            suffix.replace('/', std::path::MAIN_SEPARATOR_STR)
+        );
+        let replacement = format!("[ROOT]{suffix}");
+        normalized = normalized
+            .replace(&json_string_contents(&path)?, &replacement)
+            .replace(&path, &replacement);
+    }
+    Ok(normalized)
+}
+
 #[derive(Deserialize)]
 struct Spec {
     content: String,
@@ -59,10 +83,14 @@ pub fn scenario(input: String) -> Result<String, String> {
     runtime.block_on(async {
         let mut outputs = Vec::new();
         for input in spec.requests {
-            let replace = |s: &str| s.replace("{dir}", &dir.to_string_lossy());
+            let directory = dir.to_string_lossy();
+            let query = percent_encoding::utf8_percent_encode(
+                &directory,
+                percent_encoding::NON_ALPHANUMERIC,
+            );
             let mut request = Request::builder()
                 .method(input.method.as_str())
-                .uri(replace(&input.path))
+                .uri(input.path.replace("{dir}", &query.to_string()))
                 .header("host", "localhost");
             request = request.header(
                 "x-dashboard-token",
@@ -84,7 +112,9 @@ pub fn scenario(input: String) -> Result<String, String> {
                 },
             );
             let request = request
-                .body(Body::from(replace(&input.body)))
+                .body(Body::from(
+                    fixture_body(&input.body, &directory).map_err(failure)?,
+                ))
                 .map_err(failure)?;
             let reply = router
                 .clone()
@@ -110,8 +140,11 @@ pub fn scenario(input: String) -> Result<String, String> {
             outputs.push(Output {
                 status: parts.status.as_u16(),
                 headers,
-                body: String::from_utf8_lossy(&bytes)
-                    .replace(&root.path().to_string_lossy().to_string(), "[ROOT]"),
+                body: normalize_body(
+                    &String::from_utf8_lossy(&bytes),
+                    &root.path().to_string_lossy(),
+                )
+                .map_err(failure)?,
             });
         }
         serde_json::to_string(&outputs)
@@ -124,4 +157,36 @@ pub fn scenario(input: String) -> Result<String, String> {
             })
             .map_err(failure)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fixture_body, normalize_body};
+
+    #[test]
+    fn fixture_paths_survive_json_and_response_normalization() {
+        for directory in [
+            r#"C:\Users\fixture\project"#,
+            "/tmp/a\"b",
+            "/tmp/é",
+            "/tmp/a&b",
+        ] {
+            let body = fixture_body(r#"{"dir":"{dir}"}"#, directory).unwrap();
+            let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(value["dir"], directory);
+            assert_eq!(
+                normalize_body(&body, directory).unwrap(),
+                r#"{"dir":"[ROOT]"}"#
+            );
+            assert_eq!(normalize_body(directory, directory).unwrap(), "[ROOT]");
+            let file = std::path::Path::new(directory)
+                .join("project")
+                .join(".cronrc");
+            let file = serde_json::to_string(&file.to_string_lossy()).unwrap();
+            assert_eq!(
+                normalize_body(&file, directory).unwrap(),
+                r#""[ROOT]/project/.cronrc""#
+            );
+        }
+    }
 }

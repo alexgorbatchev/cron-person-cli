@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +54,32 @@ func (b *logBuffer) Write(p []byte) (int, error) {
 	return b.data.Write(p)
 }
 func (b *logBuffer) String() string { b.mu.Lock(); defer b.mu.Unlock(); return b.data.String() }
+
+func jsonStringContents(value string) (string, error) {
+	quoted, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	return string(quoted[1 : len(quoted)-1]), nil
+}
+
+func fixtureBody(body, directory string) (string, error) {
+	escaped, err := jsonStringContents(directory)
+	return strings.ReplaceAll(body, "{dir}", escaped), err
+}
+
+func normalizeBody(body, root string) (string, error) {
+	for _, suffix := range []string{"/project/.cronrc", "/project", "/allowed.json", ""} {
+		path := root + filepath.FromSlash(suffix)
+		escaped, err := jsonStringContents(path)
+		if err != nil {
+			return "", err
+		}
+		replacement := "[ROOT]" + suffix
+		body = strings.ReplaceAll(strings.ReplaceAll(body, escaped, replacement), path, replacement)
+	}
+	return body, nil
+}
 
 // Scenario starts the actual Go CLI; no original handler is reproduced here.
 func Scenario(input string) (result string, resultErr error) {
@@ -98,7 +125,7 @@ func Scenario(input string) (result string, resultErr error) {
 	if err != nil {
 		return "", fmt.Errorf("startup: %w: %s", err, stderr.String())
 	}
-	url, token, found := strings.Cut(strings.TrimSpace(strings.TrimPrefix(line, "url: ")), "#")
+	serverURL, token, found := strings.Cut(strings.TrimSpace(strings.TrimPrefix(line, "url: ")), "#")
 	if !found {
 		return "", fmt.Errorf("unexpected startup %q", line)
 	}
@@ -106,8 +133,12 @@ func Scenario(input string) (result string, resultErr error) {
 	defer client.CloseIdleConnections()
 	responses := make([]Response, 0, len(spec.Requests))
 	for _, value := range spec.Requests {
-		replace := func(text string) string { return strings.ReplaceAll(text, "{dir}", dir) }
-		r, err := http.NewRequestWithContext(ctx, value.Method, strings.TrimSuffix(url, "/")+replace(value.Path), strings.NewReader(replace(value.Body)))
+		requestBody, err := fixtureBody(value.Body, dir)
+		if err != nil {
+			return "", err
+		}
+		path := strings.ReplaceAll(value.Path, "{dir}", url.QueryEscape(dir))
+		r, err := http.NewRequestWithContext(ctx, value.Method, strings.TrimSuffix(serverURL, "/")+path, strings.NewReader(requestBody))
 		if err != nil {
 			return "", err
 		}
@@ -116,7 +147,7 @@ func Scenario(input string) (result string, resultErr error) {
 		}
 		r.Header.Set("X-Dashboard-Token", value.Token)
 		if value.Origin == "same" {
-			value.Origin = strings.TrimSuffix(url, "/")
+			value.Origin = strings.TrimSuffix(serverURL, "/")
 		}
 		r.Header.Set("Origin", value.Origin)
 		for name, value := range value.Headers {
@@ -137,7 +168,11 @@ func Scenario(input string) (result string, resultErr error) {
 				headers[strings.ToLower(name)] = value
 			}
 		}
-		responses = append(responses, Response{response.StatusCode, headers, strings.ReplaceAll(string(body), root, "[ROOT]")})
+		normalized, err := normalizeBody(string(body), root)
+		if err != nil {
+			return "", err
+		}
+		responses = append(responses, Response{response.StatusCode, headers, normalized})
 	}
 	data, err := json.Marshal(responses)
 	return string(data), err
