@@ -187,3 +187,30 @@ fn native_pipe_pressure_and_exit_precedence() -> Result<(), Box<dyn std::error::
     );
     Ok(())
 }
+
+#[test]
+fn invalid_environment_is_rejected_before_starting_the_process()
+-> Result<(), Box<dyn std::error::Error>> {
+    let _guard = FIXTURE_WRITES
+        .lock()
+        .map_err(|_| "fixture mutex poisoned")?;
+    let dir = tempfile::tempdir()?;
+    let mut crontab = fixture(dir.path(), b"#!/bin/sh\nprintf started > called\n")?;
+    crontab.environment.insert(
+        "CUSTOM_ENV".into(),
+        OsString::from_vec(b"bad\0value".to_vec()),
+    );
+    let error = crontab.read().err().ok_or("expected invalid environment")?;
+    assert!(
+        error
+            .bytes
+            .starts_with(b"reading system crontab (crontab -l): fork/exec ")
+    );
+    assert_eq!(
+        error.source.as_ref().map(std::io::Error::kind),
+        Some(std::io::ErrorKind::InvalidInput)
+    );
+    assert!(error.status.is_none());
+    assert!(!dir.path().join("called").exists());
+    Ok(())
+}

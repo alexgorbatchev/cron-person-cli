@@ -297,3 +297,84 @@ fn windows_exit_status_retains_the_unsigned_exception_code() {
         "exit status 0xc000013a"
     );
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_status_diagnostics_preserve_go_signal_names_and_core_flags() {
+        // Go's syscall signal table and os.ProcessState.String define these
+        // diagnostics, including platform-specific names and unknown signals.
+        let common = [
+            (libc::SIGHUP, "hangup"),
+            (libc::SIGINT, "interrupt"),
+            (libc::SIGQUIT, "quit"),
+            (libc::SIGILL, "illegal instruction"),
+            (libc::SIGBUS, "bus error"),
+            (libc::SIGFPE, "floating point exception"),
+            (libc::SIGKILL, "killed"),
+            (libc::SIGUSR1, "user defined signal 1"),
+            (libc::SIGSEGV, "segmentation fault"),
+            (libc::SIGUSR2, "user defined signal 2"),
+            (libc::SIGPIPE, "broken pipe"),
+            (libc::SIGALRM, "alarm clock"),
+            (libc::SIGTERM, "terminated"),
+            (libc::SIGCHLD, "child exited"),
+            (libc::SIGCONT, "continued"),
+            (libc::SIGTTIN, "stopped (tty input)"),
+            (libc::SIGTTOU, "stopped (tty output)"),
+            (libc::SIGURG, "urgent I/O condition"),
+            (libc::SIGVTALRM, "virtual timer expired"),
+            (libc::SIGPROF, "profiling timer expired"),
+            (libc::SIGIO, "I/O possible"),
+            (libc::SIGSYS, "bad system call"),
+            (65, "signal 65"),
+        ];
+        #[cfg(target_os = "linux")]
+        let platform = [
+            (libc::SIGTRAP, "trace/breakpoint trap"),
+            (libc::SIGABRT, "aborted"),
+            (libc::SIGSTKFLT, "stack fault"),
+            (libc::SIGPWR, "power failure"),
+            (libc::SIGSTOP, "stopped (signal)"),
+            (libc::SIGTSTP, "stopped"),
+            (libc::SIGXCPU, "CPU time limit exceeded"),
+            (libc::SIGXFSZ, "file size limit exceeded"),
+            (libc::SIGWINCH, "window changed"),
+        ];
+        #[cfg(not(target_os = "linux"))]
+        let platform = [
+            (libc::SIGTRAP, "trace/BPT trap"),
+            (libc::SIGABRT, "abort trap"),
+            (libc::SIGEMT, "EMT trap"),
+            (libc::SIGINFO, "information request"),
+            (libc::SIGSTOP, "suspended (signal)"),
+            (libc::SIGTSTP, "suspended"),
+            (libc::SIGXCPU, "cputime limit exceeded"),
+            (libc::SIGXFSZ, "filesize limit exceeded"),
+            (libc::SIGWINCH, "window size changes"),
+        ];
+        for (signal, name) in common.into_iter().chain(platform) {
+            for (core, suffix) in [(0, ""), (0x80, " (core dumped)")] {
+                assert_eq!(
+                    status_text(ExitStatus::from_raw(signal | core)),
+                    format!("signal: {name}{suffix}"),
+                    "wait status signal={signal}, core={core}"
+                );
+            }
+        }
+        assert_eq!(status_text(ExitStatus::from_raw(23 << 8)), "exit status 23");
+    }
+
+    #[test]
+    fn non_errno_io_error_keeps_its_message_and_source() {
+        let error = Error::from(io::Error::other("reader rejected the output"));
+        assert_eq!(error.bytes, b"reader rejected the output");
+        assert_eq!(
+            error.source.as_ref().map(io::Error::kind),
+            Some(io::ErrorKind::Other)
+        );
+        assert!(error.status.is_none());
+    }
+}
