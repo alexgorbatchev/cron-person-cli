@@ -14,7 +14,7 @@ mod windows {
     use store_rs::store::Store;
 
     struct Fixture {
-        root: tempfile::TempDir,
+        _root: tempfile::TempDir,
         home: PathBuf,
         tools: PathBuf,
         store: PathBuf,
@@ -57,7 +57,7 @@ mod windows {
                 fallback: root.path().join("fallback"),
                 home,
                 tools,
-                root,
+                _root: root,
             })
         }
 

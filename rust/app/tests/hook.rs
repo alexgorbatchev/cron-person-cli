@@ -1,9 +1,11 @@
 #[path = "support/native.rs"]
 mod native_support;
 
+#[cfg(target_os = "linux")]
+use std::fs;
 use std::{
     ffi::{OsStr, OsString},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
