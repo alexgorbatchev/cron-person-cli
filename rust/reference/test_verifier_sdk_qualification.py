@@ -295,6 +295,11 @@ class VerifierSDKContracts(unittest.TestCase):
     def benchmark_fixture(self, root):
         stage, evidence = root / "stage", root / "evidence"
         (stage / ".rust-anything").mkdir(parents=True)
+        (stage / "go").mkdir()
+        (stage / "go/verifiersdk.go").write_text(
+            "var stack [256]byte\nC.rust_anything_t_Scenario()\nif status == 2 {\n"
+            "buf = make([]byte, int(n))\nC.rust_anything_t_Scenario()\n}\n"
+            "return string(buf[:n]), nil\n")
         evidence.mkdir()
         case = {"id": "actual-transport", "input": {"op": "quote"}}
         observation = {"id": case["id"], "reply": {"error": "", "value": "actual bytes"}}
@@ -343,6 +348,40 @@ class VerifierSDKContracts(unittest.TestCase):
                 SDK.benchmark_audit(*arguments[:-1], json.dumps(rows))
             (arguments[0] / ".rust-anything/bench-rust.json").write_text('{"Scenario":{"cases":1,"ns":400}}')
             with self.assertRaisesRegex(ValueError, "actual Scenario cases"):
+                SDK.benchmark_audit(*arguments)
+
+    def test_benchmark_accounts_for_exact_generated_string_buffer_retry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            arguments = self.benchmark_fixture(Path(temporary))
+            stage, evidence, corpus, recorded, output = arguments
+            case = corpus[0]
+            observation = {"id": case["id"], "reply": {"error": "", "value": "x" * 300}}
+            canonical = FIXTURE.canonical_observation(case, observation)
+            recorded[0]["ok"] = canonical
+            for directory in evidence.iterdir():
+                (directory / "observation.json").write_text(json.dumps(observation))
+                (directory / "canonical.json").write_text(canonical + "\n")
+            for attempt in range(2, 4):
+                directory = evidence / f"rust-{attempt}"
+                directory.mkdir()
+                (directory / "case.json").write_text(json.dumps(case))
+                (directory / "observation.json").write_text(json.dumps(observation))
+                (directory / "canonical.json").write_text(canonical + "\n")
+            audit = SDK.benchmark_audit(stage, evidence, corpus, recorded, output)
+            self.assertEqual(audit["successful_fixture_passes"], {"go": 2, "rust": 2})
+            self.assertEqual(audit["actual_fixture_calls"], {"go": 2, "rust": 4})
+            for path in (evidence / "rust-3").iterdir():
+                path.unlink()
+            (evidence / "rust-3").rmdir()
+            with self.assertRaisesRegex(ValueError, "output-buffer retry"):
+                SDK.benchmark_audit(stage, evidence, corpus, recorded, output)
+
+    def test_benchmark_rejects_unreviewed_output_buffer_contract(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            arguments = self.benchmark_fixture(Path(temporary))
+            wrapper = arguments[0] / "go/verifiersdk.go"
+            wrapper.write_text(wrapper.read_text().replace("[256]", "[512]"))
+            with self.assertRaisesRegex(ValueError, "reviewed single buffer retry"):
                 SDK.benchmark_audit(*arguments)
 
     def test_failed_or_cancelled_staging_retains_owned_binaries_until_shutdown_verified(self):

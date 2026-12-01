@@ -140,6 +140,13 @@ def source_inventory(packages, go_version):
 
 def benchmark_audit(stage, evidence, corpus, recorded, output):
     """The generated timer discards call errors, so verify every actual fixture."""
+    wrapper = (stage / "go/verifiersdk.go").read_text()
+    if (len(re.findall(r"var stack \[256\]byte", wrapper)) != 1
+            or wrapper.count("C.rust_anything_t_Scenario(") != 2
+            or "if status == 2 {" not in wrapper
+            or "buf = make([]byte, int(n))" not in wrapper
+            or "return string(buf[:n]), nil" not in wrapper):
+        raise ValueError("benchmark generated wrapper differs from its reviewed single buffer retry")
     timings = {}
     for kind, name in (("go", "original"), ("rust", "rust")):
         value = json.loads((stage / ".rust-anything" / f"bench-{name}.json").read_text())
@@ -169,13 +176,21 @@ def benchmark_audit(stage, evidence, corpus, recorded, output):
         counts[kind][case["id"]] += 1
     passes = {}
     for kind, actual in counts.items():
-        totals = set(actual.values())
+        # The generated typed cgo wrapper starts with 256 output bytes and
+        # reexecutes the Rust export once when its string does not fit. Count
+        # those real fixture calls without mistaking them for missing passes.
+        multiplicities = {name: 1 + int(kind == "rust" and len(row[1].encode("utf-8")) > 256)
+                          for name, row in expected.items()}
+        if any(actual[name] % count for name, count in multiplicities.items()):
+            raise ValueError("benchmark fixture count does not match the generated output-buffer retry")
+        totals = {actual[name] // count for name, count in multiplicities.items()}
         if len(totals) != 1 or next(iter(totals), 0) < 2:
             raise ValueError("benchmark lacks complete successful warmup and timed fixture passes")
         passes[kind] = next(iter(totals))
     return {"timing": rows[0], "successful_fixture_passes": passes,
+            "actual_fixture_calls": {kind: sum(actual.values()) for kind, actual in counts.items()},
             "product_fixtures": len(corpus), "adapter_error_cases": 1,
-            "limits": "Every product call completed with its recorded canonical observation. The separate empty adapter error has no native fixture; its invocation is counted by the generated driver."}
+            "limits": "Every product call completed with its recorded canonical observation. Rust strings exceeding the generated wrapper's 256-byte buffer execute twice per SDK call. The separate empty adapter error has no native fixture; its invocation is counted by the generated driver."}
 
 
 class Qualification(MANAGED.Qualification):
