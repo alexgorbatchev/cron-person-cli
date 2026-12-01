@@ -5,7 +5,7 @@
 mod native_support;
 
 use std::{
-    fs, io,
+    fs,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
