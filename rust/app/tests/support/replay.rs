@@ -1427,10 +1427,12 @@ mod tests {
         let args = arguments(r#"["exec", ".", """printf '%s' "$GREETING""""]"#).unwrap();
         assert_eq!(args, ["exec", ".", r#"printf '%s' "$GREETING""#]);
         let corpus = files(&corpus_root()).unwrap();
-        for agent in ["0", "1"] {
-            let name = format!("execution-281-agent-{agent}");
+        for (name, agent) in [
+            ("execution-281-agent-0", "0"),
+            ("execution-380-agent-1", "1"),
+        ] {
             let text = std::str::from_utf8(&corpus[&format!("{name}.toml")]).unwrap();
-            let case = parse_case(&name, text, &corpus).unwrap();
+            let case = parse_case(name, text, &corpus).unwrap();
             assert_eq!(case.args, args);
             assert_eq!(case.env["AGENT"], agent);
         }
