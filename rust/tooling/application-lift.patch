@@ -378,7 +378,7 @@ diff --git a/skills/rust-anything/whole-app.md b/skills/rust-anything/whole-app.
 diff --git a/src/app.rs b/src/app.rs
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -373,18 +373,78 @@
+@@ -373,18 +373,107 @@
          })
  }
  
@@ -421,23 +421,40 @@ diff --git a/src/app.rs b/src/app.rs
 +}
 +
 +#[cfg(unix)]
-+fn finish_fixture_group(child: &mut std::process::Child, grace: Duration) -> Result<()> {
++fn finish_fixture_group(
++    child: &mut std::process::Child,
++    grace: Duration,
++    capture: &Path,
++) -> Result<()> {
 +    use nix::{
 +        errno::Errno,
 +        sys::signal::{Signal, killpg},
 +        unistd::Pid,
 +    };
++    let mut audit = serde_json::json!({
++        "schema": "rust-anything/fixture-supervisor@1",
++        "grace_ns": grace.as_nanos(),
++        "term_to_kill_ns": null,
++        "term_sent": false,
++        "kill_sent": false,
++    });
 +    let result = (|| -> Result<()> {
 +        let group = Pid::from_raw(i32::try_from(child.id())?);
 +        let signal = |value| match killpg(group, value) {
 +            Ok(()) | Err(Errno::ESRCH) => Ok(()),
 +            Err(error) => Err(error),
 +        };
++        let mut term_started = None;
 +        if !grace.is_zero() {
 +            signal(Some(Signal::SIGTERM))?;
++            audit["term_sent"] = true.into();
++            term_started = Some(Instant::now());
 +            std::thread::sleep(grace);
 +        }
++        audit["term_to_kill_ns"] =
++            serde_json::to_value(term_started.map(|started| started.elapsed().as_nanos()))?;
 +        signal(Some(Signal::SIGKILL))?;
++        audit["kill_sent"] = true.into();
 +        // The waitable leader reserved the numeric identity through the final
 +        // signal. Never send another group signal after releasing that PID.
 +        child.wait()?;
@@ -458,11 +475,23 @@ diff --git a/src/app.rs b/src/app.rs
 +    if result.is_err() {
 +        crate::process_child::mark_cleanup_failed();
 +    }
-+    result.context("stopping fixture process group; sandbox retained on failure")
++    let recording = (|| -> Result<()> {
++        use std::os::unix::fs::OpenOptionsExt as _;
++        let mut file = std::fs::OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .mode(0o600)
++            .open(capture.join("supervisor.json"))?;
++        serde_json::to_writer(&mut file, &audit)?;
++        Ok(())
++    })();
++    result.and(recording).context(
++        "stopping fixture process group or recording its signals; sandbox retained on failure",
++    )
  }
  
  fn run_in(
-@@ -393,9 +453,16 @@
+@@ -393,9 +482,16 @@
      case: &Case,
      timeout: Duration,
      sandbox: &Path,
@@ -481,7 +510,7 @@ diff --git a/src/app.rs b/src/app.rs
      let work = sandbox.join("cwd");
      std::fs::create_dir_all(&work)?;
      if let Some(base) = base {
-@@ -459,6 +526,12 @@
+@@ -459,6 +555,12 @@
          cmd.envs(sinks.env());
      }
      cmd.envs(&case.env).env(FALLBACK_ENV, &log);
@@ -494,7 +523,7 @@ diff --git a/src/app.rs b/src/app.rs
      #[cfg(unix)]
      {
          use std::os::unix::process::CommandExt as _;
-@@ -488,26 +561,56 @@
+@@ -488,26 +590,60 @@
      });
      let start = Instant::now();
      let status = loop {
@@ -542,7 +571,7 @@ diff --git a/src/app.rs b/src/app.rs
 +            if fixture.is_some() {
 +                // Even redirected descendants belong to this invocation. Keep
 +                // the leader waitable until the last group signal is sent.
-+                finish_fixture_group(&mut child, Duration::ZERO)?;
++                finish_fixture_group(&mut child, Duration::ZERO, &sandbox.join("capture"))?;
 +            }
 +            break s.code().map_or(Status::Killed, Status::Code);
 +        }
@@ -554,7 +583,11 @@ diff --git a/src/app.rs b/src/app.rs
 +                if fixture.is_some() {
 +                    // Let the application finish bounded cleanup even when
 +                    // its wrapper leader exits first.
-+                    finish_fixture_group(&mut child, Duration::from_secs(12))?;
++                    finish_fixture_group(
++                        &mut child,
++                        Duration::from_secs(12),
++                        &sandbox.join("capture"),
++                    )?;
 +                } else {
 +                    let _ = Command::new("/bin/kill")
 +                        .args(["-KILL", "--", &format!("-{}", child.id())])
@@ -569,7 +602,7 @@ diff --git a/src/app.rs b/src/app.rs
              break Status::Timeout;
          }
          std::thread::sleep(Duration::from_millis(2));
-@@ -515,6 +618,28 @@
+@@ -515,6 +651,28 @@
      let _ = writer.join();
      let stdout = out_reader.join().unwrap_or_default();
      let stderr = err_reader.join().unwrap_or_default();
@@ -598,7 +631,7 @@ diff --git a/src/app.rs b/src/app.rs
  
      let mut cwd_forms = vec![work.to_string_lossy().into_owned()];
      if let Ok(real) = work.canonical() {
-@@ -1989,8 +2114,13 @@
+@@ -1989,8 +2147,13 @@
      let base = crate::http::snapshot_to(&repo, &config.fresh, &cases_dir(&repo).join(FRESH_DIR))?;
      let base = base.as_deref();
      let run_twice = |(_, case): &(String, Case)| -> Result<(Run, Run)> {
@@ -614,7 +647,7 @@ diff --git a/src/app.rs b/src/app.rs
          Ok((one, two))
      };
      let runs = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
-@@ -2306,7 +2436,7 @@
+@@ -2306,7 +2469,7 @@
      Ok(kept)
  }
  
@@ -623,7 +656,7 @@ diff --git a/src/app.rs b/src/app.rs
  pub struct Problem {
      pub field: String,
      pub detail: String,
-@@ -2347,10 +2477,9 @@
+@@ -2347,10 +2510,9 @@
      repo: &Path,
      spec: &Spec,
      timeout: Duration,
@@ -636,7 +669,7 @@ diff --git a/src/app.rs b/src/app.rs
      let mut problems = Vec::new();
      let status_ok = match (&spec.status, &run.status) {
          (Expect::Code(e), Status::Code(a)) => e == a,
-@@ -2594,6 +2723,20 @@
+@@ -2594,6 +2756,20 @@
              &repo, &config, &norm, &command, opts.port, opts.case, timeout,
          );
      }
@@ -657,7 +690,7 @@ diff --git a/src/app.rs b/src/app.rs
      let specs = only_case(load_specs(&dir)?, opts.case, |s| &s.name)?;
      let effects = config.effects.as_ref();
      let base = if config.fresh.is_empty() {
-@@ -2617,8 +2760,11 @@
+@@ -2617,8 +2793,11 @@
              &repo,
              spec,
              timeout,
@@ -671,7 +704,7 @@ diff --git a/src/app.rs b/src/app.rs
          )
      };
      let results: Vec<Result<_>> = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
-@@ -2799,13 +2945,106 @@
+@@ -2799,13 +2978,161 @@
                  Path::new("."),
                  &Case::new(Vec::new()),
                  Duration::from_millis(200),
@@ -739,6 +772,61 @@ diff --git a/src/app.rs b/src/app.rs
 +            );
 +        }
 +        assert!(!sandbox.join("capture/driver-result.json").exists());
++        let audit = sandbox.join("capture/supervisor.json");
++        assert_eq!(
++            std::fs::metadata(&audit).unwrap().permissions().mode() & 0o777,
++            0o600
++        );
++        let audit: serde_json::Value =
++            serde_json::from_slice(&std::fs::read(audit).unwrap()).unwrap();
++        assert_eq!(audit["schema"], "rust-anything/fixture-supervisor@1");
++        assert_eq!(audit["grace_ns"], 0);
++        assert_eq!(audit["term_to_kill_ns"], serde_json::Value::Null);
++        assert_eq!(audit["term_sent"], false);
++        assert_eq!(audit["kill_sent"], true);
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn fixture_supervisor_measures_grace_from_its_term_signal() {
++        use std::os::unix::process::CommandExt as _;
++        struct Cleanup {
++            child: Option<std::process::Child>,
++            directory: PathBuf,
++        }
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                if let Some(child) = self.child.as_mut()
++                    && child.try_wait().ok().flatten().is_none()
++                {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                }
++                let _ = std::fs::remove_dir_all(&self.directory);
++            }
++        }
++        let mut owned = Cleanup {
++            child: None,
++            directory: temp_dir("fixture-supervisor").unwrap(),
++        };
++        owned.child = Some(
++            std::process::Command::new("/bin/sh")
++                .args(["-c", "exec sleep 30"])
++                .process_group(0)
++                .spawn()
++                .unwrap(),
++        );
++        let grace = Duration::from_millis(25);
++        finish_fixture_group(owned.child.as_mut().unwrap(), grace, &owned.directory).unwrap();
++        let audit: serde_json::Value = serde_json::from_slice(
++            &std::fs::read(owned.directory.join("supervisor.json")).unwrap(),
++        )
++        .unwrap();
++        assert_eq!(audit["schema"], "rust-anything/fixture-supervisor@1");
++        assert_eq!(audit["grace_ns"].as_u64(), Some(25_000_000));
++        assert!(audit["term_to_kill_ns"].as_u64().unwrap() >= 25_000_000);
++        assert_eq!(audit["term_sent"], true);
++        assert_eq!(audit["kill_sent"], true);
 +    }
 +
 +    #[cfg(unix)]
@@ -2666,7 +2754,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              blockers.push(format!(
                  "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                  unit.name,
-@@ -720,54 +874,151 @@
+@@ -720,54 +874,164 @@
          units.push((unit.clone(), dir));
      }
      let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
@@ -2742,6 +2830,19 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        }
 +        let mut original_crates = roots.clone();
 +        original_crates.extend(staged_deps.iter().map(|(dir, _)| dir.clone()));
++        for asset in sources::embedded_inputs(&repo, &original_crates)? {
++            let destination = stage.join(asset.strip_prefix(&repo)?);
++            if destination.exists() {
++                ensure!(
++                    std::fs::read(&destination)? == std::fs::read(&asset)?,
++                    "staged embedded input differs: {}",
++                    asset.display()
++                );
++            } else {
++                std::fs::create_dir_all(destination.parent().context("asset has no parent")?)?;
++                std::fs::copy(&asset, &destination)?;
++            }
++        }
 +        if let Err(error) = cargo::prepare(&repo, &original_crates, &stage) {
 +            return Ok(LiftOutcome::refused(
 +                vec![format!("Cargo configuration: {error:#}")],
@@ -2857,7 +2958,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                          format!(
                              "{} of {} exports are still only in the original ({}): wire their units",
                              f.cases,
-@@ -782,97 +1033,69 @@
+@@ -782,97 +1046,69 @@
                              names.join(", ")
                          )
                      });
@@ -3009,7 +3110,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "the recorded cases ran through the units' bindings, which the lift removes: `cargo test` on the crates is what CI keeps; turn the cases that matter into Rust tests"
          } else if state.kind == AppKind::Http {
              "trycmd runs command lines only: run `rust-anything app replay <repo> --build <the binary>` in CI for the HTTP cases"
-@@ -884,14 +1107,12 @@
+@@ -884,14 +1120,12 @@
              "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
          },
      ));
@@ -3030,7 +3131,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              Item::new(
                  "original package",
                  Mark::Pass,
-@@ -907,13 +1128,13 @@
+@@ -907,13 +1141,13 @@
                  ),
              )
          });
@@ -3051,7 +3152,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -927,89 +1148,864 @@
+@@ -927,89 +1161,864 @@
                  ),
              },
          ));
@@ -3986,7 +4087,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1020,8 +2016,8 @@
+@@ -1020,8 +2029,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -3997,7 +4098,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1031,16 +2027,14 @@
+@@ -1031,16 +2040,14 @@
              )
              .unwrap();
          };
@@ -5117,10 +5218,78 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
  use std::path::{Path, PathBuf};
  
  use anyhow::{Context, Result, ensure};
-@@ -39,6 +39,421 @@
+@@ -39,6 +39,489 @@
          .into_iter()
          .map(|(path, text)| Source { path, text })
          .collect())
++}
++
++/// Compile-time data may live outside a crate while remaining owned by the repository.
++/// Preserve its repository-relative location when staging; never copy external files,
++/// linked paths, build caches or an expression whose selected input is unknown.
++pub(crate) fn embedded_inputs(repo: &Path, crates: &[PathBuf]) -> Result<BTreeSet<PathBuf>> {
++    let repo = repo.canonicalize()?;
++    let mut inputs = BTreeSet::new();
++    for source in inventory(crates)? {
++        let tokens = tokens(&source.text)?;
++        for at in 0..tokens.len() {
++            if !(tokens[at].word("include_bytes") || tokens[at].word("include_str"))
++                || !tokens.get(at + 1).is_some_and(|token| token.punct('!'))
++            {
++                continue;
++            }
++            let close = match tokens.get(at + 2) {
++                Some(Token::Punct('(')) => ')',
++                Some(Token::Punct('[')) => ']',
++                Some(Token::Punct('{')) => '}',
++                _ => anyhow::bail!("unsupported embedded Rust input delimiter"),
++            };
++            let value = tokens.get(at + 3).context("missing embedded Rust input")?;
++            let end = if tokens.get(at + 4).is_some_and(|token| token.punct(',')) {
++                at + 5
++            } else {
++                at + 4
++            };
++            ensure!(
++                tokens.get(end).is_some_and(|token| token.punct(close)),
++                "unsupported dynamic embedded Rust input in {}",
++                source.path.display()
++            );
++            let input = literal_path(value)?;
++            ensure!(
++                Path::new(&input).is_relative(),
++                "absolute embedded Rust input"
++            );
++            let input = source
++                .path
++                .parent()
++                .context("source has no parent")?
++                .join(input);
++            for ancestor in input.ancestors().take_while(|path| path.starts_with(&repo)) {
++                ensure!(
++                    !std::fs::symlink_metadata(ancestor)?
++                        .file_type()
++                        .is_symlink(),
++                    "linked embedded Rust input: {}",
++                    ancestor.display()
++                );
++            }
++            let input = input.canonicalize()?;
++            ensure!(
++                input.starts_with(&repo)
++                    && input.is_file()
++                    && !input.strip_prefix(&repo)?.components().any(|part| {
++                        ["target", ".git", ".rust-anything"]
++                            .iter()
++                            .any(|name| part.as_os_str() == *name)
++                    }),
++                "embedded Rust input is outside owned source inventory: {}",
++                input.display()
++            );
++            inputs.insert(input);
++        }
++    }
++    Ok(inputs)
 +}
 +
 +/// Only standalone fallback classification uses this subset. The unsafe gate, source-size
@@ -5539,7 +5708,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
  }
  
  /// Follow literal Rust inputs as well as the conservative whole-crate .rs inventory.
-@@ -531,19 +946,27 @@
+@@ -531,19 +1014,27 @@
  }
  
  fn target_paths(dir: &Path) -> Result<Vec<PathBuf>> {
@@ -5569,7 +5738,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
      }
      for kind in ["bin", "test", "example", "bench"] {
          if let Some(targets) = doc.get(kind) {
-@@ -552,11 +975,12 @@
+@@ -552,11 +1043,12 @@
                  .context("invalid Cargo target table")?
              {
                  if let Some(path) = target.get("path") {
@@ -5584,7 +5753,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
                  } else {
                      let name = target
                          .get("name")
-@@ -575,33 +999,45 @@
+@@ -575,33 +1067,45 @@
                      if kind == "bin" && package.get("name").and_then(|n| n.as_str()) == Some(name) {
                          candidates.insert(0, "src/main.rs".into());
                      }
@@ -5637,7 +5806,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
              ensure!(
                  Path::new(&path).is_relative(),
                  "absolute Cargo target source: {path}"
-@@ -618,7 +1054,7 @@
+@@ -618,7 +1122,7 @@
                  source.extension().is_some_and(|e| e == "rs"),
                  "Cargo target must be a Rust source: {path}"
              );
@@ -5646,6 +5815,69 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
          })
          .collect()
  }
+@@ -675,6 +1179,62 @@
+     use super::*;
+ 
+     #[test]
++    fn embedded_data_preserves_external_crate_paths_and_refuses_unowned_inputs() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let owned = Cleanup(crate::app::temp_dir("embedded-inputs").unwrap());
++        let repo = owned.0.join("repo");
++        let leaf = repo.join("rust/native");
++        std::fs::create_dir_all(leaf.join("src")).unwrap();
++        std::fs::create_dir_all(repo.join("assets")).unwrap();
++        std::fs::write(leaf.join("Cargo.toml"), "[package]\nname='native'\n").unwrap();
++        let input = repo.join("assets/payload.bin");
++        std::fs::write(&input, [0xff, 0x00, b'a']).unwrap();
++        let source = leaf.join("src/lib.rs");
++        std::fs::write(
++            &source,
++            r###"
++            // include_str!("missing-comment");
++            const TEXT: &str = r#"include_bytes!("missing-string")"#;
++            const A: &[u8] = include_bytes!("../../../assets/payload.bin",);
++            const B: &str = include_str!{r#"../../../assets/payload.bin"#};
++        "###,
++        )
++        .unwrap();
++        let crates = [leaf];
++        assert_eq!(
++            embedded_inputs(&repo, &crates).unwrap(),
++            BTreeSet::from([input.canonicalize().unwrap()])
++        );
++        std::fs::write(owned.0.join("outside"), "private").unwrap();
++        std::fs::create_dir_all(repo.join("target")).unwrap();
++        std::fs::write(repo.join("target/private"), "cache").unwrap();
++        for expression in [
++            r#"include_bytes!(concat!("../../../assets/", "payload.bin"))"#,
++            r#"include_str!("../../../../outside")"#,
++            r#"include_bytes!("../../../target/private")"#,
++            r#"include_bytes!("../../../assets/missing")"#,
++        ] {
++            std::fs::write(&source, format!("const DATA: &[u8] = {expression};")).unwrap();
++            assert!(embedded_inputs(&repo, &crates).is_err(), "{expression}");
++        }
++        #[cfg(unix)]
++        {
++            std::os::unix::fs::symlink(&input, repo.join("assets/link")).unwrap();
++            std::fs::write(
++                &source,
++                r#"const DATA: &[u8] = include_bytes!("../../../assets/link");"#,
++            )
++            .unwrap();
++            assert!(embedded_inputs(&repo, &crates).is_err());
++        }
++    }
++
++    #[test]
+     fn punctuation_forwarding_fails_inputs_and_real_inventory_for_every_review_probe() {
+         struct Cleanup(PathBuf);
+         impl Drop for Cleanup {
 diff --git a/src/mime.rs b/src/mime.rs
 --- a/src/mime.rs
 +++ b/src/mime.rs

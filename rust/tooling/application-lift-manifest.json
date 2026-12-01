@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "ea2edd9ea23f8d9a3a26003597267f83b9767d407d40b05b7cd6d3b28159ef83"
+      "sha256": "32fec2f87a592dbba7a40fa96d8e07889677df28cef5ad4a8cb8c4fe67cf09f0"
     }
   ],
   "files": [
@@ -55,8 +55,8 @@
     {
       "path": "src/app.rs",
       "beforeSha256": "09eb24537c81da2c02234e0248dda5163b716d02cb2de3508ea406d0461d6be6",
-      "afterSha256": "3444a46f9b6af748910ff5c5aff21f52bf229f88e4e0f9f763905cb2ab90bfd1",
-      "bytes": 117124
+      "afterSha256": "0823ce6477546ea45de9b0c46a2d4fd1465273ff3c80c3610075c57a85b006ad",
+      "bytes": 120469
     },
     {
       "path": "src/app_replay.rs",
@@ -109,8 +109,8 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "2610d83694202937c12116667af5678c5218c2704a9ccce43ae3ea35862ced31",
-      "afterSha256": "cb1dfdb2621555e099bd317a202f592ca09892e8cf30f22bf09044ae96d51dce",
-      "bytes": 85397
+      "afterSha256": "15427ebb592ee4e695c4004db62e1df7cb4b8b281d8e48859332c3ebfc70fd85",
+      "bytes": 85987
     },
     {
       "path": "src/lift/artifacts.rs",
@@ -127,8 +127,8 @@
     {
       "path": "src/lift/sources.rs",
       "beforeSha256": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
-      "afterSha256": "ca86a05dadcc4f3bf04360b10bbdba010f5c6a9ce2ff59e074e59362e24687ed",
-      "bytes": 60307
+      "afterSha256": "39c5786bef309c22f4ddb3d7da4e15fcc283def0e605af71d080962918d882d8",
+      "bytes": 65541
     },
     {
       "path": "src/mime.rs",
@@ -177,7 +177,7 @@
     "docs/source-attribution.md": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
     "plugin/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
-    "src/app.rs": "3444a46f9b6af748910ff5c5aff21f52bf229f88e4e0f9f763905cb2ab90bfd1",
+    "src/app.rs": "0823ce6477546ea45de9b0c46a2d4fd1465273ff3c80c3610075c57a85b006ad",
     "src/app_replay.rs": "43d7014ac0abbb65cd705bd2816b7ef4a247a7f89bb107d42a120c580c9371e2",
     "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
     "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
@@ -188,10 +188,10 @@
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
     "src/lib.rs": "f73117ed37bc994856ce4480366e7643b474944fc79a2bb6fef69fe3837f8058",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "cb1dfdb2621555e099bd317a202f592ca09892e8cf30f22bf09044ae96d51dce",
+    "src/lift.rs": "15427ebb592ee4e695c4004db62e1df7cb4b8b281d8e48859332c3ebfc70fd85",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
-    "src/lift/sources.rs": "ca86a05dadcc4f3bf04360b10bbdba010f5c6a9ce2ff59e074e59362e24687ed",
+    "src/lift/sources.rs": "39c5786bef309c22f4ddb3d7da4e15fcc283def0e605af71d080962918d882d8",
     "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
     "src/managed_go_reference.rs": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
     "src/managed_go_reference/extended.rs": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",

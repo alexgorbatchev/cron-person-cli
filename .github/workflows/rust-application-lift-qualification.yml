@@ -17,3 +17,89 @@ jobs:
     with:
       managed_reference: true
       application_lift: true
+  actual-application:
+    name: Actual project lift
+    needs: replay-tool
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-actual-application-lift
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      LIFT_EVIDENCE: .state/actual-application-lift-${{ github.run_id }}-${{ github.run_attempt }}
+      LIFT_WORK: .tmp/actual-application-lift-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+            .cache/rust-actual-application-lift
+          key: actual-app-lift-v1-1.100.0-${{ hashFiles('rust/**/Cargo.lock') }}
+
+      - name: Install pinned Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+
+      - name: Prepare locked dependencies
+        run: |
+          go mod download
+          uv run --no-project python -B -c 'import subprocess; from pathlib import Path; manifests = sorted(Path("rust").glob("*/Cargo.toml")); [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path)], check=True) for path in manifests]'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-replay-tool-${{ github.run_attempt }}
+          path: .tmp/actual-application-replay-tool
+
+      - name: Restore tool permission
+        run: chmod +x .tmp/actual-application-replay-tool/rust-anything
+
+      - name: Check controller contracts
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_actual_application_lift.py
+
+      - name: Qualify the actual application transaction
+        id: qualify
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/actual-application-lift.py --evidence "$LIFT_EVIDENCE" --work "$LIFT_WORK" --tool "$GITHUB_WORKSPACE/.tmp/actual-application-replay-tool/rust-anything"
+
+      - name: Retain failure evidence
+        if: ${{ always() && (hashFiles(format('{0}/**', env.LIFT_EVIDENCE)) != '' || hashFiles(format('{0}/**', env.LIFT_WORK)) != '') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: actual-application-lift-evidence-${{ github.run_attempt }}
+          path: |
+            ${{ env.LIFT_EVIDENCE }}/
+            ${{ env.LIFT_WORK }}/
+            !${{ env.LIFT_EVIDENCE }}/lifted-source/**
+            !${{ env.LIFT_WORK }}/**/target/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain lifted source
+        if: ${{ always() && steps.qualify.outcome == 'success' && hashFiles(format('{0}/qualified.json', env.LIFT_EVIDENCE)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: actual-application-lifted-source-${{ github.run_attempt }}
+          path: ${{ env.LIFT_EVIDENCE }}/lifted-source/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
