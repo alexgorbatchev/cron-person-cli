@@ -61,6 +61,10 @@ on:
         description: Measure all assembled application production source with genuine Go and Rust consumers
         type: boolean
         default: false
+      application_go_reference:
+        description: Recheck unchanged original Go source during application coverage
+        type: boolean
+        default: true
       application_native_only:
         description: Run assembled application contracts against fresh Go on all six native hosts
         type: boolean
@@ -142,6 +146,8 @@ jobs:
   application-coverage:
     if: ${{ !inputs.development_only && !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && inputs.application_coverage_only }}
     uses: ./.github/workflows/rust-application-coverage.yml
+    with:
+      go_reference: ${{ inputs.application_go_reference }}
   application-native:
     if: ${{ !inputs.development_only && !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && !inputs.verifier_qualification_only && !inputs.application_coverage_only && inputs.application_native_only }}
     uses: ./.github/workflows/rust-application-native.yml
