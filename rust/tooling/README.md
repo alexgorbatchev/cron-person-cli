@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-30 17:09
+last_modified: 2026-11-30 18:42
 status: current
 ---
 
@@ -64,8 +64,18 @@ rename and add a fingerprinted adapter in owned scratch. The packaged
 Staged destinations are created exclusively, so embedded inputs cannot overwrite
 selected source or the adapter through filename collisions or filesystem aliases.
 
+Version-four inventories extend ordinary Go library adapters with explicit
+standard-library or module source mappings. Every credited file must belong to
+the original adapter's actual selected dependency graph, match its pinned owner
+and source fingerprint, and be active on each declared target. Root module
+replacements are rejected. Discovery and recording share an isolated offline Go
+environment; the complete reachable local Rust source closure counts against
+the unchanged size limit. Existing version-one inventories keep their contract.
+This extension remains inactive until its hosted qualification passes.
+
 The managed-reference qualification workflow measures the complete managed module
-and every production submodule against the unchanged 90% line and function
+and every production submodule, plus the complete ordinary source-attribution
+module, against the unchanged 90% line and function
 thresholds. It retains the full LLVM export, exact source inventory and raw
 profiles, including failed measurements. This is a module coverage result;
 whole-tool coverage and application acceptance remain separate.

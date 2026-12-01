@@ -50,6 +50,11 @@ class ReplayToolCoverageContracts(unittest.TestCase):
                 path.parent.mkdir(exist_ok=True, parents=True)
                 path.write_text("fn production() {}\n")
             self.assertEqual(COVERAGE.source_inventory(root), [root / name for name in COVERAGE.SOURCES])
+            ordinary = root / "src/source_attribution.rs"
+            ordinary.unlink()
+            with self.assertRaises(FileNotFoundError):
+                COVERAGE.source_inventory(root)
+            ordinary.write_text("fn production() {}\n")
             extra = root / "src/managed_go_reference/extra.rs"
             extra.write_text("fn omitted() {}\n")
             with self.assertRaisesRegex(ValueError, "inventory changed"):

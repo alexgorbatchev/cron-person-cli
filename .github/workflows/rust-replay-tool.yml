@@ -66,7 +66,7 @@ jobs:
         if: ${{ inputs.managed_reference }}
         working-directory: .tmp/replay-tool-source
         run: |
-          echo '57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
+          echo '17d36ba5a6b7a6da56e4456481121a36a4fad5f41fa44416b9f90014e10f927d  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
           git apply --check "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
           git apply "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
 
@@ -84,9 +84,13 @@ jobs:
           python3 "$GITHUB_WORKSPACE/rust/reference/application-lift-source.py" --verify-final .
 
       - uses: actions/setup-go@v7
-        if: ${{ inputs.application_lift }}
+        if: ${{ inputs.application_lift || inputs.managed_reference }}
         with:
           go-version-file: go.mod
+
+      - name: Cache the pinned module before offline source attribution tests
+        if: ${{ inputs.managed_reference }}
+        run: go mod download gopkg.in/yaml.v3 gopkg.in/check.v1@v0.0.0-20161208181325-20d25e280405
 
       - name: Check source inspection and custom dispatch before the full suites
         if: ${{ inputs.application_lift }}
@@ -107,6 +111,7 @@ jobs:
         run: |
           cargo test --locked --lib private_probe_refuses_ambiguous_main_inputs_before_building
           cargo test --locked --lib module_dependency_credit_requires_each_selected_owner_identity_field
+          cargo test --locked --lib source_attribution::tests::library_
 
       - name: Test and build the reviewed tool without installation
         working-directory: .tmp/replay-tool-source

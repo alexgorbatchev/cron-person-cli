@@ -356,11 +356,11 @@ diff --git a/docs/source-attribution.md b/docs/source-attribution.md
  ---
  created_on: 2026-11-25 10:25
 -last_modified: 2026-11-25 10:25
-+last_modified: 2026-11-30 16:51
++last_modified: 2026-11-30 18:31
  status: current
  ---
  
-@@ -103,3 +103,148 @@
+@@ -103,3 +103,176 @@
  intentional return to the default workflow, re-record without the inventory; the default size
  denominator applies again. No source-attribution file grants broader publication or migration
  approval.
@@ -509,6 +509,34 @@ diff --git a/docs/source-attribution.md b/docs/source-attribution.md
 +absent for this explicit-file build. All existing cancellation, lease cleanup, receipt freshness
 +and ordinary-versus-pure-Go control requirements still apply. This establishes build provenance;
 +genuine record/diff/shadow/bench/gate and native-host evidence remain required.
++
++## Selected dependencies behind ordinary library adapters (version four)
++
++Version four is an explicit opt-in for an ordinary Go library adapter. Set `schema` to
++`rust-anything/source-attribution@4` and provide a nonempty `dependencies` array with the same
++entry contract and owner identities described above. Keep the required version-one `files`,
++`adapter_unit`, `targets` and export mappings. Direct first-party files retain every version-one
++import, module, target-selection and fingerprint check. Version one rejects `dependencies`,
++including an empty array or null; its previous selection and recording rules remain unchanged.
++
++For each declared target, the tool resolves the actual adapter package's complete dependency
++graph using offline `go list -deps -e -json .` in the same isolated environment as first-party
++selection. Module replacements and incomplete graphs are rejected. Ordinary original and wrapper
++driver builds also disable Go environment files and automatic toolchain selection, enable cgo,
++and disable network dependency lookup. Their generated driver module retains `-mod=mod`; this
++does not change the original module. Each explicitly credited dependency must be selected
++on every target named in its entry, with the exact standard-library Go version or module
++path/version/checksum, selected production basename and fingerprint. An adapter or an already
++credited file cannot credit itself again. Merely resolving a dependency grants no line credit.
++
++The recording fingerprint binds the complete inventory, root module, exact credited dependency
++paths and file bytes as well as the existing first-party source. Changing ownership, targets,
++rationale or credited bytes requires a genuine new original recording. Version four always
++counts the entire reachable local Rust crate/source closure described for version three,
++including generated source, tests and local dependencies. The limit remains three times the
++actual original source lines plus 50. These checks establish source provenance and accounting;
++they do not establish execution parity, coverage, native-platform acceptance or permission to
++activate an unqualified port.
 diff --git a/src/cancellation.rs b/src/cancellation.rs
 new file mode 100644
 --- /dev/null
@@ -828,16 +856,17 @@ diff --git a/src/harness_go.rs b/src/harness_go.rs
      let crate_dir = &crate_dir.canonical()?;
      let (module_dir, go_mod, module) = module_of(m)?;
      let name = if rust { "go-rust" } else { "go-original" };
-@@ -145,7 +151,7 @@
+@@ -145,7 +151,8 @@
          }
      }
      let bin = dir.join("driver");
 -    let mut command = go();
 +    let mut command = lease.map_or_else(go, |lease| lease.go_command());
++    crate::source_attribution::configure_library_command(crate_dir, &mut command)?;
      command
          .args(["build", "-o"])
          .arg(&bin)
-@@ -182,13 +188,24 @@
+@@ -182,13 +189,24 @@
  }
  
  pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf> {
@@ -864,7 +893,7 @@ diff --git a/src/harness_go.rs b/src/harness_go.rs
          &slim,
          &crate_dir.join(WORK_DIR),
          &out,
-@@ -196,9 +213,20 @@
+@@ -196,9 +214,20 @@
          |inputs, part| {
              let mut cmd = Command::new(&bin);
              cmd.arg("record").arg(inputs).arg(part);
@@ -885,7 +914,7 @@ diff --git a/src/harness_go.rs b/src/harness_go.rs
      Ok(out)
  }
  
-@@ -210,7 +238,7 @@
+@@ -210,7 +239,7 @@
              crate_dir.display()
          );
      }
@@ -894,7 +923,7 @@ diff --git a/src/harness_go.rs b/src/harness_go.rs
      let out = crate_dir.join(WORK_DIR).join("diff.json");
      run(
          driver_command(crate_dir, &bin)
-@@ -223,6 +251,13 @@
+@@ -223,6 +252,13 @@
  }
  
  pub fn bench(crate_dir: &Path, m: &Manifest, min_ms: u64) -> Result<Vec<BenchRow>> {
@@ -908,7 +937,7 @@ diff --git a/src/harness_go.rs b/src/harness_go.rs
      let cases = crate_dir.join(CASES);
      if !cases.exists() {
          bail!(
-@@ -232,23 +267,31 @@
+@@ -232,23 +268,31 @@
      }
      let mut timings = Vec::new();
      for rust in [false, true] {
@@ -2145,7 +2174,7 @@ diff --git a/src/managed_go_reference.rs b/src/managed_go_reference.rs
 new file mode 100644
 --- /dev/null
 +++ b/src/managed_go_reference.rs
-@@ -0,0 +1,1039 @@
+@@ -0,0 +1,1041 @@
 +//! Opt-in, tool-owned main-package references. Native SDKs are deliberately unsupported.
 +//! The local toolchain and repository are trusted; this is provenance, not a sandbox.
 +use crate::{
@@ -2173,7 +2202,9 @@ new file mode 100644
 +const INPUTS: &str = "rust-anything/managed-go-inputs@1";
 +
 +mod extended;
-+pub(crate) use extended::rust_closure;
++pub(crate) use extended::{
++    Dependency, complete_dependencies, credit_dependencies, rust_closure, validate_dependencies,
++};
 +
 +struct Scratch(PathBuf);
 +impl Scratch {
@@ -2209,9 +2240,9 @@ new file mode 100644
 +
 +#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 +#[serde(deny_unknown_fields)]
-+struct Target {
-+    goos: String,
-+    goarch: String,
++pub(crate) struct Target {
++    pub(crate) goos: String,
++    pub(crate) goarch: String,
 +}
 +#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 +#[serde(deny_unknown_fields)]
@@ -3216,7 +3247,7 @@ new file mode 100644
 +
 +#[derive(Deserialize)]
 +#[serde(deny_unknown_fields)]
-+pub(super) struct Dependency {
++pub(crate) struct Dependency {
 +    import: String,
 +    file: String,
 +    fingerprint: String,
@@ -3226,7 +3257,7 @@ new file mode 100644
 +    targets: Vec<Target>,
 +}
 +
-+pub(super) fn validate_dependencies(
++pub(crate) fn validate_dependencies(
 +    dependencies: &[Dependency],
 +    targets: &BTreeSet<Target>,
 +    known: &BTreeSet<&str>,
@@ -3261,7 +3292,7 @@ new file mode 100644
 +    Ok(())
 +}
 +
-+pub(super) fn credit_dependencies(
++pub(crate) fn credit_dependencies(
 +    dependencies: &[Dependency],
 +    target: &Target,
 +    packages: &[Value],
@@ -3277,7 +3308,7 @@ new file mode 100644
 +        let package = packages
 +            .iter()
 +            .find(|p| p["ImportPath"].as_str() == Some(&d.import))
-+            .context("credited dependency is not selected by the original main")?;
++            .context("credited dependency is not selected by the original package")?;
 +        ensure!(
 +            package["GoFiles"]
 +                .as_array()
@@ -3312,7 +3343,7 @@ new file mode 100644
 +    Ok(())
 +}
 +
-+pub(super) fn complete_dependencies(
++pub(crate) fn complete_dependencies(
 +    dependencies: &[Dependency],
 +    seen: &BTreeSet<(usize, Target)>,
 +) -> Result<()> {
@@ -4002,16 +4033,93 @@ diff --git a/src/recording.rs b/src/recording.rs
 diff --git a/src/source_attribution.rs b/src/source_attribution.rs
 --- a/src/source_attribution.rs
 +++ b/src/source_attribution.rs
-@@ -68,6 +68,8 @@
+@@ -12,9 +12,32 @@
+ use crate::{
+     bridge::Manifest,
+     lang::{Lang, go},
++    managed_go_reference::{self as managed, Dependency, Target},
+ };
+ 
+ pub const FILE: &str = "source-attribution.json";
++
++/// Version four uses the same compiler and cgo selection for discovery and recording.
++/// Legacy adapters retain their existing command environment.
++pub(crate) fn configure_library_command(crate_dir: &Path, command: &mut Command) -> Result<()> {
++    let path = crate_dir.join(FILE);
++    if !path.exists() {
++        return Ok(());
++    }
++    let inventory: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
++    if inventory["schema"] == "rust-anything/source-attribution@4" {
++        command
++            .env("GOENV", "off")
++            .env("GOTOOLCHAIN", "local")
++            .env("CGO_ENABLED", "1")
++            .env("GOPROXY", "off")
++            .env("GOSUMDB", "off")
++            .env("GOPRIVATE", "")
++            .env("GONOPROXY", "")
++            .env("GONOSUMDB", "");
++    }
++    Ok(())
++}
+ 
+ #[derive(Deserialize)]
+ #[serde(deny_unknown_fields)]
+@@ -23,13 +46,8 @@
+     adapter_unit: String,
+     targets: Vec<Target>,
+     files: Vec<Source>,
+-}
+-
+-#[derive(Deserialize)]
+-#[serde(deny_unknown_fields)]
+-struct Target {
+-    goos: String,
+-    goarch: String,
++    #[serde(default)]
++    dependencies: Vec<Dependency>,
+ }
+ 
+ #[derive(Deserialize)]
+@@ -68,6 +86,8 @@
      pub adapter_files: Vec<PathBuf>,
      pub files: Vec<PathBuf>,
      pub fingerprint: String,
-+    /// Version three counts every source in reachable first-party Rust crates.
++    /// Extended schemas count every source in reachable first-party Rust crates.
 +    pub full_rust_closure: bool,
  }
  
  /// Uses the recording format's existing FNV-1a fingerprint convention.
-@@ -175,6 +177,13 @@
+@@ -110,9 +130,9 @@
+ 
+ // Match the recorder's workspace isolation, with network/module edits disabled.
+ // The explicit targets use cgo-enabled Go source selection; this is not runtime acceptance.
+-fn package(root: &Path, directory: &Path, module: &str, target: &Target) -> Result<Package> {
+-    let output = Command::new("go")
+-        .args(["list", "-e", "-json", "."])
++fn go_command(directory: &Path, target: &Target) -> Command {
++    let mut command = Command::new("go");
++    command
+         .current_dir(directory)
+         .env("GOWORK", "off")
+         .env("GOENV", "off")
+@@ -125,7 +145,13 @@
+         .env("GOTOOLCHAIN", "local")
+         .env("CGO_ENABLED", "1")
+         .env("GOOS", &target.goos)
+-        .env("GOARCH", &target.goarch)
++        .env("GOARCH", &target.goarch);
++    command
++}
++
++fn package(root: &Path, directory: &Path, module: &str, target: &Target) -> Result<Package> {
++    let output = go_command(directory, target)
++        .args(["list", "-e", "-json", "."])
+         .output()
+         .context("resolving attributed Go package with offline go list")?;
+     ensure!(
+@@ -175,12 +201,31 @@
          "{FILE} supports Go adapters only"
      );
      let bytes = fs::read(&path).with_context(|| format!("reading {FILE}"))?;
@@ -4024,15 +4132,468 @@ diff --git a/src/source_attribution.rs b/src/source_attribution.rs
 +    }
      let inventory: Inventory =
          serde_json::from_slice(&bytes).with_context(|| format!("parsing {FILE}"))?;
++    let extended = inventory.schema == "rust-anything/source-attribution@4";
      ensure!(
-@@ -368,6 +377,7 @@
+-        inventory.schema == "rust-anything/source-attribution@1",
++        extended || inventory.schema == "rust-anything/source-attribution@1",
+         "unsupported attribution schema"
+     );
++    if extended {
++        ensure!(
++            !inventory.dependencies.is_empty(),
++            "version four requires explicit dependencies"
++        );
++    } else {
++        ensure!(
++            schema.get("dependencies").is_none(),
++            "dependency credit requires version four"
++        );
++    }
+     ensure!(
+         inventory.adapter_unit == manifest.unit,
+         "attribution belongs to a different adapter unit"
+@@ -260,6 +305,11 @@
+         .iter()
+         .map(|export| export.name.as_str())
+         .collect();
++    managed::validate_dependencies(
++        &inventory.dependencies,
++        &inventory.targets.iter().cloned().collect(),
++        &exports,
++    )?;
+     let mut seen = BTreeSet::new();
+     let mut files = Vec::new();
+     let mut snapshot = bytes;
+@@ -367,7 +417,75 @@
+         snapshot.extend_from_slice(&contents);
          files.push(file);
      }
++    if extended {
++        let configuration = go_command(adapter_directory, &inventory.targets[0])
++            .args(["mod", "edit", "-json"])
++            .output()?;
++        ensure!(
++            configuration.status.success(),
++            "cannot inspect original module"
++        );
++        let configuration: serde_json::Value = serde_json::from_slice(&configuration.stdout)?;
++        ensure!(
++            configuration["Replace"]
++                .as_array()
++                .is_none_or(Vec::is_empty),
++            "module replacements unsupported"
++        );
++        let mut dependency_files = BTreeSet::new();
++        let mut selected = BTreeSet::new();
++        for target in &inventory.targets {
++            let version = go_command(adapter_directory, target)
++                .args(["env", "GOVERSION"])
++                .output()?;
++            ensure!(
++                version.status.success(),
++                "cannot identify dependency Go compiler"
++            );
++            let version = std::str::from_utf8(&version.stdout)?.trim();
++            let output = go_command(adapter_directory, target)
++                .args(["list", "-deps", "-e", "-json", "."])
++                .output()?;
++            ensure!(
++                output.status.success(),
++                "cannot resolve original dependency graph: {}",
++                String::from_utf8_lossy(&output.stderr)
++            );
++            let packages: Vec<serde_json::Value> =
++                serde_json::Deserializer::from_slice(&output.stdout)
++                    .into_iter()
++                    .collect::<std::result::Result<_, _>>()?;
++            ensure!(
++                !packages.is_empty()
++                    && packages
++                        .iter()
++                        .all(|p| p["Incomplete"] != true && p["Error"].is_null()),
++                "original dependency graph is incomplete"
++            );
++            managed::credit_dependencies(
++                &inventory.dependencies,
++                target,
++                &packages,
++                version,
++                &mut selected,
++                &mut dependency_files,
++            )?;
++        }
++        managed::complete_dependencies(&inventory.dependencies, &selected)?;
++        for file in dependency_files {
++            ensure!(
++                !seen.contains(&file) && !adapter_files.contains(&file),
++                "duplicate or self-attributed dependency source"
++            );
++            snapshot.push(0);
++            snapshot.extend_from_slice(file.as_os_str().as_encoded_bytes());
++            snapshot.push(0);
++            snapshot.extend_from_slice(&fs::read(&file)?);
++            files.push(file);
++        }
++    }
      Ok(Some(Attribution {
-+        full_rust_closure: false,
++        full_rust_closure: extended,
          adapter_files: adapter_files.into_iter().collect(),
          files,
          fingerprint: fingerprint(&snapshot),
+@@ -420,6 +538,30 @@
+             )
+             .unwrap();
+         }
++        fn dependency_inventory(&self) -> Value {
++            fs::write(self.0.join("original/value.go"), "package original\nimport \"strings\"\nfunc Value() string { return strings.TrimSpace(\" ok \") }\n").unwrap();
++            let target = Target {
++                goos: "linux".into(),
++                goarch: "amd64".into(),
++            };
++            let output = go_command(&self.0, &target)
++                .args(["env", "-json", "GOROOT", "GOVERSION"])
++                .output()
++                .unwrap();
++            assert!(output.status.success());
++            let identity: Value = serde_json::from_slice(&output.stdout).unwrap();
++            let file =
++                Path::new(identity["GOROOT"].as_str().unwrap()).join("src/strings/strings.go");
++            let mut inventory = self.inventory();
++            inventory["schema"] = json!("rust-anything/source-attribution@4");
++            inventory["dependencies"] = json!([{
++                "import":"strings", "file":"strings.go", "fingerprint":fingerprint(&fs::read(file).unwrap()),
++                "adapter_exports":["Run"], "rationale":"Run reaches strings.TrimSpace through original.Value",
++                "owner":{"kind":"standard", "go_version":identity["GOVERSION"]},
++                "targets":[{"goos":"linux", "goarch":"amd64"}]
++            }]);
++            inventory
++        }
+         fn load(&self) -> Result<Option<Attribution>> {
+             load(&self.0.join("port"), &self.manifest())
+         }
+@@ -451,6 +593,322 @@
+                 .to_string()
+                 .contains("fingerprint changed")
+         );
++    }
++
++    #[test]
++    fn library_dependency_credit_binds_real_selection_and_requires_whole_rust_closure() {
++        let fixture = Fixture::new();
++        let inventory = fixture.dependency_inventory();
++        fixture.write(&inventory);
++        let first = fixture.load().unwrap().unwrap();
++        assert!(first.full_rust_closure);
++        assert_eq!(first.files.len(), 2);
++        assert!(
++            first
++                .files
++                .iter()
++                .any(|path| path.ends_with("strings/strings.go"))
++        );
++        let mut changed = inventory.clone();
++        changed["dependencies"][0]["rationale"] =
++            json!("Reviewed updated mapping of the same original call");
++        fixture.write(&changed);
++        assert_ne!(
++            first.fingerprint,
++            fixture.load().unwrap().unwrap().fingerprint
++        );
++        changed["schema"] = json!("rust-anything/source-attribution@1");
++        fixture.write(&changed);
++        assert!(fixture.load().is_err());
++        for value in [json!([]), Value::Null] {
++            changed["dependencies"] = value;
++            fixture.write(&changed);
++            assert!(fixture.load().is_err());
++        }
++        changed["schema"] = inventory["schema"].clone();
++        changed["dependencies"] = json!([]);
++        fixture.write(&changed);
++        assert!(fixture.load().is_err());
++    }
++
++    #[test]
++    fn library_dependency_credit_rejects_wrong_owner_scope_exports_and_bytes() {
++        let fixture = Fixture::new();
++        let inventory = fixture.dependency_inventory();
++        for (field, value) in [
++            ("import", json!("net/http")),
++            ("file", json!("strings_test.go")),
++            ("file", json!("../strings.go")),
++            ("fingerprint", json!("0000000000000000")),
++            ("rationale", json!(" ")),
++            ("owner", json!({"kind":"standard", "go_version":"go0.0.0"})),
++            (
++                "owner",
++                json!({"kind":"module", "path":"strings", "version":"v1.0.0", "sum":"h1:fake"}),
++            ),
++            ("targets", json!([])),
++            ("targets", json!([{"goos":"windows", "goarch":"arm64"}])),
++            ("adapter_exports", json!(["Unknown"])),
++            ("adapter_exports", json!(["Run", "Run"])),
++        ] {
++            let mut changed = inventory.clone();
++            changed["dependencies"][0][field] = value;
++            fixture.write(&changed);
++            assert!(
++                fixture.load().is_err(),
++                "accepted invalid dependency {field}"
++            );
++        }
++        let mut duplicate = inventory.clone();
++        duplicate["dependencies"]
++            .as_array_mut()
++            .unwrap()
++            .push(inventory["dependencies"][0].clone());
++        fixture.write(&duplicate);
++        assert!(fixture.load().is_err());
++        fixture.write(&inventory);
++        fs::write(fixture.0.join("original/value.go"), "package original\nimport _ \"example.invalid/missing\"\nfunc Value() string { return \"ok\" }\n").unwrap();
++        let mut broken = inventory;
++        broken["files"][0]["fingerprint"] = json!(fingerprint(
++            &fs::read(fixture.0.join("original/value.go")).unwrap()
++        ));
++        fixture.write(&broken);
++        assert!(fixture.load().is_err());
++    }
++
++    #[test]
++    fn library_recording_policy_matches_discovery_without_changing_legacy() {
++        let fixture = Fixture::new();
++        let mut command = Command::new("go");
++        command.env("GOFLAGS", "-mod=mod");
++        configure_library_command(&fixture.0.join("port"), &mut command).unwrap();
++        assert_eq!(command.get_envs().count(), 1);
++        fixture.write(&fixture.inventory());
++        configure_library_command(&fixture.0.join("port"), &mut command).unwrap();
++        assert_eq!(command.get_envs().count(), 1);
++        fixture.write(&fixture.dependency_inventory());
++        configure_library_command(&fixture.0.join("port"), &mut command).unwrap();
++        let environment: std::collections::BTreeMap<_, _> = command.get_envs().collect();
++        for (key, value) in [
++            ("GOENV", "off"),
++            ("GOTOOLCHAIN", "local"),
++            ("CGO_ENABLED", "1"),
++            ("GOPROXY", "off"),
++            ("GOSUMDB", "off"),
++            ("GOFLAGS", "-mod=mod"),
++        ] {
++            assert_eq!(
++                environment[std::ffi::OsStr::new(key)],
++                Some(std::ffi::OsStr::new(value))
++            );
++        }
++        fs::write(fixture.0.join("port").join(FILE), b"{").unwrap();
++        assert!(configure_library_command(&fixture.0.join("port"), &mut command).is_err());
++    }
++
++    #[test]
++    fn library_dependency_credit_rejects_replacement_self_credit_and_inactive_targets() {
++        let fixture = Fixture::new();
++        let inventory = fixture.dependency_inventory();
++        fixture.write(&inventory);
++        fs::write(
++            fixture.0.join("go.mod"),
++            "module example.org/app\nreplace example.invalid/unused => ./original\n",
++        )
++        .unwrap();
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("replacements unsupported")
++        );
++        fs::write(fixture.0.join("go.mod"), "module example.org/app\n").unwrap();
++        let mut self_credit = inventory.clone();
++        self_credit["dependencies"][0]["import"] = json!("example.org/app/adapter");
++        self_credit["dependencies"][0]["file"] = json!("adapter.go");
++        self_credit["dependencies"][0]["fingerprint"] = json!(fingerprint(
++            &fs::read(fixture.0.join("adapter/adapter.go")).unwrap()
++        ));
++        self_credit["dependencies"][0]["owner"] =
++            json!({"kind":"module", "path":"example.org/app", "version":"v0.0.0", "sum":"h1:fake"});
++        fixture.write(&self_credit);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("owner identity differs")
++        );
++        let mut inactive = inventory;
++        fs::write(fixture.0.join("original/value.go"), "package original\nimport \"strings\"\nimport _ \"os/exec\"\nfunc Value() string { return strings.TrimSpace(\" ok \") }\n").unwrap();
++        inactive["files"][0]["fingerprint"] = json!(fingerprint(
++            &fs::read(fixture.0.join("original/value.go")).unwrap()
++        ));
++        inactive["dependencies"][0]["import"] = json!("os/exec");
++        inactive["dependencies"][0]["file"] = json!("lp_windows.go");
++        fixture.write(&inactive);
++        assert!(
++            fixture
++                .load()
++                .unwrap_err()
++                .to_string()
++                .contains("inactive or not production")
++        );
++    }
++
++    #[test]
++    fn library_command_overrides_real_goenv_cgo_selection() {
++        let fixture = Fixture::new();
++        let inventory = fixture.dependency_inventory();
++        fixture.write(&inventory);
++        let goenv = fixture.0.join("goenv");
++        fs::write(&goenv, "CGO_ENABLED=0\n").unwrap();
++        let source = fs::read_to_string(fixture.0.join("original/value.go")).unwrap();
++        fs::write(
++            fixture.0.join("original/value.go"),
++            format!("//go:build cgo\n\n{source}"),
++        )
++        .unwrap();
++        fs::write(
++            fixture.0.join("original/nocgo.go"),
++            "//go:build !cgo\n\npackage original\nfunc Value() string { return \"ok\" }\n",
++        )
++        .unwrap();
++        for controlled in [false, true] {
++            let mut command = Command::new("go");
++            command
++                .current_dir(&fixture.0)
++                .env("GOENV", &goenv)
++                .env_remove("CGO_ENABLED")
++                .env("GOTOOLCHAIN", "local")
++                .env("GOWORK", "off")
++                .env("GOFLAGS", "-mod=readonly");
++            if controlled {
++                configure_library_command(&fixture.0.join("port"), &mut command).unwrap();
++            }
++            let output = command
++                .args(["list", "-f", "{{join .GoFiles \" \"}}", "./original"])
++                .output()
++                .unwrap();
++            assert!(
++                output.status.success(),
++                "{}",
++                String::from_utf8_lossy(&output.stderr)
++            );
++            assert_eq!(
++                String::from_utf8(output.stdout).unwrap().trim(),
++                if controlled { "value.go" } else { "nocgo.go" }
++            );
++        }
++    }
++
++    #[test]
++    fn library_size_gate_counts_the_real_path_dependency() {
++        let fixture = Fixture::new();
++        fixture.write(&fixture.dependency_inventory());
++        let port = fixture.0.join("port");
++        let dependency = fixture.0.join("dependency");
++        fs::create_dir_all(port.join("src")).unwrap();
++        fs::create_dir_all(dependency.join("src")).unwrap();
++        fs::write(port.join("Cargo.toml"), "[package]\nname=\"test-rs\"\nversion=\"0.1.0\"\nedition=\"2024\"\n[dependencies]\ncounted={path=\"../dependency\"}\n").unwrap();
++        fs::write(port.join("src/lib.rs"), "pub fn entry() {}\n").unwrap();
++        fs::write(
++            dependency.join("Cargo.toml"),
++            "[package]\nname=\"counted\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
++        )
++        .unwrap();
++        fs::write(dependency.join("src/lib.rs"), "pub fn value() {}\n").unwrap();
++        let lock = Command::new("cargo")
++            .args(["generate-lockfile", "--offline", "--manifest-path"])
++            .arg(port.join("Cargo.toml"))
++            .output()
++            .unwrap();
++        assert!(
++            lock.status.success(),
++            "{}",
++            String::from_utf8_lossy(&lock.stderr)
++        );
++        assert!(
++            crate::gate::size_check(&port, &fixture.manifest())
++                .unwrap()
++                .passed
++        );
++        let large: String = (0..20_000)
++            .map(|n| format!("pub const VALUE_{n}: usize = {n};\n"))
++            .collect();
++        fs::write(dependency.join("src/lib.rs"), large).unwrap();
++        let gate = crate::gate::size_check(&port, &fixture.manifest()).unwrap();
++        assert!(!gate.passed, "{}", gate.detail);
++        assert!(
++            gate.detail.starts_with("20001 lines of Rust"),
++            "{}",
++            gate.detail
++        );
++    }
++
++    #[test]
++    fn library_module_credit_matches_real_selection_and_ordinary_recording() {
++        let fixture = Fixture::new();
++        fs::write(
++            fixture.0.join("go.mod"),
++            "module example.org/app\ngo 1.21\nrequire gopkg.in/yaml.v3 v3.0.1\n",
++        )
++        .unwrap();
++        fs::write(fixture.0.join("go.sum"), "gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=\ngopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\ngopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=\n").unwrap();
++        fs::write(fixture.0.join("original/value.go"), "package original\nimport \"gopkg.in/yaml.v3\"\nfunc Value() string { value, err := yaml.Marshal(7); if err != nil { panic(err) }; return string(value) }\n").unwrap();
++        let target = Target {
++            goos: "linux".into(),
++            goarch: "amd64".into(),
++        };
++        let output = go_command(&fixture.0, &target)
++            .args(["list", "-e", "-json", "gopkg.in/yaml.v3"])
++            .output()
++            .unwrap();
++        assert!(
++            output.status.success(),
++            "{}",
++            String::from_utf8_lossy(&output.stderr)
++        );
++        let selected: Value = serde_json::from_slice(&output.stdout).unwrap();
++        assert!(
++            selected["Error"].is_null(),
++            "precache pinned yaml.v3 before offline tests: {selected}"
++        );
++        let bytes =
++            fs::read(Path::new(selected["Dir"].as_str().unwrap()).join("encode.go")).unwrap();
++        let owner = json!({"kind":"module", "path":"gopkg.in/yaml.v3", "version":"v3.0.1", "sum":"h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA="});
++        let mut inventory = fixture.inventory();
++        inventory["schema"] = json!("rust-anything/source-attribution@4");
++        inventory["dependencies"] = json!([{"import":"gopkg.in/yaml.v3", "file":"encode.go", "fingerprint":fingerprint(&bytes), "owner":owner, "adapter_exports":["Run"], "rationale":"Run calls yaml.Marshal through original.Value", "targets":[target]}]);
++        fixture.write(&inventory);
++        assert_eq!(fixture.load().unwrap().unwrap().files.len(), 2);
++        let recording = crate::harness_go::record(
++            &fixture.0.join("port"),
++            &fixture.manifest(),
++            &[json!({"fn":"Run", "args":[]})],
++        )
++        .unwrap();
++        let observation: Value =
++            serde_json::from_str(fs::read_to_string(recording).unwrap().trim()).unwrap();
++        assert_eq!(observation["ok"], json!("7\n"));
++        for (field, wrong) in [
++            ("path", "example.invalid/other"),
++            ("version", "v0.0.0"),
++            ("sum", "h1:wrong"),
++        ] {
++            let mut changed = inventory.clone();
++            changed["dependencies"][0]["owner"][field] = json!(wrong);
++            fixture.write(&changed);
++            assert!(
++                fixture
++                    .load()
++                    .unwrap_err()
++                    .to_string()
++                    .contains("owner identity differs"),
++                "accepted wrong module {field}"
++            );
++        }
+     }
+ 
+     #[test]
 diff --git a/tests/support/go_managed_reference.rs b/tests/support/go_managed_reference.rs
 new file mode 100644
 --- /dev/null

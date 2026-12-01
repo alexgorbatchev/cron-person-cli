@@ -2,7 +2,7 @@
   "schema": "cron-person/replay-tool-patch@1",
   "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
   "basePatchSha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb",
-  "patchSha256": "57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5",
+  "patchSha256": "17d36ba5a6b7a6da56e4456481121a36a4fad5f41fa44416b9f90014e10f927d",
   "files": [
     {
       "path": "Cargo.lock",
@@ -19,8 +19,8 @@
     {
       "path": "docs/source-attribution.md",
       "beforeSha256": "4f2606165f6d56e069af2790feeb064de78de49ac71824e90d834e882f9f9c62",
-      "afterSha256": "9a4e16c7e4338542df27ad0deaee5e2338364e741948b8177312fbd464db19c3",
-      "bytes": 14910
+      "afterSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
+      "bytes": 17067
     },
     {
       "path": "src/cancellation.rs",
@@ -43,8 +43,8 @@
     {
       "path": "src/harness_go.rs",
       "beforeSha256": "e5b3c63e77a19a9bf25decee416ec4e0ed4f11dae24357b5a013dc7156f03aea",
-      "afterSha256": "a23d736b4a18653bf7e604c72d8626d4a9c9e97302c9e17fe344caac71f7a36a",
-      "bytes": 10101
+      "afterSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
+      "bytes": 10185
     },
     {
       "path": "src/lib.rs",
@@ -73,14 +73,14 @@
     {
       "path": "src/managed_go_reference.rs",
       "beforeSha256": null,
-      "afterSha256": "1f4dd5ca6c84734221d046228a5cac3b29436e4256c71a445d2d53e3e0035b92",
-      "bytes": 37194
+      "afterSha256": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
+      "bytes": 37315
     },
     {
       "path": "src/managed_go_reference/extended.rs",
       "beforeSha256": null,
-      "afterSha256": "132dad771262c29cd14738c700c1d59131ebe2636a1cdb6a3544a6035886d167",
-      "bytes": 12568
+      "afterSha256": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
+      "bytes": 12571
     },
     {
       "path": "src/process.rs",
@@ -103,8 +103,8 @@
     {
       "path": "src/source_attribution.rs",
       "beforeSha256": "4fecb15a6c89cc58e80ee03a0d1bff7fd561f7ebb5dc743ec597ad2ea0950a80",
-      "afterSha256": "73ce7f78501c7a0ee6bf825a698dab546ffd8b83d3968cb982eee5478a6ecc22",
-      "bytes": 27446
+      "afterSha256": "fffe63118d11eaf91e945cb8e43b21f7bf2b7e0acf854210e7fc61049174b32f",
+      "bytes": 46465
     },
     {
       "path": "tests/support/go_managed_reference.rs",
@@ -123,7 +123,7 @@
     "applyCheck": "strict in-memory unified patch application",
     "appliedBytesMatch": true,
     "manifest": "Original upstream Git Cargo.toml and locked dependencies unchanged.",
-    "runtime": "Version-three source extension is uncompiled and inactive; hosted qualification required.",
+    "runtime": "Version-four library dependency accounting is uncompiled and inactive; hosted qualification required.",
     "sharedScanner": "Qualified source scanner moved from lift into managed without byte changes."
   }
 }

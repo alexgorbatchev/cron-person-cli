@@ -26,7 +26,7 @@ BASE = load_dashboard()
 ROOT = BASE.ROOT
 CRATE = ROOT / "rust/dashboard-rs"
 INPUTS = ROOT / "rust/reference/dashboard-native-inputs.jsonl"
-MANAGED_PATCH_SHA256 = "57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5"
+MANAGED_PATCH_SHA256 = "17d36ba5a6b7a6da56e4456481121a36a4fad5f41fa44416b9f90014e10f927d"
 CASES = 140
 LIMITS = {
     "scope": "Linux managed pure-Go dashboard reference and unchanged native Rust dashboard",

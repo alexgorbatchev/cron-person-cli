@@ -24,9 +24,10 @@ def module(name, filename):
 ACCOUNTING = module("replay_tool_llvm_accounting", "application-coverage.py")
 VERIFIER = module("replay_tool_command_owner", "verifier-qualification.py")
 LINUX = ACCOUNTING.LINUX
-SOURCES = ("src/managed_go_reference.rs", "src/managed_go_reference/extended.rs")
+SOURCES = ("src/managed_go_reference.rs", "src/managed_go_reference/extended.rs",
+           "src/source_attribution.rs")
 LIMITS = {
-    "scope": "complete managed Go reference module and every production submodule",
+    "scope": "complete managed Go reference module, every production submodule and ordinary source attribution",
     "threshold": {"lines": 90, "functions": 90},
     "other_source": "The full compiler export retains every other tool mapping; this is not a whole-tool coverage claim.",
     "acceptance": "Independent source review, genuine SDK parity, composed lift tests and application acceptance remain separate.",
@@ -40,7 +41,7 @@ def source_inventory(source):
         raise ValueError("managed reference source escapes its inventory")
     actual = {path.relative_to(source).as_posix()
               for path in (source / "src/managed_go_reference").rglob("*.rs")}
-    if actual != set(SOURCES[1:]):
+    if actual != {name for name in SOURCES if name.startswith("src/managed_go_reference/")}:
         raise ValueError("managed reference submodule inventory changed; include every production source")
     for path in files:
         if path.is_symlink() or not path.resolve(strict=True).is_relative_to(source):
