@@ -24,7 +24,7 @@ fn checksum_and_copy_failures_keep_the_actual_path_and_operation() {
     assert_eq!(archive::checksums(&missing).unwrap_err(), expected);
     assert_eq!(
         native::check_binary(&missing, "1.2.3", "linux", "amd64").unwrap_err(),
-        expected
+        expected.context(b"reading build info: could not read Go build info: ")
     );
     assert_eq!(
         archive::write_executable(&missing.join("child"), &mut Cursor::new(b"x")).unwrap_err(),
