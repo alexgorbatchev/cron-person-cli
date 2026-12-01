@@ -7,6 +7,9 @@ on:
       libraries_only:
         type: boolean
         default: false
+      history_pipe_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,8 +50,11 @@ jobs:
           go mod download
           uv run --no-project python -B -c 'import subprocess; from pathlib import Path; [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path), "--target", "x86_64-apple-darwin"], check=True) for path in sorted(Path("rust").glob("*/Cargo.toml"))]'
       - name: Exercise the native application suite after focused cancellation passes
-        if: ${{ !inputs.libraries_only }}
+        if: ${{ !inputs.libraries_only && !inputs.history_pipe_only }}
         run: uv run --no-project python -B scripts/development_tests.py app --retain-success
+      - name: Diagnose the live history closed-pipe contract
+        if: ${{ inputs.history_pipe_only }}
+        run: uv run --no-project python -B scripts/development_tests.py app --app-test history --app-test-name follow_late_closed_stdout_preserves_sigpipe --retain-success
       - name: Finish the remaining native development entrypoints
         if: ${{ inputs.libraries_only }}
         run: |

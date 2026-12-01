@@ -620,6 +620,7 @@ fn follow_late_closed_stdout_preserves_sigpipe() -> io::Result<()> {
         .map_err(io::Error::other)?;
     recording.stdout().write_all(b"ready\n")?;
     for native in [false, true] {
+        let stderr_path = f.root.path().join(format!("late-pipe-{native}.stderr"));
         let mut child = Process(
             f.command(
                 native,
@@ -627,7 +628,7 @@ fn follow_late_closed_stdout_preserves_sigpipe() -> io::Result<()> {
                 "1",
             )
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(&stderr_path)?)
             .spawn()?,
         );
         let mut reader = child
@@ -672,7 +673,23 @@ fn follow_late_closed_stdout_preserves_sigpipe() -> io::Result<()> {
         }
         drop(reader);
         recording.stdout().write_all(b"after pipe closed\n")?;
-        assert_eq!(child.wait()?.signal(), Some(libc::SIGPIPE));
+        let status = child.wait().map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!(
+                    "{error}; native={native}, pid={}, status={:?}, initial={output:?}, stderr={:?}",
+                    child.0.id(),
+                    child.0.try_wait(),
+                    fs::read(&stderr_path)
+                ),
+            )
+        })?;
+        assert_eq!(
+            status.signal(),
+            Some(libc::SIGPIPE),
+            "native={native}, initial={output:?}, stderr={:?}",
+            fs::read(&stderr_path)?
+        );
     }
     recording.finish(None).map_err(io::Error::other)
 }
