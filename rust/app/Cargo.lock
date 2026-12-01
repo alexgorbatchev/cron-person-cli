@@ -251,6 +251,7 @@ dependencies = [
 name = "cron-person"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "chrono",
  "clap",
  "config-rs",
@@ -267,6 +268,7 @@ dependencies = [
  "libc",
  "runner-rs",
  "serde_json",
+ "sha2",
  "store-rs",
  "tempfile",
  "terminal_size",

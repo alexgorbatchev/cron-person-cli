@@ -12,10 +12,22 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "235d89ccdc4acc93b96219a5346b1d3347062701ebd2c5e036784e3b1ed7a5f5"
+      "sha256": "ea2edd9ea23f8d9a3a26003597267f83b9767d407d40b05b7cd6d3b28159ef83"
     }
   ],
   "files": [
+    {
+      "path": "Cargo.lock",
+      "beforeSha256": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
+      "afterSha256": "02b1ef447c679b94b900263fd7446dc1ba48215535984ffc9db7cf983ecbb5b2",
+      "bytes": 39677
+    },
+    {
+      "path": "Cargo.toml",
+      "beforeSha256": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
+      "afterSha256": "01c9f1d970aa55310b347029f47a7632064f40aa7891a6fcfa5a7809bffb2762",
+      "bytes": 1924
+    },
     {
       "path": "directory/skills/rust-anything/whole-app.md",
       "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
@@ -25,8 +37,8 @@
     {
       "path": "docs/application-dispatch.md",
       "beforeSha256": null,
-      "afterSha256": "29ee2f4eb01eeaa32dd3db37ac2af058615671a6edcba257aadbd0eb4f948856",
-      "bytes": 11078
+      "afterSha256": "2bc94ed266da659ca5fa2f36386208b186144a1a2e1bcbaaece87b50e9ec5456",
+      "bytes": 13028
     },
     {
       "path": "plugin/skills/rust-anything/whole-app.md",
@@ -39,6 +51,18 @@
       "beforeSha256": "6228c0d7f46d319092900d816cd55c057bc22075e497818d5c27be9ad9bcc37d",
       "afterSha256": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
       "bytes": 18730
+    },
+    {
+      "path": "src/app.rs",
+      "beforeSha256": "09eb24537c81da2c02234e0248dda5163b716d02cb2de3508ea406d0461d6be6",
+      "afterSha256": "3444a46f9b6af748910ff5c5aff21f52bf229f88e4e0f9f763905cb2ab90bfd1",
+      "bytes": 117124
+    },
+    {
+      "path": "src/app_replay.rs",
+      "beforeSha256": null,
+      "afterSha256": "43d7014ac0abbb65cd705bd2816b7ef4a247a7f89bb107d42a120c580c9371e2",
+      "bytes": 12235
     },
     {
       "path": "src/front_door.rs",
@@ -71,6 +95,12 @@
       "bytes": 21639
     },
     {
+      "path": "src/lib.rs",
+      "beforeSha256": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
+      "afterSha256": "f73117ed37bc994856ce4480366e7643b474944fc79a2bb6fef69fe3837f8058",
+      "bytes": 1823
+    },
+    {
       "path": "src/library.rs",
       "beforeSha256": "1cf8481200bb1bce07d60a2baa01ccdf7d452d3d7bbb9cd61822b8b9f48f5832",
       "afterSha256": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
@@ -79,8 +109,8 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "2610d83694202937c12116667af5678c5218c2704a9ccce43ae3ea35862ced31",
-      "afterSha256": "8953d5bc209f385f29c52e5f677d36a9858782cd7b3dda7545f1de2e3788e759",
-      "bytes": 70811
+      "afterSha256": "cb1dfdb2621555e099bd317a202f592ca09892e8cf30f22bf09044ae96d51dce",
+      "bytes": 85397
     },
     {
       "path": "src/lift/artifacts.rs",
@@ -95,6 +125,24 @@
       "bytes": 31391
     },
     {
+      "path": "src/lift/sources.rs",
+      "beforeSha256": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
+      "afterSha256": "ca86a05dadcc4f3bf04360b10bbdba010f5c6a9ce2ff59e074e59362e24687ed",
+      "bytes": 60307
+    },
+    {
+      "path": "src/mime.rs",
+      "beforeSha256": "6978758cbdb91f4a76f17456cfdb109f0825ee758f072f3653c5d6333515d953",
+      "afterSha256": "6c90dc815e8ab52b09b72103989abe9cb513da1a63a9a31dba463ba9eb908f79",
+      "bytes": 22960
+    },
+    {
+      "path": "src/process_child.rs",
+      "beforeSha256": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
+      "afterSha256": "5e448f5079b6b29d2048cc5e6141905416acd3171bb292143ad4c59e7def0d23",
+      "bytes": 7663
+    },
+    {
       "path": "tests/app.rs",
       "beforeSha256": "47f2aba82b4858c1ed503122ef2af9c243b87dc16ca65eecfa15ab138a6798f5",
       "afterSha256": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
@@ -105,18 +153,32 @@
       "beforeSha256": "3b05e068cdac57f111c37ca6e69854d9596bc412cd427e1f8ed7d9091f8cf1f0",
       "afterSha256": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
       "bytes": 15760
+    },
+    {
+      "path": "tests/support/app_replay.rs",
+      "beforeSha256": null,
+      "afterSha256": "2093f628637e5d9c4613d7a6cab3134529e9fea7b18a342b27b08456a276c217",
+      "bytes": 10899
+    },
+    {
+      "path": "tests/support/process_owned.rs",
+      "beforeSha256": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de",
+      "afterSha256": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5",
+      "bytes": 7644
     }
   ],
   "combinedSourceSha256": {
-    "Cargo.lock": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
-    "Cargo.toml": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
+    "Cargo.lock": "02b1ef447c679b94b900263fd7446dc1ba48215535984ffc9db7cf983ecbb5b2",
+    "Cargo.toml": "01c9f1d970aa55310b347029f47a7632064f40aa7891a6fcfa5a7809bffb2762",
     "README.md": "36401c344bc109fa779f7b9bab97715b60ee03f5128ec103035d5fc9faef2868",
     "directory/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
-    "docs/application-dispatch.md": "29ee2f4eb01eeaa32dd3db37ac2af058615671a6edcba257aadbd0eb4f948856",
+    "docs/application-dispatch.md": "2bc94ed266da659ca5fa2f36386208b186144a1a2e1bcbaaece87b50e9ec5456",
     "docs/install.md": "a923adf1d72c253de97fd087f6d6397027badc5a4691f072bcab976a3c6ec5ba",
     "docs/source-attribution.md": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
     "plugin/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
+    "src/app.rs": "3444a46f9b6af748910ff5c5aff21f52bf229f88e4e0f9f763905cb2ab90bfd1",
+    "src/app_replay.rs": "43d7014ac0abbb65cd705bd2816b7ef4a247a7f89bb107d42a120c580c9371e2",
     "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
     "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
     "src/gate.rs": "3067535c1dbbc63cf4c715a99a3abe6aaf77987feea157f10a1abbb77b02ef04",
@@ -124,23 +186,25 @@
     "src/harness_c.rs": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6",
     "src/harness_go.rs": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
-    "src/lib.rs": "90938bc34de92c7552f583af37d1fe462cc973de300239b9dbe7c6a4aa357d51",
+    "src/lib.rs": "f73117ed37bc994856ce4480366e7643b474944fc79a2bb6fef69fe3837f8058",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "8953d5bc209f385f29c52e5f677d36a9858782cd7b3dda7545f1de2e3788e759",
+    "src/lift.rs": "cb1dfdb2621555e099bd317a202f592ca09892e8cf30f22bf09044ae96d51dce",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
-    "src/lift/sources.rs": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
+    "src/lift/sources.rs": "ca86a05dadcc4f3bf04360b10bbdba010f5c6a9ce2ff59e074e59362e24687ed",
     "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
     "src/managed_go_reference.rs": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
     "src/managed_go_reference/extended.rs": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
+    "src/mime.rs": "6c90dc815e8ab52b09b72103989abe9cb513da1a63a9a31dba463ba9eb908f79",
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
-    "src/process_child.rs": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
+    "src/process_child.rs": "5e448f5079b6b29d2048cc5e6141905416acd3171bb292143ad4c59e7def0d23",
     "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
     "src/source_attribution.rs": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
     "tests/app.rs": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
+    "tests/support/app_replay.rs": "2093f628637e5d9c4613d7a6cab3134529e9fea7b18a342b27b08456a276c217",
     "tests/support/go_managed_reference.rs": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
-    "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
+    "tests/support/process_owned.rs": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5"
   },
-  "qualification": "Previous lift production bytes preserved; managed preimage rebased for opt-in version four. Hosted requalification remains required."
+  "qualification": "Hash-bound native fixture replay and persistent Cargo corpus, exact separate approvals, test-source classification and nonreaping process ownership. Source checks only; hosted tool tests, Cargo lock resolution, Clippy and actual project lift required."
 }

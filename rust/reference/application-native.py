@@ -26,6 +26,7 @@ SUMMARY = re.compile(
 WINDOWS_EMPTY = {
     "history": "Existing application history suite is cfg(unix); portable library history is separate.",
     "crontab": "Unix process/signal suite; Windows sync/uninstall execute in crontab_windows.",
+    "app_cases": "The frozen fixture corpus requires POSIX shell and file modes; portable Windows CLI tests execute separately.",
 }
 UNIX_EMPTY = {
     "crontab_windows": "Windows batch-process CLI suite; Unix sync/uninstall execute in crontab.",

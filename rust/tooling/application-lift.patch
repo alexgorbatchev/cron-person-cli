@@ -1,3 +1,61 @@
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -468,6 +468,12 @@
+ version = "0.2.191"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
++
++[[package]]
++name = "linux-raw-sys"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+ 
+ [[package]]
+ name = "litemap"
+@@ -902,6 +908,7 @@
+  "percent-encoding",
+  "process-wrap",
+  "regex",
++ "rustix",
+  "serde",
+  "serde_json",
+  "signal-hook",
+@@ -925,6 +932,19 @@
+ checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
+ 
+ [[package]]
++name = "rustix"
++version = "1.1.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
++dependencies = [
++ "bitflags",
++ "errno",
++ "libc",
++ "linux-raw-sys",
++ "windows-sys",
++]
++
++[[package]]
+ name = "rustversion"
+ version = "1.0.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -46,6 +46,10 @@
+ nix = { version = "0.31.4", features = ["signal", "process"] }
+ signal-hook = "0.4.5"
+ 
++[target.'cfg(unix)'.dependencies.rustix]
++version = "=1.1.6"
++features = ["process", "use-libc"]
++
+ [target.'cfg(windows)'.dependencies]
+ ctrlc = { version = "3.5.3", features = ["termination"] }
+ process-wrap = { version = "10.0.2", default-features = false, features = ["std", "job-object"] }
 diff --git a/directory/skills/rust-anything/whole-app.md b/directory/skills/rust-anything/whole-app.md
 --- a/directory/skills/rust-anything/whole-app.md
 +++ b/directory/skills/rust-anything/whole-app.md
@@ -43,10 +101,9 @@ diff --git a/directory/skills/rust-anything/whole-app.md b/directory/skills/rust
  
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 diff --git a/docs/application-dispatch.md b/docs/application-dispatch.md
-new file mode 100644
 --- /dev/null
 +++ b/docs/application-dispatch.md
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,183 @@
 +---
 +created_on: 2026-11-30 09:42
 +last_modified: 2026-11-30 11:25
@@ -140,6 +197,33 @@ new file mode 100644
 +user settings. These checks do not sandbox trusted compilers, runners, build scripts or programs.
 +
 +## Acceptance and failure
++
++Applications with an existing native fixture protocol may declare
++`rust/app/rust-anything-replay.json`. This optional contract binds the fixture driver,
++persistent Cargo replay test, comparison policy and complete recorded corpus by SHA256.
++The tool builds the declared example through Cargo and selects its executable from the
++matching compiler artifact. It passes the selected application executable as one argument;
++recorded CLI arguments remain separate. Source, policy or corpus changes invalidate the
++contract. Projects without this declaration retain the ordinary replay route.
++
++Approved differences are exact case, argument and ordered-problem envelopes. Raw replay
++failures remain unchanged; separate acceptance receipts record which declared differences
++matched. Empty or skipped corpora, extra failures, changed envelopes and unused approvals
++fail acceptance. The persistent Cargo test uses the same frozen inputs after conversion,
++without requiring the original application or a JavaScript runtime. Lift preserves that
++declared test instead of generating a replacement replay test.
++
++The native fixture wrapper and its descendants remain in the replay supervisor's owned
++process group. The leader stays waitable until the last group signal, including normal
++completion with redirected descendants. Timeouts receive a bounded termination grace before
++escalation. Raw target streams are spooled outside fixture snapshots; operational failures
++and timeouts retain fixture sandboxes with their path. These files preserve failure evidence and
++do not replace the normalized outputs used for comparison.
++
++The fixture driver writes an exclusive successful-completion receipt after capturing and
++emitting both streams. Its recorded target status must match the wrapper's observed status.
++Missing, malformed or inconsistent completion receipts are operational failures, so a driver
++error cannot be mistaken for an observed target exit code of one.
 +
 +All build inputs, gate reports and replay reports use the staged copy; ordinary toolchain caches
 +retain their existing behavior. Before conversion,
@@ -291,6 +375,803 @@ diff --git a/skills/rust-anything/whole-app.md b/skills/rust-anything/whole-app.
  ## 7. Prove the app, then cut over
  
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
+diff --git a/src/app.rs b/src/app.rs
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -373,18 +373,78 @@
+         })
+ }
+ 
++#[derive(Clone, Copy, Default)]
++struct RunOptions<'a> {
++    effects: Option<&'a crate::effects::EffectsConfig>,
++    base: Option<&'a Path>,
++    fixture: Option<&'a crate::app_replay::Prepared>,
++}
++
+ fn run_case(
+     command: &[String],
+     repo: &Path,
+     case: &Case,
+     timeout: Duration,
+-    effects: Option<&crate::effects::EffectsConfig>,
+-    base: Option<&Path>,
++    options: RunOptions<'_>,
+ ) -> Result<Run> {
+     let sandbox = temp_dir("run")?;
+-    let result = run_in(command, repo, case, timeout, &sandbox, effects, base);
+-    let _ = std::fs::remove_dir_all(&sandbox);
+-    result
++    let result = run_in(command, repo, case, timeout, &sandbox, options);
++    let retain = options.fixture.is_some()
++        && (result
++            .as_ref()
++            .map_or(true, |run| run.status == Status::Timeout)
++            || crate::process_child::cleanup_failed());
++    if retain {
++        eprintln!("fixture replay evidence retained at {}", sandbox.display());
++    } else {
++        let _ = std::fs::remove_dir_all(&sandbox);
++    }
++    if options.fixture.is_some() {
++        result.with_context(|| format!("fixture replay sandbox: {}", sandbox.display()))
++    } else {
++        result
++    }
++}
++
++#[cfg(unix)]
++fn finish_fixture_group(child: &mut std::process::Child, grace: Duration) -> Result<()> {
++    use nix::{
++        errno::Errno,
++        sys::signal::{Signal, killpg},
++        unistd::Pid,
++    };
++    let result = (|| -> Result<()> {
++        let group = Pid::from_raw(i32::try_from(child.id())?);
++        let signal = |value| match killpg(group, value) {
++            Ok(()) | Err(Errno::ESRCH) => Ok(()),
++            Err(error) => Err(error),
++        };
++        if !grace.is_zero() {
++            signal(Some(Signal::SIGTERM))?;
++            std::thread::sleep(grace);
++        }
++        signal(Some(Signal::SIGKILL))?;
++        // The waitable leader reserved the numeric identity through the final
++        // signal. Never send another group signal after releasing that PID.
++        child.wait()?;
++        let started = Instant::now();
++        loop {
++            match killpg(group, None) {
++                Err(Errno::ESRCH) => return Ok(()),
++                Ok(()) => {}
++                Err(error) => return Err(error.into()),
++            }
++            anyhow::ensure!(
++                started.elapsed() < Duration::from_secs(2),
++                "fixture process group cleanup could not be verified; sandbox retained"
++            );
++            std::thread::sleep(Duration::from_millis(10));
++        }
++    })();
++    if result.is_err() {
++        crate::process_child::mark_cleanup_failed();
++    }
++    result.context("stopping fixture process group; sandbox retained on failure")
+ }
+ 
+ fn run_in(
+@@ -393,9 +453,16 @@
+     case: &Case,
+     timeout: Duration,
+     sandbox: &Path,
+-    effects: Option<&crate::effects::EffectsConfig>,
+-    base: Option<&Path>,
++    options: RunOptions<'_>,
+ ) -> Result<Run> {
++    let RunOptions {
++        effects,
++        base,
++        fixture,
++    } = options;
++    if fixture.is_some() {
++        crate::cancellation::check()?;
++    }
+     let work = sandbox.join("cwd");
+     std::fs::create_dir_all(&work)?;
+     if let Some(base) = base {
+@@ -459,6 +526,12 @@
+         cmd.envs(sinks.env());
+     }
+     cmd.envs(&case.env).env(FALLBACK_ENV, &log);
++    if let Some(fixture) = fixture {
++        let capture = sandbox.join("capture");
++        std::fs::create_dir(&capture)?;
++        cmd.env("CRON_PERSON_REPLAY_EXECUTABLE_ALIASES", &fixture.aliases)
++            .env("CRON_PERSON_REPLAY_CAPTURE_DIRECTORY", capture);
++    }
+     #[cfg(unix)]
+     {
+         use std::os::unix::process::CommandExt as _;
+@@ -488,26 +561,56 @@
+     });
+     let start = Instant::now();
+     let status = loop {
+-        if let Some(s) = child.try_wait()? {
+-            #[cfg(unix)]
+-            let pipes_done =
+-                writer.is_finished() && out_reader.is_finished() && err_reader.is_finished();
+-            #[cfg(not(unix))]
+-            let pipes_done = true;
+-            if pipes_done {
+-                break s.code().map_or(Status::Killed, Status::Code);
+-            }
+-        }
+-        if start.elapsed() > timeout {
++        #[cfg(unix)]
++        let pipes_done =
++            writer.is_finished() && out_reader.is_finished() && err_reader.is_finished();
++        #[cfg(not(unix))]
++        let pipes_done = true;
++        // Keep the fixture leader unreaped while its pipes are live: its PID
++        // reserves the owned group identity through timeout escalation.
++        let finished = if fixture.is_some() {
+             #[cfg(unix)]
+             {
+-                let _ = Command::new("/bin/kill")
+-                    .args(["-KILL", "--", &format!("-{}", child.id())])
+-                    .stderr(Stdio::null())
+-                    .status();
+-            }
+-            let _ = child.kill();
+-            let _ = child.wait();
++                crate::process_child::peek_status(&child)?
++            }
++            #[cfg(not(unix))]
++            {
++                child.try_wait()?
++            }
++        } else {
++            child.try_wait()?
++        };
++        if let Some(s) = finished
++            && pipes_done
++        {
++            #[cfg(unix)]
++            if fixture.is_some() {
++                // Even redirected descendants belong to this invocation. Keep
++                // the leader waitable until the last group signal is sent.
++                finish_fixture_group(&mut child, Duration::ZERO)?;
++            }
++            break s.code().map_or(Status::Killed, Status::Code);
++        }
++        if start.elapsed() > timeout
++            || (fixture.is_some() && crate::cancellation::exit_code().is_some())
++        {
++            #[cfg(unix)]
++            {
++                if fixture.is_some() {
++                    // Let the application finish bounded cleanup even when
++                    // its wrapper leader exits first.
++                    finish_fixture_group(&mut child, Duration::from_secs(12))?;
++                } else {
++                    let _ = Command::new("/bin/kill")
++                        .args(["-KILL", "--", &format!("-{}", child.id())])
++                        .stderr(Stdio::null())
++                        .status();
++                }
++            }
++            if fixture.is_none() {
++                let _ = child.kill();
++                let _ = child.wait();
++            }
+             break Status::Timeout;
+         }
+         std::thread::sleep(Duration::from_millis(2));
+@@ -515,6 +618,28 @@
+     let _ = writer.join();
+     let stdout = out_reader.join().unwrap_or_default();
+     let stderr = err_reader.join().unwrap_or_default();
++    if fixture.is_some() {
++        let capture = sandbox.join("capture");
++        for (name, bytes) in [("driver.stdout", &stdout), ("driver.stderr", &stderr)] {
++            let mut options = std::fs::OpenOptions::new();
++            options.write(true).create_new(true);
++            #[cfg(unix)]
++            {
++                use std::os::unix::fs::OpenOptionsExt as _;
++                options.mode(0o600);
++            }
++            options.open(capture.join(name))?.write_all(bytes)?;
++        }
++        if status != Status::Timeout {
++            crate::app_replay::completed(
++                &capture,
++                match &status {
++                    Status::Code(code) => Some(*code),
++                    Status::Killed | Status::Timeout => None,
++                },
++            )?;
++        }
++    }
+ 
+     let mut cwd_forms = vec![work.to_string_lossy().into_owned()];
+     if let Ok(real) = work.canonical() {
+@@ -1989,8 +2114,13 @@
+     let base = crate::http::snapshot_to(&repo, &config.fresh, &cases_dir(&repo).join(FRESH_DIR))?;
+     let base = base.as_deref();
+     let run_twice = |(_, case): &(String, Case)| -> Result<(Run, Run)> {
+-        let one = run_case(&config.run, &repo, case, timeout, effects, base)?;
+-        let two = run_case(&config.run, &repo, case, timeout, effects, base)?;
++        let options = RunOptions {
++            effects,
++            base,
++            fixture: None,
++        };
++        let one = run_case(&config.run, &repo, case, timeout, options)?;
++        let two = run_case(&config.run, &repo, case, timeout, options)?;
+         Ok((one, two))
+     };
+     let runs = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
+@@ -2306,7 +2436,7 @@
+     Ok(kept)
+ }
+ 
+-#[derive(Debug, Serialize)]
++#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+ pub struct Problem {
+     pub field: String,
+     pub detail: String,
+@@ -2347,10 +2477,9 @@
+     repo: &Path,
+     spec: &Spec,
+     timeout: Duration,
+-    effects: Option<&crate::effects::EffectsConfig>,
+-    base: Option<&Path>,
++    options: RunOptions<'_>,
+ ) -> Result<(Vec<Problem>, Option<bool>)> {
+-    let run = run_case(command, repo, &spec.case, timeout, effects, base)?;
++    let run = run_case(command, repo, &spec.case, timeout, options)?;
+     let mut problems = Vec::new();
+     let status_ok = match (&spec.status, &run.status) {
+         (Expect::Code(e), Status::Code(a)) => e == a,
+@@ -2594,6 +2723,20 @@
+             &repo, &config, &norm, &command, opts.port, opts.case, timeout,
+         );
+     }
++    let _fixture_cancellation = if opts.build.is_some() && crate::app_replay::load(&repo)?.is_some()
++    {
++        Some(crate::cancellation::Guard::acquire()?)
++    } else {
++        None
++    };
++    let fixture = opts
++        .build
++        .map(|_| crate::app_replay::prepare(&repo, &command))
++        .transpose()?
++        .flatten();
++    let command = fixture
++        .as_ref()
++        .map_or(command, |fixture| fixture.command.clone());
+     let specs = only_case(load_specs(&dir)?, opts.case, |s| &s.name)?;
+     let effects = config.effects.as_ref();
+     let base = if config.fresh.is_empty() {
+@@ -2617,8 +2760,11 @@
+             &repo,
+             spec,
+             timeout,
+-            effects,
+-            base.as_deref(),
++            RunOptions {
++                effects,
++                base: base.as_deref(),
++                fixture: fixture.as_ref(),
++            },
+         )
+     };
+     let results: Vec<Result<_>> = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
+@@ -2799,13 +2945,106 @@
+                 Path::new("."),
+                 &Case::new(Vec::new()),
+                 Duration::from_millis(200),
+-                None,
+-                None,
++                RunOptions::default(),
+             )
+             .unwrap();
+             assert!(start.elapsed() < Duration::from_secs(3), "{script}");
+             assert!(run.status == Status::Timeout, "{script}: {}", run.status);
+         }
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn fixture_operational_failure_retains_its_diagnostic_and_refuses_target_status() {
++        use std::os::unix::fs::PermissionsExt as _;
++
++        let fixture = crate::app_replay::Prepared {
++            command: Vec::new(),
++            aliases: "[]".into(),
++        };
++        let error = run_case(
++            &[
++                "/bin/sh".into(),
++                "-c".into(),
++                "printf 'driver-out'; printf 'driver-diagnostic' >&2; exit 1".into(),
++            ],
++            Path::new("."),
++            &Case::new(Vec::new()),
++            Duration::from_secs(5),
++            RunOptions {
++                fixture: Some(&fixture),
++                ..RunOptions::default()
++            },
++        )
++        .err()
++        .expect("a missing completion receipt must not become target exit 1");
++        let context = error.to_string();
++        struct OwnedSandbox(PathBuf);
++        impl Drop for OwnedSandbox {
++            fn drop(&mut self) {
++                if let Err(error) = std::fs::remove_dir_all(&self.0) {
++                    eprintln!("removing owned test sandbox {}: {error}", self.0.display());
++                    if !std::thread::panicking() {
++                        panic!("test sandbox cleanup failed");
++                    }
++                }
++            }
++        }
++        let owned = OwnedSandbox(PathBuf::from(
++            context.strip_prefix("fixture replay sandbox: ").unwrap(),
++        ));
++        let sandbox = &owned.0;
++        assert!(sandbox.is_dir());
++        for (name, expected) in [
++            ("driver.stdout", b"driver-out".as_slice()),
++            ("driver.stderr", b"driver-diagnostic".as_slice()),
++        ] {
++            let path = sandbox.join("capture").join(name);
++            assert_eq!(std::fs::read(&path).unwrap(), expected);
++            assert_eq!(
++                std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
++                0o600
++            );
++        }
++        assert!(!sandbox.join("capture/driver-result.json").exists());
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn fixture_normal_completion_cleans_redirected_descendants_and_preserves_status() {
++        let fixture = crate::app_replay::Prepared {
++            command: Vec::new(),
++            aliases: "[]".into(),
++        };
++        let command = [
++            "/bin/sh".into(),
++            "-c".into(),
++            r#"trap '' TERM; sleep 30 </dev/null >/dev/null 2>&1 & printf '%s\n' $!; printf '%s' '{"schema":"rust-anything/fixture-result@1","code":7}' > "$CRON_PERSON_REPLAY_CAPTURE_DIRECTORY/driver-result.json"; exit 7"#.into(),
++        ];
++        let started = Instant::now();
++        let run = run_case(
++            &command,
++            Path::new("."),
++            &Case::new(Vec::new()),
++            Duration::from_secs(5),
++            RunOptions {
++                fixture: Some(&fixture),
++                ..RunOptions::default()
++            },
++        )
++        .unwrap();
++        assert_eq!(run.status, Status::Code(7));
++        assert!(run.stderr.is_empty());
++        assert!(started.elapsed() < Duration::from_secs(4));
++        let pid = String::from_utf8(run.stdout)
++            .unwrap()
++            .trim()
++            .parse::<i32>()
++            .unwrap();
++        assert_eq!(
++            nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None),
++            Err(nix::errno::Errno::ESRCH)
++        );
+     }
+ 
+     #[test]
+diff --git a/src/app_replay.rs b/src/app_replay.rs
+--- /dev/null
++++ b/src/app_replay.rs
+@@ -0,0 +1,388 @@
++//! Optional, hash-bound fixture execution for recorded CLI applications.
++//!
++//! The driver returns observations. The ordinary app comparator remains the
++//! authority; exact approved envelopes are accounted for separately from it.
++
++use std::collections::{BTreeMap, BTreeSet};
++use std::path::{Component, Path, PathBuf};
++
++use anyhow::{Context, Result, ensure};
++use serde::{Deserialize, Serialize};
++
++const FILE: &str = "rust-anything-replay.json";
++const SCHEMA: &str = "rust-anything/application-replay@1";
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++pub(crate) struct Contract {
++    schema: String,
++    driver: String,
++    persistent_test: String,
++    sources: BTreeMap<String, String>,
++    approvals: Binding,
++    corpus_sha256: String,
++    cases: usize,
++    approved: usize,
++    original_aliases: Vec<String>,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Binding {
++    path: String,
++    sha256: String,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Approval {
++    case: String,
++    args: Vec<String>,
++    problems: Vec<crate::app::Problem>,
++    reason: String,
++}
++
++#[derive(Debug, Serialize)]
++pub struct Acceptance {
++    pub schema: &'static str,
++    pub corpus_sha256: String,
++    pub approvals_sha256: String,
++    pub total: usize,
++    pub raw_passed: usize,
++    pub accepted: Vec<String>,
++}
++
++pub(crate) struct Prepared {
++    pub command: Vec<String>,
++    pub aliases: String,
++}
++
++pub(crate) fn completed(capture: &Path, code: Option<i32>) -> Result<()> {
++    let path = local_file(capture, "driver-result.json")
++        .context("fixture driver did not record successful completion")?;
++    let actual: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
++    ensure!(
++        actual
++            == serde_json::json!({
++                "schema": "rust-anything/fixture-result@1", "code": code,
++            }),
++        "fixture driver completion does not match the observed process status"
++    );
++    Ok(())
++}
++
++fn relative(text: &str) -> Result<&Path> {
++    let path = Path::new(text);
++    ensure!(
++        !text.is_empty()
++            && path
++                .components()
++                .all(|part| matches!(part, Component::Normal(_))),
++        "fixture contract needs a normal relative path: {text}"
++    );
++    Ok(path)
++}
++
++fn local_file(root: &Path, name: &str) -> Result<PathBuf> {
++    let mut path = root.to_path_buf();
++    for component in relative(name)?.components() {
++        path.push(component);
++        ensure!(
++            !std::fs::symlink_metadata(&path)?.file_type().is_symlink(),
++            "fixture contract cannot follow a symlink: {}",
++            path.display()
++        );
++    }
++    ensure!(path.is_file(), "fixture contract file is missing: {name}");
++    Ok(path)
++}
++
++fn hash(bytes: &[u8]) -> String {
++    crate::mime::sha256_hex(bytes)
++}
++
++fn corpus_files(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
++    for entry in std::fs::read_dir(dir)? {
++        let entry = entry?;
++        let kind = entry.file_type()?;
++        ensure!(
++            !kind.is_symlink(),
++            "recorded corpus cannot contain symlinks"
++        );
++        let path = entry.path();
++        let name = path
++            .strip_prefix(root)?
++            .to_str()
++            .context("non-UTF8 corpus path")?
++            .replace(std::path::MAIN_SEPARATOR, "/");
++        if name == crate::app::REPORT_FILE {
++            continue;
++        }
++        if kind.is_dir() {
++            corpus_files(root, &path, files)?;
++        } else {
++            ensure!(kind.is_file(), "recorded corpus contains a special file");
++            ensure!(
++                files.insert(name, std::fs::read(path)?).is_none(),
++                "duplicate corpus path"
++            );
++        }
++    }
++    Ok(())
++}
++
++fn corpus_hash(repo: &Path) -> Result<String> {
++    let root = crate::app::cases_dir(repo);
++    ensure!(
++        !std::fs::symlink_metadata(&root)?.file_type().is_symlink(),
++        "corpus root is a symlink"
++    );
++    let mut files = BTreeMap::new();
++    corpus_files(&root, &root, &mut files)?;
++    let mut bytes = Vec::new();
++    for (name, content) in files {
++        bytes.extend_from_slice(&(name.len() as u64).to_le_bytes());
++        bytes.extend_from_slice(name.as_bytes());
++        bytes.extend_from_slice(&(content.len() as u64).to_le_bytes());
++        bytes.extend_from_slice(&content);
++    }
++    Ok(hash(&bytes))
++}
++
++pub(crate) fn load(repo: &Path) -> Result<Option<Contract>> {
++    let app = repo.join(crate::front_door::APP_DIR);
++    let path = app.join(FILE);
++    match std::fs::symlink_metadata(&path) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        other => {
++            ensure!(
++                !other?.file_type().is_symlink(),
++                "fixture contract is a symlink"
++            );
++        }
++    }
++    let contract: Contract = serde_json::from_slice(&std::fs::read(&path)?)?;
++    ensure!(
++        contract.schema == SCHEMA,
++        "unsupported application replay contract"
++    );
++    ensure!(
++        contract.cases > 0 && contract.approved <= contract.cases,
++        "invalid fixture case counts"
++    );
++    ensure!(
++        !contract.driver.is_empty()
++            && contract
++                .driver
++                .chars()
++                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
++        "invalid fixture Cargo example name"
++    );
++    ensure!(
++        contract.persistent_test == "tests/app_cases.rs",
++        "fixture test must be the Cargo app_cases target"
++    );
++    for required in [
++        contract.persistent_test.clone(),
++        format!("examples/{}.rs", contract.driver),
++    ] {
++        ensure!(
++            contract.sources.contains_key(&required),
++            "fixture source is not bound: {required}"
++        );
++    }
++    for (name, expected) in &contract.sources {
++        ensure!(
++            hash(&std::fs::read(local_file(&app, name)?)?) == *expected,
++            "fixture source hash changed: {name}"
++        );
++    }
++    ensure!(
++        hash(&std::fs::read(local_file(&app, &contract.approvals.path)?)?)
++            == contract.approvals.sha256,
++        "fixture approval bytes changed"
++    );
++    ensure!(
++        corpus_hash(repo)? == contract.corpus_sha256,
++        "recorded fixture corpus identity changed"
++    );
++    for alias in &contract.original_aliases {
++        relative(alias)?;
++    }
++    Ok(Some(contract))
++}
++
++fn selected_executable(repo: &Path, word: &str) -> Result<PathBuf> {
++    let word = Path::new(word);
++    let target = if word.is_absolute() {
++        word.to_path_buf()
++    } else {
++        repo.join(word)
++    }
++    .canonicalize()
++    .context("selected fixture executable")?;
++    ensure!(
++        target.is_file(),
++        "selected fixture executable is not a file"
++    );
++    Ok(target)
++}
++
++pub(crate) fn prepare(repo: &Path, command: &[String]) -> Result<Option<Prepared>> {
++    let Some(contract) = load(repo)? else {
++        return Ok(None);
++    };
++    ensure!(
++        cfg!(unix),
++        "this fixture replay contract requires a native POSIX host"
++    );
++    ensure!(
++        command.len() == 1,
++        "fixture replay needs one selected executable, without injected arguments"
++    );
++    let target = selected_executable(repo, &command[0])?;
++    let app = repo.join(crate::front_door::APP_DIR);
++    let manifest = app.join("Cargo.toml").canonicalize()?;
++    let mut cargo = crate::lift::cargo::command(&app)?;
++    cargo
++        .args([
++            "build",
++            "--locked",
++            "--offline",
++            "--message-format=json",
++            "--manifest-path",
++        ])
++        .arg(&manifest)
++        .args(["--example", &contract.driver]);
++    let output = crate::process::output(&mut cargo, crate::process::BUILD)
++        .context("building the declared fixture driver")?;
++    ensure!(
++        output.status.success(),
++        "fixture driver build failed:\n{}",
++        String::from_utf8_lossy(&output.stderr)
++    );
++    let mut executables = BTreeSet::new();
++    for line in output.stdout.split(|b| *b == b'\n') {
++        let Ok(event) = serde_json::from_slice::<serde_json::Value>(line) else {
++            continue;
++        };
++        if event["reason"] != "compiler-artifact"
++            || event["target"]["name"] != contract.driver
++            || event["target"]["kind"] != serde_json::json!(["example"])
++        {
++            continue;
++        }
++        let Some(executable) = event["executable"].as_str() else {
++            continue;
++        };
++        ensure!(
++            Path::new(
++                event["manifest_path"]
++                    .as_str()
++                    .context("Cargo artifact manifest missing")?
++            )
++            .canonicalize()?
++                == manifest,
++            "fixture driver belongs to another Cargo manifest"
++        );
++        let executable = PathBuf::from(executable);
++        ensure!(
++            executable.is_absolute()
++                && !std::fs::symlink_metadata(&executable)?
++                    .file_type()
++                    .is_symlink()
++                && executable.is_file(),
++            "fixture driver has invalid Cargo executable attribution"
++        );
++        executables.insert(executable.canonicalize()?);
++    }
++    ensure!(
++        executables.len() == 1,
++        "Cargo must report exactly one declared fixture executable"
++    );
++    let driver = executables
++        .into_iter()
++        .next()
++        .context("missing fixture driver")?;
++    let aliases: Vec<_> = contract
++        .original_aliases
++        .iter()
++        .map(|name| repo.join(name))
++        .collect();
++    Ok(Some(Prepared {
++        command: vec![
++            driver.to_str().context("non-UTF8 driver path")?.into(),
++            target.to_str().context("non-UTF8 target path")?.into(),
++        ],
++        aliases: serde_json::to_string(&aliases)?,
++    }))
++}
++
++pub(crate) fn acceptance(
++    repo: &Path,
++    replay: &crate::app::ReplayOutcome,
++) -> Result<Option<Acceptance>> {
++    let Some(contract) = load(repo)? else {
++        return Ok(None);
++    };
++    let app = repo.join(crate::front_door::APP_DIR);
++    let approvals: Vec<Approval> =
++        serde_json::from_slice(&std::fs::read(local_file(&app, &contract.approvals.path)?)?)?;
++    ensure!(
++        approvals.len() == contract.approved,
++        "approval count changed"
++    );
++    let mut expected = BTreeMap::new();
++    for approval in approvals {
++        ensure!(
++            !approval.reason.trim().is_empty() && !approval.problems.is_empty(),
++            "approval needs reason and complete problems"
++        );
++        let name = approval.case.clone();
++        ensure!(
++            expected.insert(name, approval).is_none(),
++            "duplicate approved case"
++        );
++    }
++    ensure!(
++        replay.skipped == 0
++            && replay.total == contract.cases
++            && replay.passed.checked_add(replay.failures.len()) == Some(replay.total),
++        "replay did not account for the complete unskipped corpus"
++    );
++    let mut accepted = Vec::new();
++    for failure in &replay.failures {
++        let approval = expected
++            .remove(&failure.case)
++            .with_context(|| format!("unapproved or duplicate failure: {}", failure.case))?;
++        ensure!(
++            failure.args == approval.args && failure.problems == approval.problems,
++            "approved failure envelope changed: {}",
++            failure.case
++        );
++        accepted.push(failure.case.clone());
++    }
++    ensure!(
++        expected.is_empty(),
++        "approved differences were unused or stale"
++    );
++    Ok(Some(Acceptance {
++        schema: "rust-anything/replay-acceptance@1",
++        corpus_sha256: contract.corpus_sha256,
++        approvals_sha256: contract.approvals.sha256,
++        total: replay.total,
++        raw_passed: replay.passed,
++        accepted,
++    }))
++}
++
++pub(crate) fn fully_accepted(repo: &Path, replay: &crate::app::ReplayOutcome) -> Result<bool> {
++    Ok(match acceptance(repo, replay)? {
++        Some(receipt) => receipt.raw_passed + receipt.accepted.len() == receipt.total,
++        None => replay.total > 0 && replay.skipped == 0 && replay.passed == replay.total,
++    })
++}
++
++#[cfg(test)]
++#[path = "../tests/support/app_replay.rs"]
++mod tests;
 diff --git a/src/front_door.rs b/src/front_door.rs
 --- a/src/front_door.rs
 +++ b/src/front_door.rs
@@ -1305,6 +2186,17 @@ diff --git a/src/harness_py.rs b/src/harness_py.rs
      Ok(package_dir)
  }
  
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -11,6 +11,7 @@
+ pub mod android;
+ pub mod android_device;
+ pub mod app;
++mod app_replay;
+ pub mod bridge;
+ pub mod cache;
+ pub mod cancellation;
 diff --git a/src/library.rs b/src/library.rs
 --- a/src/library.rs
 +++ b/src/library.rs
@@ -1358,7 +2250,28 @@ diff --git a/src/lift.rs b/src/lift.rs
  pub(crate) mod sources;
  
  use crate::walk::Canonical;
-@@ -135,12 +137,18 @@
+@@ -114,6 +116,10 @@
+     pub binary: Option<PathBuf>,
+     /// The recorded cases against the lifted binary.
+     pub replay: Option<ReplayOutcome>,
++    /// Unmodified front-door observations, including approved differences.
++    pub replay_before: Option<ReplayOutcome>,
++    pub acceptance_before: Option<crate::app_replay::Acceptance>,
++    pub acceptance_after: Option<crate::app_replay::Acceptance>,
+     /// The copy the lift was checked in, kept when a check failed.
+     pub stage: Option<PathBuf>,
+ }
+@@ -128,6 +134,9 @@
+             removed: Vec::new(),
+             binary: None,
+             replay: None,
++            replay_before: None,
++            acceptance_before: None,
++            acceptance_after: None,
+             stage,
+         }
+     }
+@@ -135,12 +144,18 @@
  
  fn copy_tree(from: &Path, to: &Path) -> Result<()> {
      std::fs::create_dir_all(to)?;
@@ -1379,7 +2292,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          if kind.is_dir() {
              copy_tree(&entry.path(), &to.join(&name))?;
          } else if kind.is_file() {
-@@ -159,7 +167,10 @@
+@@ -159,7 +174,10 @@
          };
          for entry in entries.flatten() {
              let path = entry.path();
@@ -1391,7 +2304,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                  continue;
              }
              match entry.file_type() {
-@@ -178,7 +189,11 @@
+@@ -178,7 +196,11 @@
          return;
      };
      for entry in entries.flatten() {
@@ -1404,7 +2317,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              remove_empty_dirs(&entry.path());
              let _ = std::fs::remove_dir(entry.path());
          }
-@@ -240,41 +255,99 @@
+@@ -240,41 +262,99 @@
      keep
  }
  
@@ -1527,7 +2440,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  }
  
  /// `lib.rs` of a stripped unit: `port` and the generated modules it uses, in the order rustfmt
-@@ -287,6 +360,8 @@
+@@ -287,6 +367,8 @@
      modules.iter().map(|m| format!("pub mod {m};\n")).collect()
  }
  
@@ -1536,7 +2449,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  pub fn strip_unit(dir: &Path) -> Result<Vec<PathBuf>> {
      let cargo = dir.join("Cargo.toml");
      let mut doc: DocumentMut = std::fs::read_to_string(&cargo)
-@@ -299,6 +374,11 @@
+@@ -299,6 +381,11 @@
              doc.remove("lib");
          }
      }
@@ -1548,7 +2461,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      for table in ["dependencies", "build-dependencies"] {
          if let Some(deps) = doc.get_mut(table).and_then(TomlItem::as_table_like_mut) {
              for dep in BINDING_DEPS {
-@@ -319,9 +399,6 @@
+@@ -319,9 +406,6 @@
      std::fs::write(&cargo, doc.to_string())?;
  
      let mut removed = Vec::new();
@@ -1558,7 +2471,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      let src = dir.join("src");
      let keep = port_modules(&src);
      let kept: Vec<String> = keep.iter().cloned().collect();
-@@ -434,7 +511,10 @@
+@@ -434,7 +518,10 @@
  
  fn lift_library(stage_app: &Path, state: &mut State) -> Result<()> {
      state.lifted = true;
@@ -1570,7 +2483,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      let lib = stage_app.join("src/lib.rs");
      std::fs::write(&lib, crate::library::lib_rs(state, true))?;
      front_door::rustfmt(&lib);
-@@ -464,7 +544,10 @@
+@@ -464,7 +551,10 @@
      }
      let http = state.kind == AppKind::Http;
      let main = stage_app.join("src/main.rs");
@@ -1582,7 +2495,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let lifted = if http {
              http_door::lifted_main_rs()
          } else {
-@@ -485,13 +568,15 @@
+@@ -485,13 +575,15 @@
      }
      state.lifted = true;
      let units = stage_app.join("src/units/mod.rs");
@@ -1605,7 +2518,26 @@ diff --git a/src/lift.rs b/src/lift.rs
      std::fs::write(
          stage_app.join(STATE_FILE),
          serde_json::to_string_pretty(state)? + "\n",
-@@ -529,8 +614,51 @@
+@@ -523,14 +615,75 @@
+         front_door::rustfmt(&main);
+         return Ok(());
+     }
++    let repo = stage_app
++        .parent()
++        .and_then(Path::parent)
++        .context("staged app has no repository")?;
++    if crate::app_replay::load(repo)?.is_some() {
++        // The hash-bound Cargo test already runs every case and exact approval.
++        // Replacing it with trycmd would lose fixture setup and binary evidence.
++        std::fs::write(&cargo, doc.to_string())?;
++        if dispatch.is_none() {
++            front_door::rustfmt(&main);
++        }
++        return Ok(());
++    }
+     doc["dev-dependencies"]["trycmd"] = value("1");
+     std::fs::write(&cargo, doc.to_string())?;
+     std::fs::create_dir_all(stage_app.join("tests"))?;
      let test = stage_app.join("tests/app_cases.rs");
      std::fs::write(&test, cases_test_rs(case_bin, &binary, unordered))?;
      front_door::rustfmt(&test);
@@ -1646,7 +2578,12 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        r"\boriginal\s*::|\bmod\s+original\b|RUST_ANYTHING_UNIT_|RUST_ANYTHING_FALLBACK_LOG",
 +    )?;
 +    let mut blockers = Vec::new();
-+    for source in sources::inventory(crates)? {
++    let inventory = sources::inventory(crates)?;
++    let test_only = sources::integration_test_only(crates, &inventory)?;
++    for source in inventory {
++        if test_only.contains(&source.path) {
++            continue;
++        }
 +        if forbidden.is_match(&source.text) || front_door::is_stub(&source.text) {
 +            blockers.push(format!(
 +                "{} still contains original routing, a kill switch or stub",
@@ -1658,7 +2595,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  }
  
  fn command_output(program: &str, args: &[&str]) -> Option<String> {
-@@ -579,7 +707,11 @@
+@@ -579,7 +732,11 @@
                      format!("not installed here: `rustup target add {target}` to check it"),
                  );
              }
@@ -1671,7 +2608,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                  .args(["check", "--quiet", "--target", target, "--manifest-path"])
                  .arg(stage_app.join("Cargo.toml"))
                  .env("CARGO_TARGET_DIR", target_dir)
-@@ -607,23 +739,20 @@
+@@ -607,23 +764,20 @@
          .collect()
  }
  
@@ -1704,7 +2641,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                      "assets",
                      Mark::Warn,
                      format!(
-@@ -632,7 +761,6 @@
+@@ -632,7 +786,6 @@
                          &c[1]
                      ),
                  ));
@@ -1712,7 +2649,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          }
      }
      for dir in ASSET_DIRS {
-@@ -683,6 +811,7 @@
+@@ -683,6 +836,7 @@
          .unwrap_or_default();
      let app_dir = repo.join(APP_DIR);
      let rust_dir = repo.join("rust");
@@ -1720,7 +2657,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      let mut blockers = Vec::new();
      if state.units.is_empty() {
          blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
-@@ -710,7 +839,7 @@
+@@ -710,7 +864,7 @@
                  unit.name,
                  glue.display()
              ));
@@ -1729,7 +2666,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              blockers.push(format!(
                  "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                  unit.name,
-@@ -720,54 +849,146 @@
+@@ -720,54 +874,151 @@
          units.push((unit.clone(), dir));
      }
      let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
@@ -1890,17 +2827,22 @@ diff --git a/src/lift.rs b/src/lift.rs
 +            Ok(r) => Some((r.passed, r.total)),
 +            Err(_) => None,
 +        };
++        let mut before_replay = None;
++        let mut acceptance_before = None;
 +        match before {
 +            Err(e) => blockers.push(format!("the front door does not build: {e:#}")),
 +            Ok(replay) => {
-+                if replay.total == 0 || replay.passed != replay.total {
++                let accepted = crate::app_replay::fully_accepted(&stage, &replay);
++                if !matches!(accepted, Ok(true)) {
 +                    blockers.push(format!(
-+                        "{} of {} cases fail against the front door (see {})",
++                        "{} of {} cases fail against the front door (see {}); acceptance: {:?}",
 +                        replay.total - replay.passed,
 +                        replay.total,
-+                        replay.report.display()
++                        replay.report.display(),
++                        accepted
 +                    ));
 +                }
++                acceptance_before = crate::app_replay::acceptance(&stage, &replay)?;
 +                match &replay.fallback {
 +                    None => blockers.push(
 +                        "the front door does not report its fallbacks (src/original.rs changed?)"
@@ -1915,7 +2857,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                          format!(
                              "{} of {} exports are still only in the original ({}): wire their units",
                              f.cases,
-@@ -782,90 +1003,52 @@
+@@ -782,97 +1033,69 @@
                              names.join(", ")
                          )
                      });
@@ -1923,8 +2865,9 @@ diff --git a/src/lift.rs b/src/lift.rs
 +                    Some(_) => {}
                  }
 -                Some(_) => {}
--            }
--        }
++                before_replay = Some(replay);
+             }
+         }
 -    }
 -    for (unit, dir) in &units {
 -        let checks = if dir.join(crate::bridge::MANIFEST).exists() {
@@ -1935,13 +2878,14 @@ diff --git a/src/lift.rs b/src/lift.rs
 -            checks
 -        };
 -        let failed: Vec<&str> = checks
-+            }
-+        }
 +        for (manifest, saved) in pinned {
 +            std::fs::write(manifest, saved)?;
 +        }
 +        if !blockers.is_empty() {
-+            return Ok(LiftOutcome::refused(blockers, Vec::new(), Some(stage)));
++            let mut outcome = LiftOutcome::refused(blockers, Vec::new(), Some(stage));
++            outcome.replay_before = before_replay;
++            outcome.acceptance_before = acceptance_before;
++            return Ok(outcome);
 +        }
 +        for staged in staged_units
              .iter()
@@ -2026,7 +2970,10 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        sources.extend(staged_deps.iter().map(|(_, s)| s.clone()));
 +        let blockers = standalone_blockers(&sources)?;
 +        if !blockers.is_empty() {
-+            return Ok(LiftOutcome::refused(blockers, Vec::new(), Some(stage)));
++            let mut outcome = LiftOutcome::refused(blockers, Vec::new(), Some(stage));
++            outcome.replay_before = before_replay;
++            outcome.acceptance_before = acceptance_before;
++            return Ok(outcome);
 +        }
 +
 +        let mut checklist = Vec::new();
@@ -2046,11 +2993,23 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        for check in gate::rust_checks(&stage_app, &target_dir) {
 +            checklist.push(Item::from_check("rust/app", check));
 +        }
++        let fixture_replay = crate::app_replay::load(&stage)?.is_some();
 +        checklist.push(Item::new(
          "replay in CI",
-         if state.kind != AppKind::Cli || key_order || !unordered.is_empty() {
+-        if state.kind != AppKind::Cli || key_order || !unordered.is_empty() {
++        if !fixture_replay && (state.kind != AppKind::Cli || key_order || !unordered.is_empty()) {
              Mark::Warn
-@@ -884,14 +1067,12 @@
+         } else {
+             Mark::Pass
+         },
+-        if library {
++        if fixture_replay {
++            "the hash-bound Cargo app_cases test preserves fixture execution, all recorded cases and exact approved differences"
++        } else if library {
+             "the recorded cases ran through the units' bindings, which the lift removes: `cargo test` on the crates is what CI keeps; turn the cases that matter into Rust tests"
+         } else if state.kind == AppKind::Http {
+             "trycmd runs command lines only: run `rust-anything app replay <repo> --build <the binary>` in CI for the HTTP cases"
+@@ -884,14 +1107,12 @@
              "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
          },
      ));
@@ -2071,7 +3030,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              Item::new(
                  "original package",
                  Mark::Pass,
-@@ -907,13 +1088,13 @@
+@@ -907,13 +1128,13 @@
                  ),
              )
          });
@@ -2092,7 +3051,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -927,89 +1108,607 @@
+@@ -927,89 +1148,864 @@
                  ),
              },
          ));
@@ -2124,6 +3083,7 @@ diff --git a/src/lift.rs b/src/lift.rs
 +            front_door::cargo_build(&stage_app, Some(&target_dir))
 +        };
 +        let mut checked_binary = None;
++        let mut acceptance_after = None;
 +        let mut replay = match built {
 +            Ok(_) if library => None,
 +            Err(e) => {
@@ -2145,18 +3105,21 @@ diff --git a/src/lift.rs b/src/lift.rs
 +                        None
 +                    }
 +                    Ok(replay) => {
++                        let accepted = crate::app_replay::fully_accepted(&stage, &replay);
++                        acceptance_after = crate::app_replay::acceptance(&stage, &replay)?;
 +                        checklist.push(Item::new(
                  "replay",
 -                if replay.passed == replay.total {
-+                if replay.total > 0 && replay.passed == replay.total && replay.fallback.is_none() {
++                if matches!(accepted, Ok(true)) && replay.fallback.is_none() {
                      Mark::Pass
                  } else {
                      Mark::Fail
                  },
                  format!(
 -                    "{}/{} cases pass against the lifted binary, fallback rate 0 (no fallback path left)",
-+                    "{}/{} cases pass against the standalone staged binary; no original sources are staged",
-                     replay.passed, replay.total
+-                    replay.passed, replay.total
++                    "{}/{} cases match exactly against the standalone staged binary; acceptance: {:?}; no original sources are staged",
++                    replay.passed, replay.total, accepted
                  ),
 -            ));
 -            Some(replay)
@@ -2222,6 +3185,9 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        if !failed.is_empty() {
 +            let mut outcome = LiftOutcome::refused(failed, checklist, Some(stage));
 +            outcome.replay = replay;
++            outcome.replay_before = before_replay;
++            outcome.acceptance_before = acceptance_before;
++            outcome.acceptance_after = acceptance_after;
 +            return Ok(outcome);
 +        }
 +
@@ -2273,6 +3239,9 @@ diff --git a/src/lift.rs b/src/lift.rs
 +                .collect(),
 +            binary,
 +            replay,
++            replay_before: before_replay,
++            acceptance_before,
++            acceptance_after,
 +            stage: None,
 +        })
 +    })();
@@ -2454,6 +3423,254 @@ diff --git a/src/lift.rs b/src/lift.rs
 +                    .len(),
 +                1,
 +                "{code}"
++            );
++        }
++    }
++
++    #[test]
++    fn standalone_allows_only_integration_test_controls_and_keeps_full_inventory() {
++        let fixture = Fixture::new();
++        fixture.write(
++            "Cargo.toml",
++            "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n",
++        );
++        fixture.write("src/main.rs", "fn main() {}\n");
++        fixture.write(
++            "tests/contract.rs",
++            "mod support; include!(\"payload.inc\");\n#[test] fn native_and_oracle_are_separate() { let _native = std::process::Command::new(\"native\").env_remove(\"RUST_ANYTHING_UNIT_HOOK\"); let _oracle = std::process::Command::new(\"ordinary-go\"); }\n",
++        );
++        fixture.write("tests/support/mod.rs", "mod nested;\n");
++        fixture.write("tests/support/nested.rs", "fn controls(command: &mut std::process::Command) { command.env_remove(\"RUST_ANYTHING_UNIT_HISTORY\"); }\n");
++        fixture.write("tests/payload.inc", "include!(\"payload-extra\");\n");
++        fixture.write("tests/payload-extra", "fn test_controls() { let _ = \"RUST_ANYTHING_FALLBACK_LOG\"; unsafe { std::ptr::read(std::ptr::NonNull::<u8>::dangling().as_ptr()); } }\n");
++        let crates = [fixture.0.clone()];
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        let inventory = super::sources::inventory(&crates).unwrap();
++        assert_eq!(inventory.len(), 6);
++        let payload = inventory
++            .iter()
++            .find(|source| source.path.ends_with("payload-extra"))
++            .unwrap();
++        // The unsafe gate still receives this exact unannotated source through inventory().
++        assert!(
++            payload.text.contains("unsafe {")
++                && payload.text.contains("RUST_ANYTHING_FALLBACK_LOG")
++        );
++        let only_tests = super::sources::integration_test_only(&crates, &inventory).unwrap();
++        assert!(only_tests.contains(&payload.path));
++
++        // Literal non-Rust inputs become strict as soon as production includes the same bytes.
++        for production in [
++            "include!(\"../tests/payload.inc\"); fn main() {}\n",
++            "#[path=\"../tests/payload-extra\"] mod payload; fn main() {}\n",
++            "mod nested { include!(\"../tests/payload.inc\"); } fn main() {}\n",
++        ] {
++            fixture.write("src/main.rs", production);
++            let blockers = super::standalone_blockers(&crates).unwrap();
++            assert_eq!(blockers.len(), 1, "{production}: {blockers:?}");
++            assert!(blockers[0].contains("payload-extra"));
++        }
++    }
++
++    #[test]
++    fn standalone_production_imports_of_test_roots_remain_strict_for_every_cfg() {
++        let fixture = Fixture::new();
++        fixture.write("Cargo.toml", "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n[[test]]\nname='contract'\npath='src/nested/contract.rs'\n");
++        fixture.write("src/nested/contract.rs", "pub fn dispatch() { if std::env::var_os(\"RUST_ANYTHING_UNIT_HIDDEN\").is_some() { original::run(); } }\n");
++        let crates = [fixture.0.clone()];
++        fixture.write("src/main.rs", "fn main() {}\n");
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        for production in [
++            "mod nested { mod contract; } fn main() {}\n",
++            "#[cfg(any())] mod nested { mod contract; } fn main() {}\n",
++            "#[path=\"nested/contract.rs\"] mod contract; fn main() {}\n",
++            "include!(\"nested/contract.rs\"); fn main() {}\n",
++        ] {
++            fixture.write("src/main.rs", production);
++            let blockers = super::standalone_blockers(&crates).unwrap();
++            assert_eq!(blockers.len(), 1, "{production}: {blockers:?}");
++            assert!(blockers[0].contains("contract.rs"));
++        }
++    }
++
++    #[test]
++    fn standalone_test_ownership_never_guesses_alternate_module_directories() {
++        let fixture = Fixture::new();
++        fixture.write(
++            "Cargo.toml",
++            "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n",
++        );
++        fixture.write("src/main.rs", "fn main() {}\n");
++        fixture.write("tests/contract.rs", "mod support;\n");
++        fixture.write(
++            "tests/support/mod.rs",
++            "fn controls() { let _ = \"RUST_ANYTHING_UNIT_TEST\"; }\n",
++        );
++        fixture.write(
++            "tests/contract/support.rs",
++            "fn unused() { original::run(); }\n",
++        );
++        let crates = [fixture.0.clone()];
++        let blockers = super::standalone_blockers(&crates).unwrap();
++        assert_eq!(blockers.len(), 1, "{blockers:?}");
++        assert!(blockers[0].contains("support.rs"));
++        std::fs::remove_file(fixture.0.join("tests/contract/support.rs")).unwrap();
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++
++        // A literal path owns only its selected bytes, not an unused default mod directory.
++        fixture.write(
++            "tests/contract.rs",
++            "#[path=\"owned.inc\"] pub(crate) mod custom;\n",
++        );
++        fixture.write(
++            "tests/owned.inc",
++            "fn controls() { let _ = \"RUST_ANYTHING_UNIT_TEST\"; }\n",
++        );
++        fixture.write("tests/custom/mod.rs", "fn unused() { original::run(); }\n");
++        let blockers = super::standalone_blockers(&crates).unwrap();
++        assert_eq!(
++            blockers.len(),
++            2,
++            "unused former support and default custom: {blockers:?}"
++        );
++        std::fs::remove_file(fixture.0.join("tests/support/mod.rs")).unwrap();
++        let blockers = super::standalone_blockers(&crates).unwrap();
++        assert_eq!(blockers.len(), 1, "{blockers:?}");
++        assert!(blockers[0].contains("mod.rs"));
++        std::fs::remove_file(fixture.0.join("tests/custom/mod.rs")).unwrap();
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++
++        // Unknown ordinary-module context after a literal path does not grant exemptions.
++        fixture.write("tests/owned.inc", "mod child;\n");
++        fixture.write("tests/child/mod.rs", "fn fallback() { original::run(); }\n");
++        let blockers = super::standalone_blockers(&crates).unwrap();
++        assert_eq!(blockers.len(), 1, "{blockers:?}");
++        assert!(blockers[0].contains("mod.rs"));
++    }
++
++    #[test]
++    fn standalone_custom_production_targets_override_integration_test_ownership() {
++        let fixture = Fixture::new();
++        let manifest = "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n";
++        let tests = "[[test]]\nname='contract'\npath='custom/contract.rs'\n";
++        fixture.write("src/main.rs", "fn main() {}\n");
++        fixture.write(
++            "custom/contract.rs",
++            "fn main() { let _ = std::env::var_os(\"RUST_ANYTHING_UNIT_RUNTIME\"); }\n",
++        );
++        let crates = [fixture.0.clone()];
++        fixture.write("Cargo.toml", &format!("{manifest}{tests}"));
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        for production in [
++            "[lib]\npath='custom/contract.rs'\n",
++            "[[bin]]\nname='custom'\npath='custom/contract.rs'\n",
++            "[[example]]\nname='custom'\npath='custom/contract.rs'\n",
++            "[[bench]]\nname='custom'\npath='custom/contract.rs'\n",
++        ] {
++            fixture.write("Cargo.toml", &format!("{manifest}{tests}{production}"));
++            assert_eq!(
++                super::standalone_blockers(&crates).unwrap().len(),
++                1,
++                "{production}"
++            );
++        }
++        fixture.write(
++            "Cargo.toml",
++            &format!("{manifest}build='custom/contract.rs'\n{tests}"),
++        );
++        assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++    }
++
++    #[test]
++    fn standalone_rechecks_unclassified_sources_and_actual_test_target_selection() {
++        let fixture = Fixture::new();
++        let manifest = "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n";
++        fixture.write("Cargo.toml", manifest);
++        fixture.write("src/main.rs", "fn main() {}\n");
++        fixture.write(
++            "tests/contract.rs",
++            "fn controls() { let _ = \"RUST_ANYTHING_FALLBACK_LOG\"; }\n",
++        );
++        let crates = [fixture.0.clone()];
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        // A newly written, unclassified file is strict, including everything it imports.
++        fixture.write("new.rs", "#[path=\"tests/contract.rs\"] mod contract;\n");
++        assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++        std::fs::remove_file(fixture.0.join("new.rs")).unwrap();
++        fixture.write("Cargo.toml", &format!("{manifest}autotests=false\n"));
++        assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++        fixture.write(
++            "Cargo.toml",
++            &format!("{manifest}autotests=false\n[[test]]\nname='contract'\n"),
++        );
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        // Explicit test names suppress automatic discovery of a same-named other source.
++        fixture.write(
++            "custom.rs",
++            "fn controls() { let _ = \"RUST_ANYTHING_UNIT_CUSTOM\"; }\n",
++        );
++        fixture.write(
++            "Cargo.toml",
++            &format!("{manifest}[[test]]\nname='contract'\npath='custom.rs'\n"),
++        );
++        let blockers = super::standalone_blockers(&crates).unwrap();
++        assert_eq!(blockers.len(), 1);
++        assert!(blockers[0].contains("contract.rs"));
++        std::fs::remove_file(fixture.0.join("custom.rs")).unwrap();
++        fixture.write("Cargo.toml", manifest);
++        fixture.write("tests/contract/main.rs", "fn main() {}\n");
++        assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++        fixture.write(
++            "Cargo.toml",
++            &format!("{manifest}[[test]]\nname='contract'\n"),
++        );
++        let error = super::standalone_blockers(&crates).unwrap_err();
++        assert!(format!("{error:#}").contains("ambiguous or missing Cargo test target"));
++        fixture.write(
++            "Cargo.toml",
++            &format!("{manifest}[[test]]\nname='contract'\npath='tests/contract.rs'\n[[test]]\nname='contract'\npath='tests/contract/main.rs'\n"),
++        );
++        assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++    }
++
++    #[test]
++    fn standalone_test_inputs_keep_source_refusals_and_ambiguous_macros_strict() {
++        let fixture = Fixture::new();
++        fixture.write(
++            "crate/Cargo.toml",
++            "[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n",
++        );
++        fixture.write("crate/src/main.rs", "fn main() {}\n");
++        fixture.write(
++            "crate/tests/contract.rs",
++            "fn controls() { let _ = \"RUST_ANYTHING_UNIT_TEST\"; }\n",
++        );
++        let crates = [fixture.0.join("crate")];
++        assert!(super::standalone_blockers(&crates).unwrap().is_empty());
++        for production in [
++            "macro_rules! place { () => { mod contract; }; } fn main() {}\n",
++            "some_macro!(mod contract;); fn main() {}\n",
++        ] {
++            fixture.write("crate/src/main.rs", production);
++            assert_eq!(super::standalone_blockers(&crates).unwrap().len(), 1);
++        }
++        fixture.write("crate/src/main.rs", "fn main() {}\n");
++        fixture.write("outside.inc", "pub fn value() {}\n");
++        for selection in [
++            "include!(\"missing.inc\");",
++            "include!(\"../../outside.inc\");",
++            "include!(concat!(\"payload\", \".inc\"));",
++            "#[cfg_attr(any(), path=\"payload.inc\")] mod hidden;",
++        ] {
++            fixture.write("crate/tests/contract.rs", selection);
++            assert!(super::standalone_blockers(&crates).is_err(), "{selection}");
++        }
++        for (name, selection) in super::sources::forwarded_punctuation_probes() {
++            fixture.write("crate/tests/contract.rs", selection);
++            let error = super::standalone_blockers(&crates).err().unwrap();
++            assert!(
++                format!("{error:#}").contains("unresolved Rust macro metavariable"),
++                "{name}: {error:#}"
 +            );
 +        }
 +    }
@@ -2769,7 +3986,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1020,8 +1719,8 @@
+@@ -1020,8 +2016,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -2780,7 +3997,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1031,16 +1730,14 @@
+@@ -1031,16 +2027,14 @@
              )
              .unwrap();
          };
@@ -2800,7 +4017,6 @@ diff --git a/src/lift.rs b/src/lift.rs
      }
  
 diff --git a/src/lift/artifacts.rs b/src/lift/artifacts.rs
-new file mode 100644
 --- /dev/null
 +++ b/src/lift/artifacts.rs
 @@ -0,0 +1,199 @@
@@ -3004,7 +4220,6 @@ new file mode 100644
 +    }
 +}
 diff --git a/src/lift/cargo.rs b/src/lift/cargo.rs
-new file mode 100644
 --- /dev/null
 +++ b/src/lift/cargo.rs
 @@ -0,0 +1,882 @@
@@ -3890,6 +5105,671 @@ new file mode 100644
 +        assert!(command(&f.0.join("stage/rust/app")).is_err());
 +    }
 +}
+diff --git a/src/lift/sources.rs b/src/lift/sources.rs
+--- a/src/lift/sources.rs
++++ b/src/lift/sources.rs
+@@ -1,7 +1,7 @@
+ //! Conservative inventory shared by lift and the unsafe gate. Scan whole first-party crates,
+ //! not just target parents: a nested target can load `../support.rs` with `#[path]`.
+ 
+-use std::collections::BTreeMap;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::path::{Path, PathBuf};
+ 
+ use anyhow::{Context, Result, ensure};
+@@ -39,6 +39,421 @@
+         .into_iter()
+         .map(|(path, text)| Source { path, text })
+         .collect())
++}
++
++/// Only standalone fallback classification uses this subset. The unsafe gate, source-size
++/// accounting and assets must continue to consume the complete inventory above.
++pub(crate) fn integration_test_only(
++    crates: &[PathBuf],
++    inventory: &[Source],
++) -> Result<BTreeSet<PathBuf>> {
++    let mut only_tests = BTreeSet::new();
++    let mut strict_sources = BTreeSet::new();
++    for dir in crates {
++        let dir = dir.canonicalize()?;
++        let files: BTreeMap<_, _> = inventory
++            .iter()
++            .filter(|source| source.path.starts_with(&dir))
++            .map(|source| (source.path.clone(), source))
++            .collect();
++        let (tests, strict) = standalone_roots(&dir)?;
++        ensure!(
++            tests
++                .iter()
++                .chain(&strict)
++                .all(|path| files.contains_key(path)),
++            "Cargo target absent from full source inventory"
++        );
++        if tests.is_empty() {
++            strict_sources.extend(files.into_keys());
++            continue;
++        }
++        let Some(strict_edges) = module_graph(&files, None)? else {
++            // Unresolved module placement cannot establish test-only ownership. This preserves
++            // the previous whole-crate standalone scan instead of accepting an uncertain subset.
++            strict_sources.extend(files.into_keys());
++            continue;
++        };
++        let Some(test_edges) = module_graph(&files, Some(&tests))? else {
++            strict_sources.extend(files.into_keys());
++            continue;
++        };
++        let test_closure = reachable(tests, &test_edges);
++        let strict = strict.into_iter().chain(
++            files
++                .keys()
++                .filter(|path| !test_closure.contains(*path))
++                .cloned(),
++        );
++        let strict_closure = reachable(strict, &strict_edges);
++        strict_sources.extend(strict_closure.iter().cloned());
++        only_tests.extend(test_closure.difference(&strict_closure).cloned());
++    }
++    // Nested copied crates can overlap physically. Every owner must agree that a file is test-only.
++    only_tests.retain(|path| !strict_sources.contains(path));
++    Ok(only_tests)
++}
++
++fn reachable(
++    roots: impl IntoIterator<Item = PathBuf>,
++    edges: &BTreeMap<PathBuf, BTreeSet<PathBuf>>,
++) -> BTreeSet<PathBuf> {
++    let mut reached = BTreeSet::new();
++    let mut pending: Vec<_> = roots.into_iter().collect();
++    while let Some(path) = pending.pop() {
++        if reached.insert(path.clone())
++            && let Some(children) = edges.get(&path)
++        {
++            pending.extend(children.iter().cloned());
++        }
++    }
++    reached
++}
++
++fn standalone_roots(dir: &Path) -> Result<(BTreeSet<PathBuf>, BTreeSet<PathBuf>)> {
++    let doc: DocumentMut = std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
++    let package = doc.get("package").context("missing package")?;
++    let mut tests = BTreeSet::new();
++    let mut strict = BTreeSet::new();
++    let mut declared_names = BTreeSet::new();
++    let mut declared_tests_unambiguous = true;
++    if let Some(targets) = doc.get("test") {
++        for target in targets
++            .as_array_of_tables()
++            .context("invalid Cargo test table")?
++        {
++            match target.get("name").and_then(|name| name.as_str()) {
++                Some(name) if !name.is_empty() && declared_names.insert(name) => {}
++                _ => declared_tests_unambiguous = false,
++            }
++        }
++    }
++    for (path, is_test) in declared_targets(dir)? {
++        if is_test && declared_tests_unambiguous {
++            tests.insert(path);
++        } else {
++            strict.insert(path);
++        }
++    }
++    let automatic = match package.get("autotests") {
++        Some(value) => value
++            .as_bool()
++            .context("package.autotests must be boolean")?,
++        // Older editions have different automatic-target rules. Without an explicit opt-in,
++        // keep their undeclared files strict rather than guess Cargo's selected test roots.
++        None => matches!(
++            package.get("edition").and_then(|value| value.as_str()),
++            Some("2018" | "2021" | "2024")
++        ),
++    };
++    if automatic {
++        let automatic = automatic_targets(dir, "tests")?;
++        for (name, path) in &automatic {
++            // Duplicate layouts or unusual inferred names need Cargo's inference rules. Keep
++            // them strict; explicit [[test]] entries can select their intended source precisely.
++            let ordinary_name = !name.is_empty()
++                && name
++                    .bytes()
++                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
++                && !name.as_bytes()[0].is_ascii_digit();
++            if ordinary_name
++                && !declared_names.contains(name.as_str())
++                && automatic.iter().filter(|(other, _)| other == name).count() == 1
++            {
++                tests.insert(path.clone());
++            }
++        }
++    }
++    // Even disabled automatic production targets remain strict conservatively. A test using
++    // one of these paths never makes a conventional production entry point exempt.
++    for name in ["src/lib.rs", "src/main.rs", "build.rs"] {
++        let path = dir.join(name);
++        if path.is_file() {
++            strict.insert(path.canonicalize()?);
++        }
++    }
++    for tree in ["src/bin", "examples", "benches"] {
++        strict.extend(
++            automatic_targets(dir, tree)?
++                .into_iter()
++                .map(|(_, path)| path),
++        );
++    }
++    Ok((tests, strict))
++}
++
++fn automatic_targets(dir: &Path, tree: &str) -> Result<Vec<(String, PathBuf)>> {
++    let tree = dir.join(tree);
++    if !tree.exists() {
++        return Ok(Vec::new());
++    }
++    let mut paths = Vec::new();
++    for entry in std::fs::read_dir(&tree)? {
++        let entry = entry?;
++        let path = entry.path();
++        let target = if path.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
++            Some((path.file_stem(), path.clone()))
++        } else if path.is_dir() && path.join("main.rs").is_file() {
++            Some((path.file_name(), path.join("main.rs")))
++        } else {
++            None
++        };
++        if let Some((name, source)) = target {
++            let name = name
++                .and_then(|name| name.to_str())
++                .context("non-UTF-8 Cargo target name")?;
++            paths.push((name.to_owned(), source.canonicalize()?));
++        }
++    }
++    Ok(paths)
++}
++
++type ModuleGraph = BTreeMap<PathBuf, BTreeSet<PathBuf>>;
++type ModuleContext = (PathBuf, Option<PathBuf>);
++
++fn module_graph(
++    files: &BTreeMap<PathBuf, &Source>,
++    test_roots: Option<&BTreeSet<PathBuf>>,
++) -> Result<Option<ModuleGraph>> {
++    let mut graph = ModuleGraph::new();
++    let mut pending = Vec::new();
++    let exact = test_roots.is_some();
++    if let Some(roots) = test_roots {
++        // Only actual Cargo roots establish test ownership. A target root's ordinary modules
++        // start in its physical parent, unlike an ordinary foo.rs module's children.
++        for path in roots {
++            let parent = path.parent().context("source without parent")?;
++            pending.push((path.clone(), Some(parent.to_path_buf())));
++        }
++    } else {
++        // Production reachability may overapproximate; test ownership must not. Unknown files
++        // can be target roots, ordinary modules or explicitly loaded modules, so keep both
++        // physical interpretations only in the graph that makes classification stricter.
++        for path in files.keys() {
++            let parent = path.parent().context("source without parent")?;
++            pending.push((path.clone(), Some(parent.to_path_buf())));
++            if let Some(stem) = path.file_stem().filter(|stem| *stem != "mod") {
++                pending.push((path.clone(), Some(parent.join(stem))));
++            }
++        }
++    }
++    let mut visited = BTreeSet::new();
++    while let Some((path, module_dir)) = pending.pop() {
++        if !visited.insert((path.clone(), module_dir.clone())) {
++            continue;
++        }
++        // Recursive includes under inline modules can create indefinitely growing contexts.
++        // They do not justify a partial graph or test exemption.
++        if visited.len() > 4096 {
++            return Ok(None);
++        }
++        let source = files
++            .get(&path)
++            .context("module source absent from inventory")?;
++        let mut children = BTreeSet::new();
++        if !exact {
++            for input in inputs(&source.text)? {
++                children.insert(input_source(&path, &input, files)?);
++            }
++        }
++        if !module_edges(
++            &tokens(&source.text)?,
++            &path,
++            module_dir.as_deref(),
++            files,
++            &mut children,
++            &mut pending,
++            exact,
++        )? {
++            return Ok(None);
++        }
++        graph.entry(path).or_default().extend(children);
++    }
++    Ok(Some(graph))
++}
++
++fn input_source(source: &Path, input: &str, files: &BTreeMap<PathBuf, &Source>) -> Result<PathBuf> {
++    let child = source
++        .parent()
++        .context("source without parent")?
++        .join(input)
++        .canonicalize()?;
++    ensure!(
++        files.contains_key(&child),
++        "Rust input absent from full inventory"
++    );
++    Ok(child)
++}
++
++fn module_edges(
++    tokens: &[Token],
++    source: &Path,
++    module_dir: Option<&Path>,
++    files: &BTreeMap<PathBuf, &Source>,
++    edges: &mut BTreeSet<PathBuf>,
++    pending: &mut Vec<ModuleContext>,
++    exact: bool,
++) -> Result<bool> {
++    let mut at = 0;
++    let mut selected_path = None;
++    while at < tokens.len() {
++        let attribute_open = if tokens.get(at + 1).is_some_and(|token| token.punct('!')) {
++            at + 2
++        } else {
++            at + 1
++        };
++        if tokens[at].punct('#')
++            && tokens
++                .get(attribute_open)
++                .is_some_and(|token| token.punct('['))
++        {
++            let end = group_end(tokens, attribute_open)?;
++            if tokens
++                .get(attribute_open + 1)
++                .is_some_and(|token| token.word("path"))
++            {
++                if selected_path.is_some() {
++                    return Ok(false);
++                }
++                selected_path = Some(literal_path(
++                    tokens
++                        .get(attribute_open + 3)
++                        .context("missing path input")?,
++                )?);
++            } else if tokens[attribute_open + 1..end]
++                .iter()
++                .any(|token| token.word("mod") || token.word("include"))
++            {
++                return Ok(false);
++            }
++            // Attribute arguments are not declarations. inputs() has already validated their
++            // source selectors, including rejection of conditional or nested path attributes.
++            at = end + 1;
++            continue;
++        }
++        if tokens[at].word("pub") {
++            at += 1;
++            if tokens.get(at).is_some_and(|token| token.punct('(')) {
++                at = group_end(tokens, at)? + 1;
++            }
++            continue;
++        }
++        let selected_path = selected_path.take();
++        if tokens[at].word("macro_rules") && tokens.get(at + 1).is_some_and(|t| t.punct('!')) {
++            let end = group_end(tokens, at + 3)?;
++            if tokens[at + 4..end]
++                .iter()
++                .any(|token| token.word("mod") || token.word("include") || token.word("path"))
++            {
++                return Ok(false);
++            }
++            at = end + 1;
++            continue;
++        }
++        if tokens[at].word("include") && tokens.get(at + 1).is_some_and(|t| t.punct('!')) {
++            let end = group_end(tokens, at + 2)?;
++            let input = literal_path(tokens.get(at + 3).context("missing include input")?)?;
++            let child = input_source(source, &input, files)?;
++            edges.insert(child.clone());
++            // The literal bytes are owned, but ordinary module resolution after include! can
++            // depend on expansion context. Do not grant test ownership to guessed descendants.
++            pending.push((
++                child,
++                if exact {
++                    None
++                } else {
++                    module_dir.map(Path::to_path_buf)
++                },
++            ));
++            at = end + 1;
++            continue;
++        }
++        if tokens[at].word("mod") {
++            let Some(Token::Word(name)) = tokens.get(at + 1) else {
++                return Ok(false);
++            };
++            if tokens.get(at + 2).is_some_and(|token| token.punct(';')) {
++                if let Some(input) = selected_path {
++                    let child = input_source(source, &input, files)?;
++                    edges.insert(child.clone());
++                    pending.push((child, None));
++                } else if let Some(module_dir) = module_dir {
++                    let mut children = Vec::new();
++                    for candidate in [
++                        module_dir.join(format!("{name}.rs")),
++                        module_dir.join(name).join("mod.rs"),
++                    ] {
++                        if candidate.is_file() {
++                            let child = candidate.canonicalize()?;
++                            ensure!(
++                                files.contains_key(&child),
++                                "module source outside full inventory: {}",
++                                child.display()
++                            );
++                            children.push(child);
++                        }
++                    }
++                    if exact && children.len() > 1 {
++                        return Ok(false);
++                    }
++                    for child in children {
++                        edges.insert(child.clone());
++                        pending.push((child, Some(module_dir.join(name))));
++                    }
++                }
++                at += 3;
++                continue;
++            }
++            if tokens.get(at + 2).is_some_and(|token| token.punct('{')) {
++                if selected_path.is_some() {
++                    return Ok(false);
++                }
++                let end = group_end(tokens, at + 2)?;
++                let nested_dir = module_dir.map(|dir| dir.join(name));
++                if !module_edges(
++                    &tokens[at + 3..end],
++                    source,
++                    nested_dir.as_deref(),
++                    files,
++                    edges,
++                    pending,
++                    exact,
++                )? {
++                    return Ok(false);
++                }
++                at = end + 1;
++                continue;
++            }
++            return Ok(false);
++        }
++        if matches!(tokens[at], Token::Punct('(' | '[' | '{')) {
++            let end = group_end(tokens, at)?;
++            if at > 0
++                && tokens[at - 1].punct('!')
++                && tokens[at + 1..end]
++                    .iter()
++                    .any(|token| token.word("mod") || token.word("include"))
++            {
++                // Module-bearing macro arguments can be placed in a different module by expansion.
++                return Ok(false);
++            }
++            if !module_edges(
++                &tokens[at + 1..end],
++                source,
++                module_dir,
++                files,
++                edges,
++                pending,
++                exact,
++            )? {
++                return Ok(false);
++            }
++            at = end + 1;
++        } else {
++            at += 1;
++        }
++    }
++    Ok(true)
+ }
+ 
+ /// Follow literal Rust inputs as well as the conservative whole-crate .rs inventory.
+@@ -531,19 +946,27 @@
+ }
+ 
+ fn target_paths(dir: &Path) -> Result<Vec<PathBuf>> {
++    Ok(declared_targets(dir)?
++        .into_iter()
++        .map(|(path, _)| path)
++        .collect())
++}
++
++fn declared_targets(dir: &Path) -> Result<Vec<(PathBuf, bool)>> {
+     let doc: DocumentMut = std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
+     let package = doc
+         .get("package")
+         .context("source inventory requires a package manifest")?;
+     let mut paths = Vec::new();
+     if let Some(lib) = doc.get("lib") {
+-        paths.push(
++        paths.push((
+             lib.get("path")
+                 .map(|p| p.as_str().context("lib.path must be a string"))
+                 .transpose()?
+                 .unwrap_or("src/lib.rs")
+                 .to_owned(),
+-        );
++            false,
++        ));
+     }
+     for kind in ["bin", "test", "example", "bench"] {
+         if let Some(targets) = doc.get(kind) {
+@@ -552,11 +975,12 @@
+                 .context("invalid Cargo target table")?
+             {
+                 if let Some(path) = target.get("path") {
+-                    paths.push(
++                    paths.push((
+                         path.as_str()
+                             .context("target.path must be a string")?
+                             .to_owned(),
+-                    );
++                        kind == "test",
++                    ));
+                 } else {
+                     let name = target
+                         .get("name")
+@@ -575,33 +999,45 @@
+                     if kind == "bin" && package.get("name").and_then(|n| n.as_str()) == Some(name) {
+                         candidates.insert(0, "src/main.rs".into());
+                     }
+-                    paths.push(
++                    if kind == "test" {
++                        ensure!(
++                            candidates
++                                .iter()
++                                .filter(|path| dir.join(path).is_file())
++                                .count()
++                                == 1,
++                            "ambiguous or missing Cargo test target {name}; require an explicit path"
++                        );
++                    }
++                    paths.push((
+                         candidates
+                             .into_iter()
+                             .find(|p| dir.join(p).is_file())
+                             .with_context(|| format!("missing Cargo {kind} target {name}"))?,
+-                    );
++                        kind == "test",
++                    ));
+                 }
+             }
+         }
+     }
+     if let Some(build) = package.get("build") {
+         if build.as_bool() == Some(true) {
+-            paths.push("build.rs".into());
++            paths.push(("build.rs".into(), false));
+         } else if build.as_bool() != Some(false) {
+-            paths.push(
++            paths.push((
+                 build
+                     .as_str()
+                     .context("package.build must be a boolean or path")?
+                     .to_owned(),
+-            );
++                false,
++            ));
+         }
+     } else if dir.join("build.rs").exists() {
+-        paths.push("build.rs".into());
++        paths.push(("build.rs".into(), false));
+     }
+     paths
+         .into_iter()
+-        .map(|path| {
++        .map(|(path, is_test)| {
+             ensure!(
+                 Path::new(&path).is_relative(),
+                 "absolute Cargo target source: {path}"
+@@ -618,7 +1054,7 @@
+                 source.extension().is_some_and(|e| e == "rs"),
+                 "Cargo target must be a Rust source: {path}"
+             );
+-            Ok(source)
++            Ok((source, is_test))
+         })
+         .collect()
+ }
+diff --git a/src/mime.rs b/src/mime.rs
+--- a/src/mime.rs
++++ b/src/mime.rs
+@@ -513,7 +513,7 @@
+ }
+ 
+ /// FIPS 180-4 SHA-256 hex digest (zero dependencies, safe Rust).
+-fn sha256_hex(data: &[u8]) -> String {
++pub(crate) fn sha256_hex(data: &[u8]) -> String {
+     const K: [u32; 64] = [
+         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+diff --git a/src/process_child.rs b/src/process_child.rs
+--- a/src/process_child.rs
++++ b/src/process_child.rs
+@@ -20,11 +20,42 @@
+     CLEANUP_FAILED.store(true, Ordering::SeqCst);
+ }
+ 
++/// Observe a terminal status without reaping the child or releasing its PID.
++/// The caller must keep sole reaping ownership until its group signals finish.
++#[cfg(unix)]
++pub(crate) fn peek_status(child: &std::process::Child) -> std::io::Result<Option<ExitStatus>> {
++    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
++    use std::os::unix::process::ExitStatusExt as _;
++
++    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
++    loop {
++        let status = match waitid(WaitId::Pid(Pid::from_child(child)), options) {
++            Ok(Some(status)) => status,
++            Ok(None) => return Ok(None),
++            Err(rustix::io::Errno::INTR) => continue,
++            Err(error) => return Err(error.into()),
++        };
++        let raw = if let Some(code) = status.exit_status() {
++            code << 8
++        } else if let Some(signal) = status.terminating_signal() {
++            signal | if status.dumped() { 0x80 } else { 0 }
++        } else {
++            return Err(std::io::Error::new(
++                std::io::ErrorKind::InvalidData,
++                "waitid returned a nonterminal child status",
++            ));
++        };
++        return Ok(Some(ExitStatus::from_raw(raw)));
++    }
++}
++
+ pub(crate) struct Child {
+     #[cfg(not(windows))]
+     inner: std::process::Child,
+     #[cfg(windows)]
+     inner: Box<dyn process_wrap::std::ChildWrapper>,
++    #[cfg(unix)]
++    group_signals_finished: bool,
+     stopped: bool,
+ }
+ 
+@@ -50,6 +81,8 @@
+         };
+         Ok(Self {
+             inner,
++            #[cfg(unix)]
++            group_signals_finished: false,
+             stopped: false,
+         })
+     }
+@@ -88,7 +121,15 @@
+     }
+ 
+     pub(crate) fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
+-        #[cfg(not(windows))]
++        #[cfg(unix)]
++        {
++            if self.group_signals_finished {
++                self.inner.try_wait()
++            } else {
++                peek_status(&self.inner)
++            }
++        }
++        #[cfg(not(any(unix, windows)))]
+         {
+             self.inner.try_wait()
+         }
+@@ -111,22 +152,26 @@
+                 Ok(()) | Err(Errno::ESRCH) => Ok(()),
+                 Err(error) => Err(error),
+             };
+-            match killpg(group, None) {
+-                Err(Errno::ESRCH) => {}
+-                Err(error) => return Err(error.into()),
+-                Ok(()) => {
+-                    signal(Some(Signal::SIGTERM))?;
+-                    let start = Instant::now();
+-                    while start.elapsed() < GRACE {
+-                        self.inner.try_wait()?;
+-                        if matches!(killpg(group, None), Err(Errno::ESRCH)) {
+-                            break;
++            if !self.group_signals_finished {
++                match killpg(group, None) {
++                    Err(Errno::ESRCH) => {}
++                    Err(error) => return Err(error.into()),
++                    Ok(()) => {
++                        signal(Some(Signal::SIGTERM))?;
++                        let start = Instant::now();
++                        while start.elapsed() < GRACE {
++                            if matches!(killpg(group, None), Err(Errno::ESRCH)) {
++                                break;
++                            }
++                            std::thread::sleep(Duration::from_millis(10));
+                         }
+-                        std::thread::sleep(Duration::from_millis(10));
++                        // Finish escalation while the unreaped leader still reserves its PID.
++                        signal(Some(Signal::SIGKILL))?;
+                     }
+-                    // Always complete escalation, even if the leader already exited.
+-                    signal(Some(Signal::SIGKILL))?;
+                 }
++                // A later verification failure may cause Drop to retry stop().
++                // Once reaping is permitted, it must never signal this group ID again.
++                self.group_signals_finished = true;
+             }
+             let start = Instant::now();
+             loop {
 diff --git a/tests/app.rs b/tests/app.rs
 --- a/tests/app.rs
 +++ b/tests/app.rs
@@ -4599,4 +6479,423 @@ diff --git a/tests/library.rs b/tests/library.rs
 +        "pub mod port;\n"
 +    );
 +    std::fs::remove_dir_all(repo).unwrap();
++}
+diff --git a/tests/support/app_replay.rs b/tests/support/app_replay.rs
+--- /dev/null
++++ b/tests/support/app_replay.rs
+@@ -0,0 +1,319 @@
++use super::*;
++use crate::app::{Failure, Problem, ReplayOutcome};
++use serde_json::{Value, json};
++
++struct TestDirectory(PathBuf);
++
++impl TestDirectory {
++    fn new() -> Self {
++        Self(crate::app::temp_dir("fixture-contract").unwrap())
++    }
++
++    fn path(&self) -> &Path {
++        &self.0
++    }
++}
++
++impl Drop for TestDirectory {
++    fn drop(&mut self) {
++        if let Err(error) = std::fs::remove_dir_all(&self.0) {
++            eprintln!(
++                "removing owned replay fixture {}: {error}",
++                self.0.display()
++            );
++            if !std::thread::panicking() {
++                panic!("replay fixture cleanup failed");
++            }
++        }
++    }
++}
++
++struct Fixture {
++    root: TestDirectory,
++    contract: Value,
++}
++
++#[test]
++fn driver_completion_preserves_observed_nonzero_status_and_refuses_operational_failures() {
++    let root = TestDirectory::new();
++    assert!(completed(root.path(), Some(1)).is_err());
++    let receipt = root.path().join("driver-result.json");
++    for code in [Some(0), Some(1), Some(7), None] {
++        std::fs::write(
++            &receipt,
++            serde_json::to_vec(&json!({
++                "schema":"rust-anything/fixture-result@1", "code":code,
++            }))
++            .unwrap(),
++        )
++        .unwrap();
++        assert!(completed(root.path(), code).is_ok());
++        assert!(completed(root.path(), Some(99)).is_err());
++    }
++    for invalid in [
++        b"{".as_slice(),
++        b"{\"schema\":\"rust-anything/fixture-result@1\",\"code\":1,\"error\":true}",
++        b"{\"schema\":\"other\",\"code\":1}",
++        b"{\"schema\":\"rust-anything/fixture-result@1\",\"code\":\"1\"}",
++    ] {
++        std::fs::write(&receipt, invalid).unwrap();
++        assert!(completed(root.path(), Some(1)).is_err());
++    }
++}
++
++#[test]
++fn selected_relative_executable_uses_the_repository_and_preserves_absolute_paths() {
++    let root = TestDirectory::new();
++    std::fs::create_dir(root.path().join("bin")).unwrap();
++    let target = root.path().join("bin/native");
++    std::fs::write(&target, b"executable fixture\n").unwrap();
++    let actual = target.canonicalize().unwrap();
++    assert_eq!(
++        selected_executable(root.path(), "bin/native").unwrap(),
++        actual
++    );
++    assert_eq!(
++        selected_executable(Path::new("/unrelated"), target.to_str().unwrap()).unwrap(),
++        actual
++    );
++    assert!(selected_executable(root.path(), "bin/missing").is_err());
++    assert!(selected_executable(root.path(), "bin").is_err());
++}
++
++#[test]
++#[cfg(unix)]
++fn missing_repository_executable_cannot_select_a_conflicting_caller_path() {
++    let caller = std::env::current_dir().unwrap().canonicalize().unwrap();
++    let root = TestDirectory::new();
++    let target = root.path().join("native");
++    std::fs::write(&target, b"caller executable fixture\n").unwrap();
++    let target = target.canonicalize().unwrap();
++    let from: Vec<_> = caller.components().collect();
++    let to: Vec<_> = target.components().collect();
++    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
++    let mut relative = PathBuf::new();
++    for _ in common..from.len() {
++        relative.push("..");
++    }
++    for component in &to[common..] {
++        relative.push(component.as_os_str());
++    }
++    assert_eq!(caller.join(&relative).canonicalize().unwrap(), target);
++    let mut repo = root.path().join("selected");
++    for _ in 0..from.len() + 2 {
++        repo.push("nested");
++    }
++    std::fs::create_dir_all(&repo).unwrap();
++    assert!(!repo.join(&relative).exists());
++    assert!(selected_executable(&repo, relative.to_str().unwrap()).is_err());
++}
++
++impl Fixture {
++    fn new() -> Self {
++        let root = TestDirectory::new();
++        let app = root.path().join("rust/app");
++        for name in ["examples", "tests", "replay"] {
++            std::fs::create_dir_all(app.join(name)).unwrap();
++        }
++        let sources = ["examples/driver.rs", "tests/app_cases.rs"];
++        for source in sources {
++            std::fs::write(app.join(source), b"fixture source\n").unwrap();
++        }
++        std::fs::create_dir_all(root.path().join("rust/app-cases")).unwrap();
++        std::fs::write(root.path().join("rust/app-cases/a.toml"), b"case bytes\n").unwrap();
++        let approvals = serde_json::to_vec(&json!([{
++            "case":"approved", "args":["inspect"], "reason":"approved data behavior",
++            "problems":[{"field":"stdout", "detail":"exact difference\n"}]
++        }]))
++        .unwrap();
++        std::fs::write(app.join("replay/approvals.json"), &approvals).unwrap();
++        let contract = json!({
++            "schema":SCHEMA, "driver":"driver", "persistent_test":"tests/app_cases.rs",
++            "sources": sources.into_iter().map(|name| (name.to_string(), hash(b"fixture source\n"))).collect::<BTreeMap<_,_>>(),
++            "approvals":{"path":"replay/approvals.json", "sha256":hash(&approvals)},
++            "corpus_sha256":corpus_hash(root.path()).unwrap(), "cases":2, "approved":1,
++            "original_aliases":["bin/original"]
++        });
++        let fixture = Self { root, contract };
++        fixture.write();
++        fixture
++    }
++
++    fn write(&self) {
++        std::fs::write(
++            self.root.path().join("rust/app").join(FILE),
++            serde_json::to_vec(&self.contract).unwrap(),
++        )
++        .unwrap();
++    }
++
++    fn replay(&self) -> ReplayOutcome {
++        ReplayOutcome {
++            build: vec!["selected binary".into()],
++            passed: 1,
++            total: 2,
++            skipped: 0,
++            failures: vec![Failure {
++                case: "approved".into(),
++                args: vec!["inspect".into()],
++                problems: vec![Problem {
++                    field: "stdout".into(),
++                    detail: "exact difference\n".into(),
++                }],
++            }],
++            fallback: None,
++            report: self.root.path().join("report.md"),
++        }
++    }
++}
++
++#[test]
++fn exact_approval_produces_a_separate_receipt_without_rewriting_failures() {
++    let fixture = Fixture::new();
++    let replay = fixture.replay();
++    let before = serde_json::to_vec(&replay).unwrap();
++    let receipt = acceptance(fixture.root.path(), &replay).unwrap().unwrap();
++    assert_eq!(receipt.raw_passed, 1);
++    assert_eq!(receipt.accepted, ["approved"]);
++    assert_eq!(receipt.total, 2);
++    assert!(fully_accepted(fixture.root.path(), &replay).unwrap());
++    assert_eq!(serde_json::to_vec(&replay).unwrap(), before);
++}
++
++#[test]
++fn approval_matching_refuses_changed_arguments_problems_and_case_names() {
++    let fixture = Fixture::new();
++    for mutation in 0..5 {
++        let mut replay = fixture.replay();
++        let failure = &mut replay.failures[0];
++        match mutation {
++            0 => failure.case = "another".into(),
++            1 => failure.args.push("--extra".into()),
++            2 => failure.problems[0].field = "stderr".into(),
++            3 => failure.problems[0].detail.push('x'),
++            _ => failure.problems.push(Problem {
++                field: "status".into(),
++                detail: "changed\n".into(),
++            }),
++        }
++        assert!(
++            acceptance(fixture.root.path(), &replay).is_err(),
++            "mutation {mutation}"
++        );
++    }
++}
++
++#[test]
++fn empty_skipped_duplicate_and_stale_accounting_cannot_pass() {
++    let fixture = Fixture::new();
++    for mutation in 0..5 {
++        let mut replay = fixture.replay();
++        match mutation {
++            0 => replay.skipped = 1,
++            1 => replay.total = 0,
++            2 => replay.passed = 0,
++            3 => {
++                replay.failures.clear();
++                replay.passed = 2;
++            }
++            _ => {
++                replay
++                    .failures
++                    .push(Fixture::new().replay().failures.remove(0));
++                replay.passed = 0;
++            }
++        }
++        assert!(
++            acceptance(fixture.root.path(), &replay).is_err(),
++            "mutation {mutation}"
++        );
++    }
++}
++
++#[test]
++fn source_approval_and_corpus_bytes_are_immutable_but_reports_are_not_inputs() {
++    for path in [
++        "rust/app/examples/driver.rs",
++        "rust/app/replay/approvals.json",
++        "rust/app-cases/a.toml",
++    ] {
++        let fixture = Fixture::new();
++        std::fs::write(fixture.root.path().join(path), b"changed\n").unwrap();
++        assert!(load(fixture.root.path()).is_err(), "{path}");
++    }
++    let fixture = Fixture::new();
++    std::fs::write(
++        fixture
++            .root
++            .path()
++            .join("rust/app-cases")
++            .join(crate::app::REPORT_FILE),
++        "mutable diagnostic",
++    )
++    .unwrap();
++    assert!(load(fixture.root.path()).unwrap().is_some());
++    std::fs::write(
++        fixture.root.path().join("rust/app-cases/extra"),
++        "unrecorded",
++    )
++    .unwrap();
++    assert!(load(fixture.root.path()).is_err());
++}
++
++#[test]
++fn invalid_contracts_and_unbound_sources_are_refused() {
++    for (field, value) in [
++        ("schema", json!("unsupported")),
++        ("driver", json!("../outside")),
++        ("persistent_test", json!("tests/other.rs")),
++        ("cases", json!(0)),
++        ("approved", json!(3)),
++        ("original_aliases", json!(["../original"])),
++        ("unknown", json!(true)),
++        ("sources", json!({})),
++    ] {
++        let mut fixture = Fixture::new();
++        fixture.contract[field] = value;
++        fixture.write();
++        assert!(load(fixture.root.path()).is_err(), "{field}");
++    }
++}
++
++#[cfg(unix)]
++#[test]
++fn symlinks_cannot_replace_bound_inputs() {
++    use std::os::unix::fs::symlink;
++    for name in ["examples/driver.rs", FILE] {
++        let fixture = Fixture::new();
++        let path = fixture.root.path().join("rust/app").join(name);
++        let saved = path.with_extension("saved");
++        std::fs::rename(&path, &saved).unwrap();
++        symlink(&saved, &path).unwrap();
++        assert!(load(fixture.root.path()).is_err(), "{name}");
++    }
++    let fixture = Fixture::new();
++    symlink(
++        fixture.root.path().join("rust/app-cases/a.toml"),
++        fixture.root.path().join("rust/app-cases/alias"),
++    )
++    .unwrap();
++    assert!(load(fixture.root.path()).is_err());
++}
++
++#[test]
++fn ordinary_apps_keep_the_complete_unskipped_replay_requirement() {
++    let fixture = Fixture::new();
++    std::fs::remove_file(fixture.root.path().join("rust/app").join(FILE)).unwrap();
++    let mut replay = fixture.replay();
++    assert!(acceptance(fixture.root.path(), &replay).unwrap().is_none());
++    assert!(!fully_accepted(fixture.root.path(), &replay).unwrap());
++    replay.failures.clear();
++    replay.passed = replay.total;
++    assert!(fully_accepted(fixture.root.path(), &replay).unwrap());
++    replay.skipped = 1;
++    assert!(!fully_accepted(fixture.root.path(), &replay).unwrap());
++    replay.skipped = 0;
++    replay.total = 0;
++    replay.passed = 0;
++    assert!(!fully_accepted(fixture.root.path(), &replay).unwrap());
++}
+diff --git a/tests/support/process_owned.rs b/tests/support/process_owned.rs
+--- a/tests/support/process_owned.rs
++++ b/tests/support/process_owned.rs
+@@ -142,3 +142,92 @@
+     assert!(started.elapsed() < Duration::from_secs(3));
+     assert!(cleanup_failed());
+ }
++
++#[cfg(unix)]
++struct WaitableChild(std::process::Child);
++
++#[cfg(unix)]
++impl Drop for WaitableChild {
++    fn drop(&mut self) {
++        let kill = self.0.kill();
++        let reap = self.0.wait();
++        if kill
++            .as_ref()
++            .is_err_and(|error| error.kind() != std::io::ErrorKind::InvalidInput)
++            || reap.is_err()
++        {
++            crate::process_child::mark_cleanup_failed();
++            eprintln!("waitable test child cleanup failed: kill={kill:?}; reap={reap:?}");
++            if !std::thread::panicking() {
++                panic!("waitable test child cleanup failed");
++            }
++        }
++    }
++}
++
++#[cfg(unix)]
++#[test]
++fn a_running_child_can_be_observed_without_blocking_or_reaping() {
++    let child = WaitableChild(Command::new("sleep").arg("30").spawn().unwrap());
++    let started = Instant::now();
++    assert!(
++        crate::process_child::peek_status(&child.0)
++            .unwrap()
++            .is_none()
++    );
++    assert!(started.elapsed() < Duration::from_secs(1));
++}
++
++#[cfg(unix)]
++#[test]
++fn nonreaping_observation_preserves_real_exit_and_signal_status() {
++    use std::os::unix::process::ExitStatusExt as _;
++    for script in ["exit 255", "kill -TERM $$", "ulimit -c 0; kill -ABRT $$"] {
++        let mut child = WaitableChild(Command::new("sh").args(["-c", script]).spawn().unwrap());
++        let started = Instant::now();
++        let observed = loop {
++            if let Some(status) = crate::process_child::peek_status(&child.0).unwrap() {
++                break status;
++            }
++            assert!(started.elapsed() < Duration::from_secs(2));
++            std::thread::sleep(Duration::from_millis(2));
++        };
++        // A second waitid must still see a waitable child, rather than ECHILD.
++        let repeated = crate::process_child::peek_status(&child.0)
++            .unwrap()
++            .unwrap();
++        assert_eq!(observed.into_raw(), repeated.into_raw());
++        assert_eq!(observed.into_raw(), child.0.wait().unwrap().into_raw());
++    }
++}
++
++#[cfg(unix)]
++#[test]
++fn owned_try_wait_keeps_the_leader_waitable_until_group_cleanup() {
++    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
++    let mut command = Command::new("sh");
++    command
++        .args(["-c", "printf '%s\\n' \"$$\"; exit 31"])
++        .stdout(Stdio::piped());
++    let mut child = Child::spawn(&mut command).unwrap();
++    let bytes = join_pipe(drain(child.stdout()), "leader PID").unwrap();
++    let pid = Pid::from_raw(std::str::from_utf8(&bytes).unwrap().trim().parse().unwrap()).unwrap();
++    let started = Instant::now();
++    let status = loop {
++        if let Some(status) = child.try_wait().unwrap() {
++            break status;
++        }
++        assert!(started.elapsed() < Duration::from_secs(2));
++        std::thread::sleep(Duration::from_millis(2));
++    };
++    assert_eq!(status.code(), Some(31));
++    let still_waitable = waitid(
++        WaitId::Pid(pid),
++        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
++    )
++    .unwrap()
++    .unwrap();
++    assert_eq!(still_waitable.exit_status(), Some(31));
++    child.stop().unwrap();
++    assert_eq!(child.try_wait().unwrap().unwrap().code(), Some(31));
 +}

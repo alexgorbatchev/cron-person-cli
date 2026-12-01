@@ -1,0 +1,256 @@
+[
+  {
+    "case": "hook-export-bash-corrupt-store-agent-0",
+    "args": [
+      "hook",
+      "export",
+      "bash"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library JSON diagnostics for authorization data. Original recording remains unchanged."
+  },
+  {
+    "case": "hook-export-bash-corrupt-store-agent-1",
+    "args": [
+      "hook",
+      "export",
+      "bash"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library JSON diagnostics for authorization data. Original recording remains unchanged."
+  },
+  {
+    "case": "allow-cwd-corrupt-store-agent-0",
+    "args": [
+      "allow",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "allow-cwd-corrupt-store-agent-1",
+    "args": [
+      "allow",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "deny-cwd-corrupt-store-agent-0",
+    "args": [
+      "deny",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "deny-cwd-corrupt-store-agent-1",
+    "args": [
+      "deny",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "dir-status-cwd-corrupt-store-agent-0",
+    "args": [
+      "dir",
+      "status",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "dir-status-cwd-corrupt-store-agent-1",
+    "args": [
+      "dir",
+      "status",
+      "."
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "status-corrupt-store-agent-0",
+    "args": [
+      "status"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "status-corrupt-store-agent-1",
+    "args": [
+      "status"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "task-list-corrupt-store-agent-0",
+    "args": [
+      "task",
+      "list"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "task-list-corrupt-store-agent-1",
+    "args": [
+      "task",
+      "list"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "crontab-show-corrupt-store-agent-0",
+    "args": [
+      "crontab",
+      "show"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "crontab-show-corrupt-store-agent-1",
+    "args": [
+      "crontab",
+      "show"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "crontab-sync-corrupt-store-agent-0",
+    "args": [
+      "crontab",
+      "sync"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "crontab-sync-corrupt-store-agent-1",
+    "args": [
+      "crontab",
+      "sync"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data."
+  },
+  {
+    "case": "task-history-corrupt-store-agent-0",
+    "args": [
+      "task",
+      "history"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ [ERROR] loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data; history records and timestamps retain exact compatibility."
+  },
+  {
+    "case": "task-history-corrupt-store-agent-1",
+    "args": [
+      "task",
+      "history"
+    ],
+    "problems": [
+      {
+        "field": "stderr",
+        "detail": "- ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: invalid character 'o' in literal null (expecting 'u')\n+ ERR: loading store from [CWD]/fixture/state/cron-person/allowed.json: expected ident at line 1 column 2\n"
+      }
+    ],
+    "reason": "ADR-011 accepts Rust library diagnostics only for authorization JSON data; history records and timestamps retain exact compatibility."
+  }
+]

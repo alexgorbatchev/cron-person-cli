@@ -1,0 +1,22 @@
+{
+  "schema": "rust-anything/application-replay@1",
+  "driver": "recorded_cli",
+  "persistent_test": "tests/app_cases.rs",
+  "sources": {
+    "examples/recorded_cli.rs": "8d0bc2a43a64dad59583c7d12f8c016f800c51c2e54745851b93fd9eb7bb42b4",
+    "tests/app_cases.rs": "baf351fe9253aef3b5f8ed76014c7147fd922ac248750b5e0bdbd3642434a26d",
+    "tests/fixture_protocol.rs": "84978005dba49c54ff9a795a8d55cd1b2a6eb074e374a2f4f8a6ebbf788ec7c3",
+    "tests/support/fixture.rs": "ce772de146bd558dc2716c76ca5d9d4206534a07b8db1077a2b2e33b57c75caa",
+    "tests/support/replay.rs": "855903d279b816bd2e09db4fa21d11f9bc7808f135406629209ae3e66db263a9"
+  },
+  "approvals": {
+    "path": "replay/known-diffs.json",
+    "sha256": "070b1a941d540bc0fcc202e93b5424b7388c89a8cd9723a7d9b12bcadab68950"
+  },
+  "corpus_sha256": "4894f7e9c6c23de0e0844f4d09664e1fcf3154ee1facbfc5d8d7157f63169fa2",
+  "cases": 556,
+  "approved": 18,
+  "original_aliases": [
+    "bin/cron-person-go-reference"
+  ]
+}

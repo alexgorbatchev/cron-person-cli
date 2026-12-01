@@ -33,7 +33,10 @@ class NativeControllerTests(unittest.TestCase):
     def test_only_explicit_empty_suites_can_have_zero_executed_cases(self):
         counts = NATIVE.test_counts(b"test result: ok. 0 passed; 0 failed; 0 ignored;\n", True)
         self.assertEqual(counts["passed"], 0)
-        self.assertEqual(set(NATIVE.WINDOWS_EMPTY), {"history", "crontab"})
+        self.assertEqual(set(NATIVE.WINDOWS_EMPTY), {"history", "crontab", "app_cases"})
+        for host in ("linux", "darwin"):
+            self.assertEqual(NATIVE.suite_contract("app_cases", host), (None, None))
+        self.assertIsNotNone(NATIVE.suite_contract("app_cases", "windows")[0])
 
     def test_windows_crontab_requires_all_three_real_cli_cases(self):
         empty, expected = NATIVE.suite_contract("crontab_windows", "windows")
