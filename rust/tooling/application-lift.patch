@@ -4320,7 +4320,7 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        assert_eq!(doc["lib"]["path"].as_str(), Some("src/entry.rs"));
 +        assert!(doc["features"].get("bridge").is_none());
 +        assert_eq!(doc["features"]["default"].as_array().unwrap().len(), 1);
-+        assert!(doc["bin"].as_array_of_tables().unwrap().is_empty());
++        assert!(doc.get("bin").is_none());
 +        let root = std::fs::read_to_string(fixture.0.join("src/entry.rs")).unwrap();
 +        assert!(root.contains("pub mod port;"));
 +        assert!(root.contains("#[cfg(windows)]\nmod windows;"));
