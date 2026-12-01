@@ -1,5 +1,8 @@
 //! Genuine task-run subprocess and PTY contracts; no reference-free acceptance.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use history_rs::history::{self, Filter, Run};
 use std::{
     ffi::{OsStr, OsString},
@@ -22,8 +25,6 @@ struct Fixture {
     store: PathBuf,
     config: PathBuf,
     fallback: PathBuf,
-    #[cfg(windows)]
-    go_reference: PathBuf,
 }
 
 impl Fixture {
@@ -38,15 +39,6 @@ impl Fixture {
             "# hermetic ancestor boundary\n",
         )?;
         fs::write(dir.join(".cronrc"), "VALUE=from-file\n@daily true\n")?;
-        #[cfg(windows)]
-        let go_reference = {
-            // Go resolves its os.Executable() through PATHEXT when starting
-            // the recorder. Give the supplied reference an executable suffix
-            // without changing that shared binary or substituting its bytes.
-            let path = root.path().join("cron-person-go-reference.exe");
-            fs::copy(Self::binary(false), &path)?;
-            path
-        };
         let fixture = Self {
             store: root.path().join("state/allowed.json"),
             config: root.path().join("config.json"),
@@ -55,8 +47,6 @@ impl Fixture {
             #[cfg(unix)]
             retain: std::cell::Cell::new(false),
             dir,
-            #[cfg(windows)]
-            go_reference,
         };
         Store::new(&fixture.store)
             .and_then(|s| s.allow(&fixture.dir))
@@ -68,20 +58,11 @@ impl Fixture {
         if native {
             env!("CARGO_BIN_EXE_cron-person").into()
         } else {
-            std::env::var_os("ATTACHMENT_GO_REFERENCE")
-                .or_else(|| std::env::var_os("EXECUTION_GO_REFERENCE"))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
-                })
+            native_support::reference()
         }
     }
 
     fn program(&self, native: bool) -> PathBuf {
-        #[cfg(windows)]
-        if !native {
-            return self.go_reference.clone();
-        }
         Self::binary(native)
     }
 
@@ -110,6 +91,7 @@ impl Fixture {
             .env("RELEASE", self.root.path().join("release"))
             .env_remove("RUST_ANYTHING_UNIT_ATTACHMENT")
             .env_remove("RUST_ANYTHING_UNIT_TASK_RUN");
+        native_support::forbid_fallback(&mut command, &self.fallback);
         command
     }
 
@@ -161,7 +143,7 @@ impl Fixture {
     }
     fn no_fallback(&self) -> io::Result<()> {
         assert!(
-            fs::read(&self.fallback)?.is_empty(),
+            native_support::receipt_is_empty(&self.fallback)?,
             "task run used the Go fallback"
         );
         Ok(())
@@ -1236,6 +1218,7 @@ mod windows {
             .env_remove("RUST_ANYTHING_UNIT_EXECUTION")
             .env_remove("RUST_ANYTHING_UNIT_EXEC")
             .env_remove("RUST_ANYTHING_UNIT_DASHBOARD");
+        native_support::forbid_fallback(&mut command, &fixture.fallback);
         command
     }
 
@@ -1840,13 +1823,29 @@ mod terminal {
         process.note("wait queued terminal echo")?;
         let deadline = Instant::now() + DEADLINE;
         loop {
-            let mut queued: libc::c_int = 0;
-            // SAFETY: FIONREAD initializes one int for the still-owned master.
-            if unsafe { libc::ioctl(pty.master.as_raw_fd(), libc::FIONREAD, &mut queued) } == -1 {
-                return Err(io::Error::last_os_error());
+            // Darwin's FIONREAD counts slave input, which the shell may already
+            // have consumed. Master read readiness observes the real echo queue
+            // without draining the bytes that cleanup must preserve.
+            let mut readiness = libc::pollfd {
+                fd: pty.master.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: poll receives one initialized entry for the owned master.
+            if unsafe { libc::poll(&mut readiness, 1, 0) } == -1 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
             }
-            if queued > 0 {
+            if readiness.revents & libc::POLLIN != 0 {
                 break;
+            }
+            if readiness.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                return Err(io::Error::other(
+                    "owned PTY closed before queuing terminal echo",
+                ));
             }
             if Instant::now() >= deadline {
                 fixture.retain.set(true);

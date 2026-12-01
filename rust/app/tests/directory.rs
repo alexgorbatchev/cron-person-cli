@@ -1,3 +1,6 @@
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     ffi::OsStr,
     fs, io,
@@ -50,13 +53,13 @@ impl Fixture {
             .env("RUST_ANYTHING_FALLBACK_LOG", &self.log)
             .env_remove("RUST_ANYTHING_UNIT_STORE")
             .stdin(Stdio::null());
+        native_support::forbid_fallback(&mut command, &self.log);
         command
     }
 
     fn compare(&self, args: &[&OsStr], agent: &str, native: bool) -> io::Result<Output> {
         fs::write(&self.log, "")?;
-        let original =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+        let original = native_support::reference();
         let expected = self.command(&original, args, agent).output()?;
         let actual = self
             .command(Path::new(env!("CARGO_BIN_EXE_cron-person")), args, agent)
@@ -64,7 +67,11 @@ impl Fixture {
         assert_eq!(actual.status, expected.status, "{args:?}");
         assert_eq!(actual.stdout, expected.stdout, "{args:?}");
         assert_eq!(actual.stderr, expected.stderr, "{args:?}");
-        assert_eq!(fs::read(&self.log)?.is_empty(), native, "{args:?}");
+        assert_eq!(
+            native_support::receipt_is_empty(&self.log)?,
+            native,
+            "{args:?}"
+        );
         Ok(actual)
     }
 }
@@ -150,8 +157,7 @@ fn discovery_flags_and_metadata_forms_keep_the_native_contract() -> io::Result<(
     let child = f.project.join("nested");
     fs::create_dir(&child)?;
     for operation in ["check", "status", "allow", "deny"] {
-        let original =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+        let original = native_support::reference();
         let values = args(&["dir", operation]);
         let expected = f
             .command(&original, &values, "0")
@@ -259,12 +265,12 @@ fn dash_prefixed_path_errors_and_global_flags_are_native() -> io::Result<()> {
 }
 
 #[test]
-fn directory_kill_switch_runs_the_original() -> io::Result<()> {
+fn directory_argument_boundaries_are_native() -> io::Result<()> {
     let f = Fixture::new()?;
     let target = f.project.join("-dir");
     fs::create_dir(&target)?;
     fs::write(target.join(".cronrc"), CRON)?;
-    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+    let original = native_support::reference();
     for values in [
         vec!["dir", "check"],
         vec!["dir", "check", "--", "-dir"],
@@ -276,12 +282,11 @@ fn directory_kill_switch_runs_the_original() -> io::Result<()> {
         let expected = f.command(&original, &values, "1").output()?;
         let actual = f
             .command(Path::new(env!("CARGO_BIN_EXE_cron-person")), &values, "1")
-            .env("RUST_ANYTHING_UNIT_STORE", "original")
             .output()?;
         assert_eq!(actual.stdout, expected.stdout);
         assert_eq!(actual.stderr, expected.stderr);
         assert_eq!(actual.status, expected.status);
-        assert!(!fs::read(&f.log)?.is_empty());
+        assert!(native_support::receipt_is_empty(&f.log)?);
     }
     assert!(f.root.path().exists());
     Ok(())
@@ -343,7 +348,7 @@ fn stdout_failures_preserve_exit_and_sigpipe() -> io::Result<()> {
         unix::{net::UnixStream, process::ExitStatusExt},
     };
     let f = Fixture::new()?;
-    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+    let original = native_support::reference();
     for binary in [
         original.as_path(),
         Path::new(env!("CARGO_BIN_EXE_cron-person")),

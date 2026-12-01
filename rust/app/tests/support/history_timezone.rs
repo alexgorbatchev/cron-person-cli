@@ -15,13 +15,11 @@ use std::{
 #[path = "history_tzif.rs"]
 mod tzif;
 
+#[path = "native.rs"]
+mod native_support;
+
 fn oracle() -> PathBuf {
-    std::env::var_os("HISTORY_TIMEZONE_GO_REFERENCE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../bin/cron-person-timezone-go-reference")
-        })
+    native_support::external_reference("HISTORY_TIMEZONE_GO_REFERENCE")
 }
 
 fn original(

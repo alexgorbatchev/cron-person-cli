@@ -1,6 +1,9 @@
 //! Native history application contracts shared by every supported host.
 //! Compare the actual Go CLI on every host, including Windows Local rendering.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use history_rs::history::{self, Recording, Run, StartOptions, TaskError, Time};
 use std::{
     ffi::OsStr,
@@ -40,11 +43,7 @@ impl Fixture {
         fs::create_dir_all(&other)?;
         fs::write(home.join(".cronrc"), "# fixture boundary\n")?;
         fs::write(other.join(".cronrc"), "# fixture boundary\n")?;
-        let original = std::env::var_os("HISTORY_GO_REFERENCE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
-            });
+        let original = native_support::reference();
         if !original.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
@@ -112,7 +111,7 @@ impl Fixture {
 
     fn no_fallback(&self) -> io::Result<()> {
         assert!(
-            fs::read(&self.fallback)?.is_empty(),
+            native_support::receipt_is_empty(&self.fallback)?,
             "native history/log invoked the original"
         );
         Ok(())

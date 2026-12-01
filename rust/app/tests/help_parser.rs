@@ -1,6 +1,9 @@
 //! Source-level front-door contracts plus an opt-in executable comparison.
 //! Operational passthrough tests parse arguments; they never execute a task.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 #[allow(dead_code)]
 #[path = "../src/cli.rs"]
 mod cli;
@@ -734,15 +737,15 @@ fn execute(
     if let Some(fallback) = fallback {
         std::fs::write(fallback, "")?;
         command.env("RUST_ANYTHING_FALLBACK_LOG", fallback);
+        native_support::forbid_fallback(&mut command, fallback);
     }
     command.output()
 }
 
 #[test]
-#[ignore = "requires integrated Rust dispatch and current source-fingerprinted CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires integrated Rust dispatch and current source-fingerprinted CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_native_help_flag_matrix() -> io::Result<()> {
-    let go =
-        PathBuf::from(std::env::var_os("CRON_PERSON_GO_REFERENCE").expect("current Go reference"));
+    let go = native_support::reference();
     let rust = PathBuf::from(env!("CARGO_BIN_EXE_cron-person"));
     let fixture = tempfile::tempdir()?;
     let fallback = fixture.path().join("fallback");
@@ -860,11 +863,10 @@ fn current_go_native_help_flag_matrix() -> io::Result<()> {
                 actual.stderr, expected.stderr,
                 "stderr {argv:?}, agent={agent}"
             );
-            match std::fs::read(&fallback) {
-                Ok(bytes) => assert!(bytes.is_empty(), "fallback for {argv:?}: {bytes:?}"),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
+            assert!(
+                native_support::receipt_is_empty(&fallback)?,
+                "fallback for {argv:?}"
+            );
         }
     }
     Ok(())
@@ -937,12 +939,11 @@ fn operational_matrix(id: &str) -> Vec<Vec<OsString>> {
 }
 
 #[test]
-#[ignore = "requires integrated operational_matches front door and source-fingerprinted CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires integrated operational_matches front door and source-fingerprinted CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_native_operational_parser_matrix() -> io::Result<()> {
     use std::fs;
 
-    let go =
-        PathBuf::from(std::env::var_os("CRON_PERSON_GO_REFERENCE").expect("current Go reference"));
+    let go = native_support::reference();
     let rust = PathBuf::from(env!("CARGO_BIN_EXE_cron-person"));
     let fixture = tempfile::Builder::new()
         .prefix("operational-parser-")
@@ -1017,7 +1018,9 @@ fn current_go_native_operational_parser_matrix() -> io::Result<()> {
             let mut results = Vec::new();
             for binary in [&go, &rust] {
                 fs::write(&fallback, "")?;
-                let result = Command::new(binary)
+                let mut command = Command::new(binary);
+                native_support::forbid_fallback(&mut command, &fallback);
+                let result = command
                     .arg("--store")
                     .arg(&store)
                     .arg("--config")
@@ -1053,7 +1056,7 @@ fn current_go_native_operational_parser_matrix() -> io::Result<()> {
                 "stderr {argv:?}, agent={agent}"
             );
             assert!(
-                fs::read(&fallback)?.is_empty(),
+                native_support::receipt_is_empty(&fallback)?,
                 "operational parser fallback {argv:?}, agent={agent}"
             );
         }

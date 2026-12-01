@@ -1,3 +1,6 @@
+#[path = "support/native.rs"]
+mod native_support;
+
 #[path = "../build_version.rs"]
 mod build_version;
 
@@ -87,7 +90,7 @@ fn final_executable_identity_matches_version_and_status_without_go() {
             .starts_with(format!("version: {version}\n").as_bytes())
     );
     assert!(output.stderr.is_empty(), "{output:?}");
-    assert!(fs::read(&fallback).expect("fallback receipt").is_empty());
+    assert!(native_support::receipt_is_empty(&fallback).expect("fallback receipt"));
 
     let bytes = fs::read(executable).expect("final linked native executable");
     let identity = format!(

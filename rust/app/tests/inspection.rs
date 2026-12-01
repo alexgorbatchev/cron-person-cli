@@ -1,3 +1,6 @@
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     ffi::OsStr,
     fs, io,
@@ -32,11 +35,7 @@ impl Fixture {
     }
 
     fn command(&self, native: bool, args: &[&OsStr], agent: &str) -> Command {
-        let original = std::env::var_os("HISTORY_GO_REFERENCE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
-            });
+        let original = native_support::reference();
         let mut command = Command::new(if native {
             Path::new(env!("CARGO_BIN_EXE_cron-person"))
         } else {
@@ -56,6 +55,7 @@ impl Fixture {
             .env("RUST_ANYTHING_FALLBACK_LOG", &self.log)
             .env_remove("RUST_ANYTHING_UNIT_INSPECTION")
             .stdin(Stdio::null());
+        native_support::forbid_fallback(&mut command, &self.log);
         command
     }
 
@@ -66,7 +66,11 @@ impl Fixture {
         assert_eq!(actual.status, expected.status, "{args:?}");
         assert_eq!(actual.stdout, expected.stdout, "{args:?}");
         assert_eq!(actual.stderr, expected.stderr, "{args:?}");
-        assert_eq!(fs::read(&self.log)?.is_empty(), native, "{args:?}");
+        assert_eq!(
+            native_support::receipt_is_empty(&self.log)?,
+            native,
+            "{args:?}"
+        );
         Ok(actual)
     }
 
@@ -178,7 +182,7 @@ fn configuration_states_and_error_precedence_match_the_original() -> io::Result<
 }
 
 #[test]
-fn empty_stores_metadata_errors_and_kill_switch_are_explicit() -> io::Result<()> {
+fn empty_stores_metadata_errors_and_native_selection_are_explicit() -> io::Result<()> {
     let f = Fixture::new()?;
     for agent in ["0", "1"] {
         f.compare(&args(&["status"]), agent, true)?;
@@ -196,14 +200,11 @@ fn empty_stores_metadata_errors_and_kill_switch_are_explicit() -> io::Result<()>
         for values in [vec!["status"], vec!["task", "list"]] {
             let expected = f.command(false, &args(&values), agent).output()?;
             fs::write(&f.log, "")?;
-            let actual = f
-                .command(true, &args(&values), agent)
-                .env("RUST_ANYTHING_UNIT_INSPECTION", "original")
-                .output()?;
+            let actual = f.command(true, &args(&values), agent).output()?;
             assert_eq!(actual.stdout, expected.stdout);
             assert_eq!(actual.stderr, expected.stderr);
             assert_eq!(actual.status, expected.status);
-            assert!(!fs::read(&f.log)?.is_empty());
+            assert!(native_support::receipt_is_empty(&f.log)?);
         }
     }
     Ok(())
@@ -227,7 +228,7 @@ fn history_and_log_require_native_execution_on_every_host() -> io::Result<()> {
             assert_eq!(actual.stdout, expected.stdout);
             assert_eq!(actual.stderr, expected.stderr);
             assert!(
-                fs::read(&f.log)?.is_empty(),
+                native_support::receipt_is_empty(&f.log)?,
                 "history/log must stay native on Windows too"
             );
         }

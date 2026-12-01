@@ -79,8 +79,11 @@ def qualify(evidence, tool):
                       "history_build": history_build, "timezone_oracle": timezone_oracle,
                       "go_build_info": run.command("go-build-info", ["go", "version", "-m", reference]).decode()}
         (run.state / "go-reference.json").write_text(json.dumps(provenance, indent=2) + "\n")
-        for key in ("CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE", "EXECUTION_GO_REFERENCE"):
-            run.env[key] = str(reference)
+        run.env["CRON_PERSON_TEST_GO_REFERENCE"] = str(reference)
+        missing = run.state / "absent-native-go-reference"
+        if missing.exists() or missing.is_symlink():
+            raise ValueError("native fallback guard path must be absent")
+        run.env["CRON_PERSON_GO_REFERENCE"] = str(missing)
         attempt("replay-tool-identity", replay.tool_identity)
         attempt("fresh-go-cli-replay", lambda: replay.replay("fresh-go-cli-replay", reference))
         cargo = ["cargo", "--manifest-path", "rust/app/Cargo.toml"]

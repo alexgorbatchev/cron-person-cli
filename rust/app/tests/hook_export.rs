@@ -1,3 +1,6 @@
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     ffi::OsStr,
     fs, io,
@@ -56,15 +59,13 @@ impl Fixture {
             .env_remove("RUST_ANYTHING_UNIT_HOOK")
             .env_remove("RUST_ANYTHING_UNIT_HOOK_EXPORT")
             .stdin(Stdio::null());
+        native_support::forbid_fallback(&mut command, &self.log);
         command
     }
 
     fn compare(&self, args: &[&OsStr], agent: &str, native: bool) -> io::Result<Output> {
-        if self.log.exists() {
-            fs::remove_file(&self.log)?;
-        }
-        let original =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+        native_support::clear_receipt(&self.log)?;
+        let original = native_support::reference();
         let expected = self.command(&original, args, agent).output()?;
         let actual = self
             .command(Path::new(env!("CARGO_BIN_EXE_cron-person")), args, agent)
@@ -72,7 +73,11 @@ impl Fixture {
         assert_eq!(actual.status, expected.status, "{args:?}");
         assert_eq!(actual.stdout, expected.stdout, "{args:?}");
         assert_eq!(actual.stderr, expected.stderr, "{args:?}");
-        assert_eq!(fs::read(&self.log)?.is_empty(), native, "{args:?}");
+        assert_eq!(
+            native_support::receipt_is_empty(&self.log)?,
+            native,
+            "{args:?}"
+        );
         Ok(actual)
     }
 }
@@ -171,7 +176,7 @@ fn explicit_store_flags_and_read_errors_preserve_diagnostics() -> io::Result<()>
 #[test]
 fn missing_home_reports_default_store_failure() -> io::Result<()> {
     let f = Fixture::new()?;
-    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+    let original = native_support::reference();
     let mut outputs = Vec::new();
     for binary in [
         original.as_path(),
@@ -239,7 +244,7 @@ fn raw_store_filename_bytes_reach_the_process_diagnostic() -> io::Result<()> {
 #[test]
 fn removed_cwd_preserves_store_and_discovery_error_order() -> io::Result<()> {
     let f = Fixture::new()?;
-    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+    let original = native_support::reference();
     let leaf = f.project.join("removed-cwd");
     let bad_store = f.home.join("store-is-directory");
     fs::create_dir(&bad_store)?;
@@ -282,12 +287,11 @@ fn removed_cwd_preserves_store_and_discovery_error_order() -> io::Result<()> {
 }
 
 #[test]
-fn hook_export_kill_switch_preserves_original() -> io::Result<()> {
+fn hook_export_preserves_original_bytes_without_fallback() -> io::Result<()> {
     let f = Fixture::new()?;
     for key in ["RUST_ANYTHING_UNIT_HOOK", "RUST_ANYTHING_UNIT_HOOK_EXPORT"] {
         fs::write(&f.log, "")?;
-        let original =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+        let original = native_support::reference();
         let expected = f
             .command(&original, &args(&["hook", "export"]), "0")
             .output()?;
@@ -297,12 +301,12 @@ fn hook_export_kill_switch_preserves_original() -> io::Result<()> {
                 &args(&["hook", "export"]),
                 "0",
             )
-            .env(key, "original")
+            .env_remove(key)
             .output()?;
         assert_eq!(actual.status, expected.status);
         assert_eq!(actual.stdout, expected.stdout);
         assert_eq!(actual.stderr, expected.stderr);
-        assert!(!fs::read(&f.log)?.is_empty());
+        assert!(native_support::receipt_is_empty(&f.log)?);
     }
     Ok(())
 }
@@ -315,7 +319,7 @@ fn warning_write_failure_preserves_exit_and_signal() -> io::Result<()> {
         unix::{net::UnixStream, process::ExitStatusExt},
     };
     let f = Fixture::new()?;
-    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference");
+    let original = native_support::reference();
     for binary in [
         original.as_path(),
         Path::new(env!("CARGO_BIN_EXE_cron-person")),

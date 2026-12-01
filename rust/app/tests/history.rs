@@ -1,5 +1,8 @@
 #![cfg(unix)]
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use history_rs::history::{self, Run, StartOptions, Time};
 #[path = "support/history_tzif.rs"]
 mod tzif;
@@ -43,11 +46,7 @@ impl Fixture {
         if native {
             env!("CARGO_BIN_EXE_cron-person").into()
         } else {
-            std::env::var_os("HISTORY_GO_REFERENCE")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
-                })
+            native_support::reference()
         }
     }
     fn command(&self, native: bool, args: &[&OsStr], agent: &str) -> Command {
@@ -63,6 +62,7 @@ impl Fixture {
             .current_dir(&self.home)
             .stdin(Stdio::null())
             .process_group(0);
+        native_support::forbid_fallback(&mut cmd, &self.fallback);
         cmd
     }
     fn compare(&self, args: &[&OsStr], agent: &str) -> io::Result<Output> {
@@ -84,7 +84,7 @@ impl Fixture {
         assert_eq!(results[0].stdout, results[1].stdout, "{args:?}, TZ={tz:?}");
         assert_eq!(results[0].stderr, results[1].stderr, "{args:?}");
         assert!(
-            fs::read(&self.fallback)?.is_empty(),
+            native_support::receipt_is_empty(&self.fallback)?,
             "native command fell back: {args:?}"
         );
         Ok(results.pop().unwrap())
@@ -294,7 +294,7 @@ fn decoder_edge_cases_reach_history_and_log_without_changing_persisted_bytes() -
             assert_eq!(actual.status, expected.status);
             assert_eq!(actual.stdout, expected.stdout);
             assert_eq!(actual.stderr, expected.stderr);
-            assert!(fs::read(&f.fallback)?.is_empty());
+            assert!(native_support::receipt_is_empty(&f.fallback)?);
         }
     }
     for (_, path, before) in paths {
@@ -452,7 +452,7 @@ fn store_failures_and_removed_working_directory_preserve_error_order() -> io::Re
     assert_eq!(results[0].status, results[1].status);
     assert_eq!(results[0].stdout, results[1].stdout);
     assert_eq!(results[0].stderr, results[1].stderr);
-    assert!(fs::read(&f.fallback)?.is_empty());
+    assert!(native_support::receipt_is_empty(&f.fallback)?);
     Ok(())
 }
 
@@ -774,7 +774,7 @@ fn actual_live_follow_streams_appends_and_completion_and_reaps_both_clis() -> io
                 assert!(fs::read(errors)?.is_empty());
             }
             assert_eq!(fs::read(&children[0].1)?, fs::read(&children[1].1)?);
-            assert!(fs::read(&f.fallback)?.is_empty());
+            assert!(native_support::receipt_is_empty(&f.fallback)?);
         }
     }
     Ok(())
@@ -822,7 +822,7 @@ fn follow_cancellation_terminates_only_follower_and_preserves_live_recorder() ->
 }
 
 #[test]
-fn metadata_errors_operational_flags_and_kill_switch_are_explicit() -> io::Result<()> {
+fn metadata_errors_operational_flags_and_native_selection_are_explicit() -> io::Result<()> {
     let f = Fixture::new()?;
     for (values, native) in [
         (vec!["task", "history", "--help"], true),
@@ -846,19 +846,20 @@ fn metadata_errors_operational_flags_and_kill_switch_are_explicit() -> io::Resul
         assert_eq!(expected.status, actual.status);
         assert_eq!(expected.stdout, actual.stdout);
         assert_eq!(expected.stderr, actual.stderr);
-        assert_eq!(fs::read(&f.fallback)?.is_empty(), native, "{values:?}");
+        assert_eq!(
+            native_support::receipt_is_empty(&f.fallback)?,
+            native,
+            "{values:?}"
+        );
     }
     for values in [vec!["task", "history"], vec!["task", "log", ID]] {
         fs::write(&f.fallback, "")?;
         let expected = f.command(false, &args(&values), "1").output()?;
-        let actual = f
-            .command(true, &args(&values), "1")
-            .env("RUST_ANYTHING_UNIT_HISTORY", "original")
-            .output()?;
+        let actual = f.command(true, &args(&values), "1").output()?;
         assert_eq!(expected.status, actual.status);
         assert_eq!(expected.stdout, actual.stdout);
         assert_eq!(expected.stderr, actual.stderr);
-        assert!(!fs::read(&f.fallback)?.is_empty());
+        assert!(native_support::receipt_is_empty(&f.fallback)?);
     }
     Ok(())
 }

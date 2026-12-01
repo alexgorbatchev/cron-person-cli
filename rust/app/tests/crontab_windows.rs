@@ -1,10 +1,14 @@
 //! Exercise Windows CLI sync/uninstall through real batch crontab processes.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 #[cfg(windows)]
 mod windows {
+    use super::native_support;
     use std::{
         fs, io,
-        path::{Path, PathBuf},
+        path::PathBuf,
         process::{Command, Output, Stdio},
     };
     use store_rs::store::Store;
@@ -61,12 +65,7 @@ mod windows {
             if native {
                 env!("CARGO_BIN_EXE_cron-person").into()
             } else {
-                std::env::var_os("CRON_PERSON_GO_REFERENCE")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| {
-                        Path::new(env!("CARGO_MANIFEST_DIR"))
-                            .join("../../bin/cron-person-go-reference")
-                    })
+                native_support::reference()
             }
         }
 
@@ -91,10 +90,7 @@ mod windows {
                 .env("RUST_ANYTHING_FALLBACK_LOG", &self.fallback)
                 .stdin(Stdio::null());
             if native {
-                command.env(
-                    "CRON_PERSON_GO_REFERENCE",
-                    self.root.path().join("absent-original"),
-                );
+                native_support::forbid_fallback(&mut command, &self.fallback);
             }
             command
         }
@@ -144,7 +140,10 @@ mod windows {
                 Self::normalize(&installed, false)
             );
             assert_eq!(fs::read(&self.calls)?, calls, "actual crontab calls");
-            assert!(fs::read(&self.fallback)?.is_empty(), "Go fallback invoked");
+            assert!(
+                native_support::receipt_is_empty(&self.fallback)?,
+                "Go fallback invoked"
+            );
             Ok(actual)
         }
 

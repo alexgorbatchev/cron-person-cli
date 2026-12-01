@@ -6,6 +6,7 @@ commands are offline. The POSIX recorded CLI replay remains a separate Linux lan
 import argparse
 import importlib.util
 import json
+import os
 import re
 import signal
 from pathlib import Path
@@ -65,6 +66,7 @@ def configure(run):
         "GOOS", "GOARCH", "GOTMPDIR", "CARGO_BUILD_TARGET", "RUSTFLAGS",
         "CARGO_ENCODED_RUSTFLAGS", "CRON_PERSON_BUILD_VERSION",
         "RUST_ANYTHING_UNIT_HELP", "RUST_ANYTHING_FALLBACK_LOG",
+        "HISTORY_GO_REFERENCE", "EXECUTION_GO_REFERENCE", "ATTACHMENT_GO_REFERENCE",
     ):
         run.env.pop(key, None)
     for key in list(run.env):
@@ -74,12 +76,13 @@ def configure(run):
                    CARGO_TERM_COLOR="never", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     run.env["CARGO_TARGET_DIR"] = str(
         Path(run.env.get("CARGO_TARGET_DIR", ROOT / ".cache/application-native")).resolve())
-    reference = ROOT / "bin/cron-person-go-reference"
-    for key in (
-        "CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE",
-        "EXECUTION_GO_REFERENCE", "ATTACHMENT_GO_REFERENCE",
-    ):
-        run.env[key] = str(reference)
+    reference = ROOT / "bin" / ("cron-person-go-reference.exe" if os.name == "nt"
+                                else "cron-person-go-reference")
+    run.env["CRON_PERSON_TEST_GO_REFERENCE"] = str(reference)
+    missing = run.state / "absent-native-go-reference"
+    if missing.exists() or missing.is_symlink():
+        raise ValueError("native fallback guard path must be absent")
+    run.env["CRON_PERSON_GO_REFERENCE"] = str(missing)
     return reference
 
 

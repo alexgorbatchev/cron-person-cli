@@ -1,6 +1,9 @@
 //! Real process contracts; the optional differential suite executes a current,
 //! source-fingerprinted Go binary. Expected scripts are never runtime fixtures.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -46,9 +49,7 @@ fn native() -> &'static Path {
 }
 
 fn reference() -> PathBuf {
-    std::env::var_os("CRON_PERSON_GO_REFERENCE")
-        .map(PathBuf::from)
-        .expect("set CRON_PERSON_GO_REFERENCE to a current source-fingerprinted Go binary")
+    native_support::reference()
 }
 
 fn command(binary: &Path, args: &[String], agent: &str, log: &Path) -> Command {
@@ -64,6 +65,7 @@ fn command(binary: &Path, args: &[String], agent: &str, log: &Path) -> Command {
         .env_remove("BASH_COMP_DEBUG_FILE")
         .env_remove("CRON_PERSON_COMPLETION_DESCRIPTIONS")
         .env_remove("COBRA_COMPLETION_DESCRIPTIONS");
+    native_support::forbid_fallback(&mut command, log);
     command
 }
 
@@ -71,14 +73,10 @@ fn execute(mut command: Command, log: &Path) -> Output {
     let result = command
         .output()
         .expect("execute and reap completion process");
-    match fs::read(log) {
-        Ok(bytes) => assert!(
-            bytes.is_empty(),
-            "completion invoked the original: {bytes:?}"
-        ),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => panic!("read fallback receipt: {error}"),
-    }
+    assert!(
+        native_support::receipt_is_empty(log).expect("read completion fallback receipt"),
+        "completion invoked the original"
+    );
     result
 }
 
@@ -354,7 +352,7 @@ fn hidden_protocol_command_retains_help_and_its_resolved_alias() {
 }
 
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_version_and_all_shell_variants() {
     let go = reference();
     let fixture = tempfile::tempdir().expect("create differential fixture");
@@ -398,7 +396,7 @@ fn current_go_version_and_all_shell_variants() {
 }
 
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_dynamic_protocol_matrix() {
     let go = reference();
     let fixture = tempfile::tempdir().expect("create differential fixture");
@@ -521,7 +519,7 @@ fn current_go_dynamic_protocol_matrix() {
 }
 
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_description_environment_and_debug_file() {
     let go = reference();
     let fixture = tempfile::tempdir().expect("create environment fixture");
@@ -564,7 +562,7 @@ fn current_go_description_environment_and_debug_file() {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_stdout_failure_contracts() {
     let go = reference();
     let fixture = tempfile::tempdir().expect("create write-fault fixture");
@@ -591,7 +589,7 @@ fn current_go_stdout_failure_contracts() {
 
 #[cfg(unix)]
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_raw_argument_contracts() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
@@ -623,7 +621,7 @@ fn current_go_raw_argument_contracts() {
 
 #[cfg(unix)]
 #[test]
-#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a current source-fingerprinted Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_broken_pipe_contracts() {
     use std::os::{fd::OwnedFd, unix::net::UnixStream};
 

@@ -1,5 +1,8 @@
 #![cfg(unix)]
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     ffi::OsStr,
     fs, io,
@@ -8,7 +11,7 @@ use std::{
         fs::PermissionsExt,
         process::ExitStatusExt,
     },
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Output, Stdio},
 };
 
@@ -50,7 +53,7 @@ impl Fixture {
         if native {
             env!("CARGO_BIN_EXE_cron-person").into()
         } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
+            native_support::reference()
         }
     }
 
@@ -80,6 +83,7 @@ impl Fixture {
             .env_remove("RUST_ANYTHING_UNIT_CRONTAB")
             .env("RUST_ANYTHING_FALLBACK_LOG", &self.log)
             .stdin(Stdio::null());
+        native_support::forbid_fallback(&mut command, &self.log);
         command
     }
 
@@ -147,7 +151,7 @@ impl Fixture {
         );
         assert_eq!(fs::read(self.root.path().join("calls"))?, expected_calls);
         assert_eq!(
-            fs::read(&self.log)?.is_empty(),
+            native_support::receipt_is_empty(&self.log)?,
             native,
             "fallback selection"
         );
@@ -390,7 +394,7 @@ fn absolute_paths_allow_uninstall_after_working_directory_is_removed() -> io::Re
 }
 
 #[test]
-fn metadata_errors_are_native_and_unit_kill_switch_reaches_the_original() -> io::Result<()> {
+fn metadata_errors_and_system_operations_are_native() -> io::Result<()> {
     let f = Fixture::new()?;
     for values in [
         vec!["crontab"],
@@ -402,13 +406,9 @@ fn metadata_errors_are_native_and_unit_kill_switch_reaches_the_original() -> io:
         f.compare(&args(&values), "1", EXISTING, "", true)?;
     }
     for command in ["show", "sync", "uninstall"] {
-        f.reset(EXISTING)?;
-        let actual = f
-            .command(true, &args(&["crontab", command]), "1")
-            .env("RUST_ANYTHING_UNIT_CRONTAB", "original")
-            .output()?;
+        let actual = f.compare(&args(&["crontab", command]), "1", EXISTING, "", true)?;
         assert!(actual.status.success());
-        assert!(!fs::read(&f.log)?.is_empty());
+        assert!(native_support::receipt_is_empty(&f.log)?);
     }
     Ok(())
 }

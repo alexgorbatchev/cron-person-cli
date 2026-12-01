@@ -2,6 +2,9 @@
 //! The reference must be built from the compared source, not a historical UI
 //! capture. These tests never use recorded output to implement the renderer.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 // This isolated renderer target does not link the binary's completion consumer.
 #[expect(
     dead_code,
@@ -388,9 +391,7 @@ fn help_and_skill_propagate_real_partial_writer_failures() {
 }
 
 fn reference() -> PathBuf {
-    std::env::var_os("CRON_PERSON_GO_REFERENCE")
-        .map(PathBuf::from)
-        .expect("set CRON_PERSON_GO_REFERENCE to a current, source-fingerprinted Go binary")
+    native_support::reference()
 }
 
 fn invocation(binary: &Path, args: &[&str], agent: &str, columns: &str, cjk: bool) -> Command {
@@ -413,16 +414,16 @@ fn run(binary: &Path, args: &[&str], agent: &str, columns: &str, cjk: bool) -> O
 }
 
 fn run_native(binary: &Path, args: &[&str], agent: &str, columns: &str, log: &Path) -> Output {
-    let output = invocation(binary, args, agent, columns, false)
+    let mut command = invocation(binary, args, agent, columns, false);
+    native_support::forbid_fallback(&mut command, log);
+    let output = command
         .env("RUST_ANYTHING_FALLBACK_LOG", log)
         .output()
         .expect("execute and reap native help process");
-    match std::fs::read(log) {
-        Ok(bytes) => assert!(bytes.is_empty(), "Go fallback for {args:?}: {bytes:?}"),
-        // A fully lifted application need not create a fallback log at all.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => panic!("read help fallback log: {error}"),
-    }
+    assert!(
+        native_support::receipt_is_empty(log).expect("read help fallback receipt"),
+        "Go fallback for {args:?}"
+    );
     output
 }
 
@@ -505,6 +506,7 @@ fn terminal_help(binary: &Path, width: u16, agent: &str, log: &Path) -> io::Resu
         .env("RUST_ANYTHING_FALLBACK_LOG", log)
         .stdout(Stdio::from(slave))
         .stderr(stderr.try_clone()?);
+    native_support::forbid_fallback(&mut command, log);
     let mut child = OwnedChild(command.spawn()?);
     drop(command);
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -557,7 +559,7 @@ fn terminal_help(binary: &Path, width: u16, agent: &str, log: &Path) -> io::Resu
 
 #[cfg(unix)]
 #[test]
-#[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_help_uses_the_actual_terminal_when_columns_is_unset() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let fallback = root.path().join("fallback.log");
@@ -592,16 +594,15 @@ fn current_go_help_uses_the_actual_terminal_when_columns_is_unset() -> io::Resul
             );
         }
     }
-    match std::fs::read(&fallback) {
-        Ok(bytes) => assert!(bytes.is_empty(), "help fell back to Go"),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    assert!(
+        native_support::receipt_is_empty(&fallback)?,
+        "help fell back to Go"
+    );
     Ok(())
 }
 
 #[test]
-#[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires a source-fingerprinted current Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_renderer_matrix() {
     let go = reference();
     for path in PATHS {
@@ -670,7 +671,7 @@ fn current_go_renderer_matrix() {
 }
 
 #[test]
-#[ignore = "requires integrated Rust dispatch and a current Go binary via CRON_PERSON_GO_REFERENCE"]
+#[ignore = "requires integrated Rust dispatch and a current Go binary via CRON_PERSON_TEST_GO_REFERENCE"]
 fn current_go_native_cli_selection_matrix() {
     let go = reference();
     let rust = PathBuf::from(env!("CARGO_BIN_EXE_cron-person"));

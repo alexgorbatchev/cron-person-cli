@@ -67,7 +67,7 @@ class NativeControllerTests(unittest.TestCase):
 
     def test_cross_and_migration_overrides_cannot_select_old_or_foreign_code(self):
         with tempfile.TemporaryDirectory(prefix="native-controller-contract-") as scratch:
-            run = SimpleNamespace(env={
+            run = SimpleNamespace(state=Path(scratch), env={
                 "GOOS": "windows", "GOARCH": "arm64", "CARGO_BUILD_TARGET": "other",
                 "RUSTFLAGS": "unexpected", "CARGO_ENCODED_RUSTFLAGS": "unexpected",
                 "RUST_ANYTHING_UNIT_EXEC": "original",
@@ -81,10 +81,30 @@ class NativeControllerTests(unittest.TestCase):
             self.assertNotIn("RUST_ANYTHING_UNIT_EXEC", run.env)
             self.assertNotIn("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER", run.env)
             self.assertEqual(run.env["CARGO_NET_OFFLINE"], "true")
-            for key in ("CRON_PERSON_GO_REFERENCE", "HISTORY_GO_REFERENCE",
-                        "EXECUTION_GO_REFERENCE", "ATTACHMENT_GO_REFERENCE"):
-                self.assertEqual(run.env[key], str(reference))
+            self.assertEqual(run.env["CRON_PERSON_TEST_GO_REFERENCE"], str(reference))
+            missing = Path(run.env["CRON_PERSON_GO_REFERENCE"])
+            self.assertEqual(missing, run.state / "absent-native-go-reference")
+            self.assertFalse(missing.exists())
+            self.assertNotEqual(missing, reference)
+            for key in ("HISTORY_GO_REFERENCE", "EXECUTION_GO_REFERENCE", "ATTACHMENT_GO_REFERENCE"):
+                self.assertNotIn(key, run.env)
             self.assertEqual(run.env["CARGO_TARGET_DIR"], str(Path(scratch).resolve()))
+
+    def test_occupied_native_fallback_guard_is_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="native-controller-occupied-") as scratch:
+            run = SimpleNamespace(state=Path(scratch), env={})
+            (run.state / "absent-native-go-reference").write_bytes(b"occupied")
+            with self.assertRaisesRegex(ValueError, "fallback guard path must be absent"):
+                NATIVE.configure(run)
+
+    def test_windows_oracle_is_an_external_executable_with_the_native_suffix(self):
+        with tempfile.TemporaryDirectory(prefix="native-controller-windows-") as scratch:
+            run = SimpleNamespace(state=Path(scratch), env={})
+            with mock.patch.object(NATIVE, "os", SimpleNamespace(name="nt")):
+                reference = NATIVE.configure(run)
+            self.assertEqual(reference, NATIVE.ROOT / "bin/cron-person-go-reference.exe")
+            self.assertEqual(run.env["CRON_PERSON_TEST_GO_REFERENCE"], str(reference))
+            self.assertNotEqual(run.env["CRON_PERSON_GO_REFERENCE"], str(reference))
 
     def test_cross_go_identity_is_rejected_after_native_rust_identity(self):
         run = SimpleNamespace(command=mock.Mock(return_value=b"linux amd64 windows arm64"))

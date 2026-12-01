@@ -1,5 +1,8 @@
 //! Process-level dashboard dispatch, diagnostics, embedded assets and shutdown.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     fs, io,
     path::PathBuf,
@@ -32,12 +35,13 @@ impl Fixture {
             .env("AGENT", "1")
             .env("RUST_ANYTHING_FALLBACK_LOG", &self.fallback)
             .env_remove("RUST_ANYTHING_UNIT_DASHBOARD");
+        native_support::forbid_fallback(&mut command, &self.fallback);
         command
     }
 
     fn native(&self, output: &Output) -> io::Result<()> {
         assert!(
-            fs::read(&self.fallback)?.is_empty(),
+            native_support::receipt_is_empty(&self.fallback)?,
             "unexpected Go fallback"
         );
         assert!(!output.status.success());
@@ -253,7 +257,7 @@ mod unix {
             &response[separator + 4..],
             include_bytes!("../../../cmd/cron-person/dashboard-assets/index.html")
         );
-        assert!(fs::read(&fixture.fallback)?.is_empty());
+        assert!(native_support::receipt_is_empty(&fixture.fallback)?);
         server.interrupt()?;
         assert!(TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_err());
         Ok(())
@@ -299,12 +303,12 @@ mod unix {
         let mut response = Vec::new();
         request(&address, "GET", "/", "", b"")?.read_to_end(&mut response)?;
         assert!(response.starts_with(b"HTTP/1.1 200 OK\r\n"));
-        assert!(fs::read(&fixture.fallback)?.is_empty());
+        assert!(native_support::receipt_is_empty(&fixture.fallback)?);
         server.interrupt()?;
         // A fresh descriptor proves the lock was not released to let either
         // request finish or to make runtime shutdown appear bounded.
         assert_lock_held(&lock_path)?;
-        assert!(fs::read(&fixture.fallback)?.is_empty());
+        assert!(native_support::receipt_is_empty(&fixture.fallback)?);
         assert!(TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_err());
         drop((mutation, queued));
         server

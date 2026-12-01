@@ -1,5 +1,8 @@
 //! Real CLI/process contracts. Hosted runs must supply a genuine Go reference.
 
+#[path = "support/native.rs"]
+mod native_support;
+
 use history_rs::history::{self, Filter, Run};
 use std::{
     ffi::{OsStr, OsString},
@@ -49,11 +52,7 @@ impl Fixture {
         if native {
             env!("CARGO_BIN_EXE_cron-person").into()
         } else {
-            std::env::var_os("EXECUTION_GO_REFERENCE")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/cron-person-go-reference")
-                })
+            native_support::reference()
         }
     }
 
@@ -75,6 +74,7 @@ impl Fixture {
         .env_remove("RUST_ANYTHING_UNIT_EXEC")
         .current_dir(self.root.path())
         .stdin(Stdio::null());
+        native_support::forbid_fallback(&mut cmd, &self.fallback);
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -110,7 +110,7 @@ impl Fixture {
 
     fn no_fallback(&self) -> io::Result<()> {
         assert!(
-            fs::read(&self.fallback)?.is_empty(),
+            native_support::receipt_is_empty(&self.fallback)?,
             "exec used the Go fallback"
         );
         Ok(())

@@ -1,3 +1,6 @@
+#[path = "support/native.rs"]
+mod native_support;
+
 use std::{
     ffi::{OsStr, OsString},
     fs, io,
@@ -6,15 +9,7 @@ use std::{
 };
 
 fn original() -> PathBuf {
-    std::env::var_os("CRON_PERSON_GO_REFERENCE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(if cfg!(windows) {
-                "../../bin/cron-person-go-reference.exe"
-            } else {
-                "../../bin/cron-person-go-reference"
-            })
-        })
+    native_support::reference()
 }
 
 fn command<A: AsRef<OsStr>>(executable: &Path, args: &[A], agent: &str, log: &Path) -> Command {
@@ -26,6 +21,7 @@ fn command<A: AsRef<OsStr>>(executable: &Path, args: &[A], agent: &str, log: &Pa
         .env_remove("RUST_ANYTHING_UNIT_HOOK")
         .env_remove("RUST_ANYTHING_UNIT_HOOK_EXPORT")
         .stdin(Stdio::null());
+    native_support::forbid_fallback(&mut command, log);
     command
 }
 
@@ -36,7 +32,7 @@ fn same_output(expected: &Output, actual: &Output) {
 }
 
 #[test]
-fn scripts_and_metadata_are_native_and_hook_switch_preserves_original() -> io::Result<()> {
+fn scripts_and_metadata_preserve_original_bytes_without_fallback() -> io::Result<()> {
     let fixture = tempfile::tempdir()?;
     let rust = Path::new(env!("CARGO_BIN_EXE_cron-person"));
     for args in [
@@ -61,10 +57,10 @@ fn scripts_and_metadata_are_native_and_hook_switch_preserves_original() -> io::R
         let actual = command(rust, &args, "0", &log).output()?;
         same_output(&expected, &actual);
         assert!(
-            fs::read(&log)?.is_empty(),
+            native_support::receipt_is_empty(&log)?,
             "native generation fell back: {args:?}"
         );
-        fs::remove_file(log)?;
+        native_support::clear_receipt(&log)?;
     }
     for (args, native) in [
         (vec!["hook", "--help"], true),
@@ -77,11 +73,11 @@ fn scripts_and_metadata_are_native_and_hook_switch_preserves_original() -> io::R
         let actual = command(rust, &args, "1", &log).output()?;
         same_output(&expected, &actual);
         assert_eq!(
-            fs::read(&log)?.is_empty(),
+            native_support::receipt_is_empty(&log)?,
             native,
             "fallback selection: {args:?}"
         );
-        fs::remove_file(log)?;
+        native_support::clear_receipt(&log)?;
     }
     for args in [
         vec!["hook", "bash"],
@@ -91,12 +87,13 @@ fn scripts_and_metadata_are_native_and_hook_switch_preserves_original() -> io::R
     ] {
         let log = fixture.path().join("fallback.log");
         let expected = command(&original(), &args, "0", &log).output()?;
-        let actual = command(rust, &args, "0", &log)
-            .env("RUST_ANYTHING_UNIT_HOOK", "original")
-            .output()?;
+        let actual = command(rust, &args, "0", &log).output()?;
         same_output(&expected, &actual);
-        assert!(!fs::read(&log)?.is_empty(), "kill switch did not fall back");
-        fs::remove_file(log)?;
+        assert!(
+            native_support::receipt_is_empty(&log)?,
+            "native hook invoked the original"
+        );
+        native_support::clear_receipt(&log)?;
     }
     Ok(())
 }
@@ -127,10 +124,10 @@ fn unsupported_shells_are_native(shells: &[OsString]) -> io::Result<()> {
             .output()?;
             same_output(&expected, &actual);
             assert!(
-                fs::read(&log)?.is_empty(),
+                native_support::receipt_is_empty(&log)?,
                 "unsupported shell fell back: {shell:?}"
             );
-            fs::remove_file(log)?;
+            native_support::clear_receipt(&log)?;
         }
     }
     Ok(())
@@ -210,8 +207,11 @@ fn native_write_errors_preserve_go_diagnostics() -> io::Result<()> {
         .output()?;
         same_output(&expected, &actual);
         assert!(!actual.status.success());
-        assert!(fs::read(&log)?.is_empty(), "write error fell back");
-        fs::remove_file(log)?;
+        assert!(
+            native_support::receipt_is_empty(&log)?,
+            "write error fell back"
+        );
+        native_support::clear_receipt(&log)?;
     }
     Ok(())
 }
