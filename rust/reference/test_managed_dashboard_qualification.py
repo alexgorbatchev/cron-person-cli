@@ -14,6 +14,12 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ObservationTests(unittest.TestCase):
+    def test_packaged_patch_and_controller_pin_agree(self):
+        patch = MODULE.ROOT / "rust/tooling/managed-reference.patch"
+        manifest = json.loads(patch.with_name("managed-reference-manifest.json").read_text())
+        self.assertEqual(MODULE.BASE.digest(patch), MODULE.MANAGED_PATCH_SHA256)
+        self.assertEqual(manifest["patchSha256"], MODULE.MANAGED_PATCH_SHA256)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
