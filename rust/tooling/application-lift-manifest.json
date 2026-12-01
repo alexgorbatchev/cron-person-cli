@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "7daf3ee183d5a1ba33e380b5e48a8de38f0b071a88ddf84dc432529a9de30331"
+      "sha256": "a78ff541eacf8099639deb1730e7d0417e5dfc21fa54e7984fc5bd7cfda30377"
     }
   ],
   "files": [
@@ -167,22 +167,10 @@
       "bytes": 7644
     },
     {
-      "path": "docs/source-attribution.md",
-      "beforeSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
-      "afterSha256": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
-      "bytes": 18362
-    },
-    {
-      "path": "src/harness_go.rs",
-      "beforeSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
-      "afterSha256": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
-      "bytes": 10578
-    },
-    {
-      "path": "src/source_attribution.rs",
-      "beforeSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
-      "afterSha256": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
-      "bytes": 48158
+      "path": "src/recording.rs",
+      "beforeSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
+      "afterSha256": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
+      "bytes": 27661
     },
     {
       "path": "src/managed_go_reference/extended.rs",
@@ -191,10 +179,28 @@
       "bytes": 15208
     },
     {
-      "path": "src/recording.rs",
-      "beforeSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
-      "afterSha256": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
-      "bytes": 27661
+      "path": "src/source_attribution.rs",
+      "beforeSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
+      "afterSha256": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
+      "bytes": 48158
+    },
+    {
+      "path": "docs/source-attribution.md",
+      "beforeSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
+      "afterSha256": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
+      "bytes": 18362
+    },
+    {
+      "path": "tests/support/go_managed_reference.rs",
+      "beforeSha256": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
+      "afterSha256": "05593e573dab40b299e1c6a758b15cc4942296d4d443be2338e11addcf9f3fd1",
+      "bytes": 33163
+    },
+    {
+      "path": "src/main.rs",
+      "beforeSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
+      "afterSha256": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
+      "bytes": 75147
     },
     {
       "path": "src/managed_go_reference.rs",
@@ -203,10 +209,10 @@
       "bytes": 37348
     },
     {
-      "path": "src/main.rs",
-      "beforeSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
-      "afterSha256": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
-      "bytes": 75147
+      "path": "src/harness_go.rs",
+      "beforeSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
+      "afterSha256": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
+      "bytes": 10578
     }
   ],
   "combinedSourceSha256": {
@@ -245,7 +251,7 @@
     "tests/app.rs": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
     "tests/support/app_replay.rs": "2093f628637e5d9c4613d7a6cab3134529e9fea7b18a342b27b08456a276c217",
-    "tests/support/go_managed_reference.rs": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
+    "tests/support/go_managed_reference.rs": "05593e573dab40b299e1c6a758b15cc4942296d4d443be2338e11addcf9f3fd1",
     "tests/support/process_owned.rs": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5"
   },
   "qualification": "Exact three-patch composition and cached formatting checks pass. Staged Rust source boundaries, lexical unsafe inspection, relocatable dependency source identity and recording-bound Go replay environments require fresh hosted compilation, focused regressions, full existing tool suites, and actual project lift acceptance. Original behavior corpora and the 3x+50 size allowance remain unchanged."

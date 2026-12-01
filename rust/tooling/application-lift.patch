@@ -7678,6 +7678,33 @@ new file mode 100644
 +    replay.passed = 0;
 +    assert!(!fully_accepted(fixture.root.path(), &replay).unwrap());
 +}
+diff --git a/tests/support/go_managed_reference.rs b/tests/support/go_managed_reference.rs
+--- a/tests/support/go_managed_reference.rs
++++ b/tests/support/go_managed_reference.rs
+@@ -590,7 +590,7 @@
+             &BTreeSet::from(["Run"]),
+         )?;
+         let mut seen = BTreeSet::new();
+-        let mut files = BTreeSet::new();
++        let mut files = BTreeMap::new();
+         extended::credit_dependencies(
+             &dependencies,
+             &target,
+@@ -604,7 +604,13 @@
+     };
+     assert_eq!(
+         credit(&mapping, &package).unwrap(),
+-        BTreeSet::from([source])
++        BTreeMap::from([(
++            source,
++            serde_json::to_string(&json!({
++                "owner": owner, "import": mapping["import"], "file": mapping["file"],
++            }))
++            .unwrap(),
++        )])
+     );
+     for (field, value) in [
+         ("path", "example.org/wrong"),
 diff --git a/tests/support/process_owned.rs b/tests/support/process_owned.rs
 --- a/tests/support/process_owned.rs
 +++ b/tests/support/process_owned.rs
