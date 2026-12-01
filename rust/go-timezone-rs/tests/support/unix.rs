@@ -117,11 +117,11 @@ fn owned_sources_preserve_search_order_absolute_paths_and_goroot_fallback() {
     std::fs::create_dir_all(root.join("lib/time")).unwrap();
     std::fs::write(
         root.join("lib/time/zoneinfo.zip"),
-        stored_zip(b"Raw", &tzif(90)),
+        stored_zip(b"Fallback/Only", &tzif(90)),
     )
     .unwrap();
     assert_eq!(
-        load_from(b"Raw", &[&fixture.0], Some(root.into_os_string()))
+        load_from(b"Fallback/Only", &[&fixture.0], Some(root.into_os_string()))
             .unwrap()
             .lookup(0)
             .offset_seconds(),
