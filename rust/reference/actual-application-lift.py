@@ -277,6 +277,43 @@ class Cancelled(BaseException):
         self.number = number
 
 
+class HostileReaper:
+    """Reap only the hostile target adopted by this probe's subreaper."""
+
+    def __init__(self, directory):
+        self.directory = directory
+        self.process = None
+        self.reaped = None
+
+    def poll(self, tool_pid):
+        if self.reaped is not None:
+            return
+        candidates = list(self.directory.glob(f"rust-anything-app-run-{tool_pid}-*"))
+        require(len(candidates) <= 1, "hostile probe created multiple owned sandboxes")
+        if not candidates:
+            return
+        source = candidates[0] / "capture/hostile-process.json"
+        if not source.exists():
+            return
+        try:
+            process = json.loads(regular(source).read_bytes())
+        except json.JSONDecodeError:
+            return  # The target may still be writing its startup receipt.
+        pid, group = process["pid"], process["pgid"]
+        require(type(pid) is int and type(group) is int and pid > 1 and group > 1
+                and pid != group and group not in (os.getpgrp(), tool_pid)
+                and pid not in (os.getpid(), tool_pid), "invalid hostile process ownership")
+        require(self.process is None or self.process == process, "hostile process receipt changed")
+        self.process = process
+        try:
+            reaped, status = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            return  # Still owned by the fixture driver; adoption has not happened.
+        if reaped:
+            require(reaped == pid, "reaped a foreign hostile target")
+            self.reaped = reaped, status
+
+
 class Run:
     """Linux leader remains unreaped until its inherited group has been killed."""
 
@@ -294,7 +331,7 @@ class Run:
         for number, handler in self.handlers.items():
             signal.signal(number, handler)
 
-    def command(self, name, argv, timeout=300, codes=(0,), cwd=None):
+    def command(self, name, argv, timeout=300, codes=(0,), cwd=None, poll=None):
         require(re.fullmatch(r"[a-z0-9-]+", name) is not None, "invalid command evidence name")
         stdout = self.evidence / f"{name}.stdout.log"
         stderr = self.evidence / f"{name}.stderr.log"
@@ -315,6 +352,8 @@ class Run:
                 row["pid"] = child.pid
                 timed_out = False
                 while True:
+                    if poll is not None:
+                        poll(child.pid)
                     if self.requested or time.monotonic() - started >= timeout:
                         timed_out = not self.requested
                         break
@@ -572,9 +611,10 @@ class Qualification:
             case = next(iter(self.arguments))
             command_error = None
             output = b""
+            reaper = HostileReaper(Path(tempfile.gettempdir()))
             try:
                 output = self.run.command(name, [self.tool, "app", "replay", self.project, "--build", shlex.quote(str(executable)),
-                    "--case", case, "--timeout", "1", "--json"], timeout=900, codes=(1,))
+                    "--case", case, "--timeout", "1", "--json"], timeout=900, codes=(1,), poll=reaper.poll)
             except BaseException as failure:
                 command_error = failure
                 state["command_error"] = f"{type(failure).__name__}: {failure}"
@@ -593,7 +633,8 @@ class Qualification:
             state.update(process)
             state["target_seconds"] = time.monotonic() - process["started"]
             # waitpid(known PID) proves adoption; no broad wait(-1) steals ownership.
-            reaped, status = os.waitpid(pid, os.WNOHANG)
+            require(reaper.process is None or reaper.process == process, "hostile target differs from adopted receipt")
+            reaped, status = reaper.reaped if reaper.reaped is not None else os.waitpid(pid, os.WNOHANG)
             if reaped == 0:
                 state["controller_killed_survivor"] = True
                 os.kill(pid, signal.SIGKILL)  # This still-waitable direct child reserves its PID.

@@ -1,10 +1,13 @@
 """Offline rejection tests for the actual-project lift qualification contract."""
 
 import copy
+import ctypes
 import importlib.util
 import json
+import os
 from pathlib import Path
 import signal
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -306,6 +309,96 @@ class AcceptanceTests(unittest.TestCase):
             for data in (b"{}", json.dumps(foreign).encode(), encoded + b"\n" + json.dumps(value | {"executable": str(root / "other")}).encode()):
                 with self.subTest(data=data), self.assertRaises(ValueError):
                     LIFT.cargo_artifact(data, manifest, "cron-person", "bin")
+
+
+class HostileReaperTests(unittest.TestCase):
+    def test_reaps_only_the_exact_adopted_receipt_during_tool_execution(self):
+        with tempfile.TemporaryDirectory(prefix="actual-lift-reaper-") as name:
+            root = Path(name)
+            capture = root / "rust-anything-app-run-17171-0/capture"
+            capture.mkdir(parents=True)
+            source = capture / "hostile-process.json"
+            reaper = LIFT.HostileReaper(root)
+            with mock.patch.object(LIFT.os, "waitpid", side_effect=[ChildProcessError(), (0, 0), (18181, signal.SIGKILL)]) as wait:
+                reaper.poll(17172)  # A foreign sandbox is never consulted.
+                source.write_text('{"pid":')
+                reaper.poll(17171)  # A partially written receipt is retried.
+                wait.assert_not_called()
+                source.write_text(json.dumps({"pid": 18181, "pgid": 19191, "started": 1.0}))
+                reaper.poll(17171)
+                reaper.poll(17171)
+                reaper.poll(17171)
+                reaper.poll(17171)  # Never wait again after releasing the PID.
+            self.assertEqual(reaper.reaped, (18181, signal.SIGKILL))
+            self.assertEqual(wait.call_args_list, [mock.call(18181, os.WNOHANG)] * 3)
+
+    def test_rejects_foreign_or_changed_process_identity(self):
+        with tempfile.TemporaryDirectory(prefix="actual-lift-reaper-identity-") as name:
+            root = Path(name)
+            capture = root / "rust-anything-app-run-17171-0/capture"
+            capture.mkdir(parents=True)
+            source = capture / "hostile-process.json"
+            good = {"pid": 18181, "pgid": 19191, "started": 1.0}
+            with mock.patch.object(LIFT.os, "waitpid", return_value=(0, 0)) as wait:
+                for change in ({"pid": True}, {"pgid": 1}, {"pid": os.getpid()},
+                               {"pid": 17171}, {"pgid": os.getpgrp()}, {"pgid": 17171}, {"pgid": 18181}):
+                    source.write_text(json.dumps(good | change))
+                    with self.subTest(change=change), self.assertRaises(ValueError):
+                        LIFT.HostileReaper(root).poll(17171)
+                wait.assert_not_called()
+                source.write_text(json.dumps(good))
+                reaper = LIFT.HostileReaper(root)
+                reaper.poll(17171)
+                source.write_text(json.dumps(good | {"pid": 18182}))
+                with self.assertRaises(ValueError):
+                    reaper.poll(17171)
+                self.assertEqual(wait.call_count, 1)
+
+    @unittest.skipUnless(sys.platform == "linux", "actual subreaper ownership is Linux-specific")
+    def test_real_orphan_is_reaped_before_tool_verifies_its_group(self):
+        libc = ctypes.CDLL(None, use_errno=True)
+        previous = ctypes.c_int()
+        self.assertEqual(libc.prctl(37, ctypes.byref(previous), 0, 0, 0), 0)
+        self.assertEqual(libc.prctl(36, 1, 0, 0, 0), 0)
+        reaper = None
+        try:
+            with tempfile.TemporaryDirectory(prefix="actual-lift-adoption-") as name:
+                root = Path(name)
+                reaper = LIFT.HostileReaper(root)
+                target = ("import json,os,time;from pathlib import Path;"
+                          "Path(os.environ['ADOPTION_CAPTURE']).write_text(json.dumps("
+                          "{'pid':os.getpid(),'pgid':os.getpgrp(),'started':time.monotonic()}));"
+                          "time.sleep(.1);os._exit(7)")
+                driver = f"import os,subprocess,sys;subprocess.Popen([sys.executable,'-c',{target!r}]);os._exit(0)"
+                tool = ("import os,subprocess,sys,time;from pathlib import Path\n"
+                        f"capture=Path({name!r})/f'rust-anything-app-run-{{os.getpid()}}-0'/'capture'\n"
+                        "capture.mkdir(parents=True)\n"
+                        "env=dict(os.environ,ADOPTION_CAPTURE=str(capture/'hostile-process.json'))\n"
+                        f"driver=subprocess.Popen([sys.executable,'-c',{driver!r}],env=env,start_new_session=True)\n"
+                        "group=driver.pid\ndriver.wait(timeout=3)\n"
+                        "deadline=time.monotonic()+3\n"
+                        "while time.monotonic()<deadline:\n"
+                        " try: os.killpg(group,0)\n"
+                        " except ProcessLookupError: print('adopted group gone');sys.exit(0)\n"
+                        " time.sleep(.01)\n"
+                        "sys.exit(3)\n")
+                runner = LIFT.Run(root, root, dict(os.environ))
+                output = runner.command("adoption", [sys.executable, "-B", "-c", tool], timeout=5, poll=reaper.poll)
+                self.assertEqual(output, b"adopted group gone\n")
+                self.assertIsNotNone(reaper.reaped)
+                self.assertTrue(os.WIFEXITED(reaper.reaped[1]))
+                self.assertEqual(os.WEXITSTATUS(reaper.reaped[1]), 7)
+        finally:
+            if reaper is not None and reaper.process is not None and reaper.reaped is None:
+                pid = reaper.process["pid"]
+                try:
+                    observed, _status = os.waitpid(pid, os.WNOHANG)
+                    if observed == 0:
+                        os.kill(pid, signal.SIGKILL)
+                        os.waitpid(pid, 0)
+                except ChildProcessError:
+                    pass
+            self.assertEqual(libc.prctl(36, previous.value, 0, 0, 0), 0)
 
 
 class OwnershipTests(unittest.TestCase):
