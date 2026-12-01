@@ -3,6 +3,10 @@ name: macOS native application development tests
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      libraries_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,9 +45,16 @@ jobs:
       - name: Fetch locked reference dependencies
         run: |
           go mod download
-          cargo fetch --locked --manifest-path rust/app/Cargo.toml --target x86_64-apple-darwin
+          uv run --no-project python -B -c 'import subprocess; from pathlib import Path; [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path), "--target", "x86_64-apple-darwin"], check=True) for path in sorted(Path("rust").glob("*/Cargo.toml"))]'
       - name: Exercise the native application suite after focused cancellation passes
+        if: ${{ !inputs.libraries_only }}
         run: uv run --no-project python -B scripts/development_tests.py app --retain-success
+      - name: Finish the remaining native development entrypoints
+        if: ${{ inputs.libraries_only }}
+        run: |
+          for unit in verifier bootstrap display filelock hook crontab cronrc config history store runner hook-export crontab-sync dashboard go-timezone; do
+            uv run --no-project python -B -W error::ResourceWarning scripts/development_tests.py "$unit" --retain-success || exit "$?"
+          done
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

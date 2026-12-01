@@ -9,9 +9,9 @@ on:
         type: boolean
         default: false
       development_scope:
-        description: Full development matrix, focused cancellation, or qualified tool terminal capture
+        description: Full matrix, macOS application or remaining libraries, or qualified tool terminal capture
         type: choice
-        options: [all, execution-cancellation, replay-tool-ui]
+        options: [all, execution-cancellation, development-libraries, replay-tool-ui]
         default: all
       native_unit:
         description: Library scope for the native six-host matrix
@@ -99,8 +99,10 @@ jobs:
     if: ${{ inputs.development_only && (inputs.development_scope == 'all' || !inputs.development_scope) }}
     uses: ./.github/workflows/rust-development.yml
   execution-cancellation:
-    if: ${{ inputs.development_only && inputs.development_scope == 'execution-cancellation' }}
+    if: ${{ inputs.development_only && contains(fromJSON('["execution-cancellation","development-libraries"]'), inputs.development_scope) }}
     uses: ./.github/workflows/rust-execution-focused.yml
+    with:
+      libraries_only: ${{ inputs.development_scope == 'development-libraries' }}
   replay-tool-ui:
     if: ${{ inputs.development_only && inputs.development_scope == 'replay-tool-ui' }}
     uses: ./.github/workflows/rust-tool-ui.yml
