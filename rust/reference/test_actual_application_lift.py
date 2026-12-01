@@ -20,6 +20,28 @@ class AcceptanceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.arguments, cls.approvals = LIFT.frozen(LIFT.ROOT)
 
+    def test_effective_go_environment_accepts_disabled_config_and_rejects_other_builds(self):
+        # Exact native observation from the failed hosted identity probe.
+        observed = {"CGO_ENABLED": "1", "GOARCH": "amd64", "GOENV": "", "GOEXPERIMENT": "",
+                    "GOFLAGS": "", "GOHOSTARCH": "amd64", "GOHOSTOS": "linux", "GOOS": "linux",
+                    "GOTOOLCHAIN": "local", "GOVERSION": "go1.26.11"}
+        LIFT.validate_go_environment(observed, ["go1.26.11"])
+        self.assertEqual(LIFT.environment()["GOENV"], "off")
+        for key, wrong in {"CGO_ENABLED": "0", "GOARCH": "arm64", "GOENV": "/tmp/go-env",
+                           "GOEXPERIMENT": "newinliner", "GOFLAGS": "-trimpath", "GOHOSTARCH": "arm64",
+                           "GOHOSTOS": "darwin", "GOOS": "windows", "GOTOOLCHAIN": "auto",
+                           "GOVERSION": "go1.26.2"}.items():
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                LIFT.validate_go_environment(observed | {key: wrong}, ["go1.26.11"])
+        for key in observed:
+            missing = observed.copy()
+            del missing[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                LIFT.validate_go_environment(missing, ["go1.26.11"])
+        for versions in ([], ["go1.26.2"], ["go1.26.11", "go1.26.11"]):
+            with self.subTest(versions=versions), self.assertRaises(ValueError):
+                LIFT.validate_go_environment(observed, versions)
+
     def result(self, native=True, fallback="zero"):
         return {"build": ["/actual/cargo/recorded_cli", "/actual/cron-person"],
                 "total": 556, "passed": 538 if native else 556, "skipped": 0,

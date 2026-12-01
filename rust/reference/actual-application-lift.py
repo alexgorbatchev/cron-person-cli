@@ -46,6 +46,17 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def validate_go_environment(observed, versions):
+    # Go's cfg.EnvFile returns an empty filename for GOENV=off; `go env`
+    # reports that effective filename, not the literal process setting.
+    require(versions == [observed.get("GOVERSION")]
+            and all(observed.get(key) == "linux" for key in ("GOOS", "GOHOSTOS"))
+            and all(observed.get(key) == "amd64" for key in ("GOARCH", "GOHOSTARCH"))
+            and observed.get("CGO_ENABLED") == "1" and observed.get("GOENV") == ""
+            and observed.get("GOFLAGS") == "" and observed.get("GOEXPERIMENT") == ""
+            and observed.get("GOTOOLCHAIN") == "local", "ordinary pinned native Go environment differs")
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -479,10 +490,7 @@ class Qualification:
         expected_go = re.findall(r"(?m)^toolchain\s+(\S+)\s*$", (self.project / "go.mod").read_text())
         go = json.loads(self.run.command("go-native-environment", ["go", "env", "-json", "GOVERSION", "GOOS", "GOARCH",
             "GOHOSTOS", "GOHOSTARCH", "CGO_ENABLED", "GOENV", "GOFLAGS", "GOEXPERIMENT", "GOTOOLCHAIN"]))
-        require(expected_go == [go["GOVERSION"]] and all(go[key] == "linux" for key in ("GOOS", "GOHOSTOS"))
-                and all(go[key] == "amd64" for key in ("GOARCH", "GOHOSTARCH"))
-                and go["CGO_ENABLED"] == "1" and go["GOENV"] == "off" and go["GOFLAGS"] == ""
-                and go["GOEXPERIMENT"] == "" and go["GOTOOLCHAIN"] == "local", "ordinary pinned native Go environment differs")
+        validate_go_environment(go, expected_go)
         artifact = self.tool.parent
         self.tool_identity = self.native_object(regular(self.tool))
         require((artifact / "upstream-revision.txt").read_text().strip() == UPSTREAM, "foreign tool upstream")
