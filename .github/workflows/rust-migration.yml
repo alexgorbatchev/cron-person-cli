@@ -8,6 +8,11 @@ on:
         description: Qualify native development commands and Go-free builds on all six hosts
         type: boolean
         default: false
+      development_scope:
+        description: Full development matrix, focused cancellation, or qualified tool terminal capture
+        type: choice
+        options: [all, execution-cancellation, replay-tool-ui]
+        default: all
       native_unit:
         description: Library scope for the native six-host matrix
         type: choice
@@ -86,13 +91,21 @@ permissions:
   actions: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.development_only && 'development' || inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && format('verifier-{0}', inputs.verifier_phase) || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.development_only && format('development-{0}', inputs.development_scope || 'all') || inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && format('verifier-{0}', inputs.verifier_phase) || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
   development:
-    if: ${{ inputs.development_only }}
+    if: ${{ inputs.development_only && (inputs.development_scope == 'all' || !inputs.development_scope) }}
     uses: ./.github/workflows/rust-development.yml
+  execution-cancellation:
+    if: ${{ inputs.development_only && inputs.development_scope == 'execution-cancellation' }}
+    uses: ./.github/workflows/rust-execution-focused.yml
+  replay-tool-ui:
+    if: ${{ inputs.development_only && inputs.development_scope == 'replay-tool-ui' }}
+    uses: ./.github/workflows/rust-tool-ui.yml
+    with:
+      tool_run: ${{ inputs.application_lift_tool_run }}
   application-lift-qualification:
     if: ${{ !inputs.development_only && inputs.application_lift_qualification_only }}
     uses: ./.github/workflows/rust-application-lift-qualification.yml

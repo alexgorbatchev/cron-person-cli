@@ -1,6 +1,11 @@
 name: Capture qualified replay tool help
 
 on:
+  workflow_call:
+    inputs:
+      tool_run:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tool_run:
