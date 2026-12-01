@@ -76,6 +76,44 @@ class AcceptanceTests(unittest.TestCase):
     def check(self, value, native=True, fallback="zero"):
         return LIFT.validate_raw(value, self.arguments, self.approvals, native, fallback)
 
+    def test_fresh_originals_keep_frozen_bytes_and_both_generated_receipts(self):
+        for behavior in ("same", "changed", "failed"):
+            with self.subTest(behavior=behavior), tempfile.TemporaryDirectory(prefix="lift-original-contract-") as directory:
+                root = Path(directory)
+                evidence = root / "evidence"
+                evidence.mkdir()
+                qualification = LIFT.Qualification(evidence, root / "work", root / "tool")
+                crate = qualification.project / "rust/display-rs"
+                crate.mkdir(parents=True)
+                frozen = b'{"fn":"Value","args":["raw\\ninput"],"ok":"original"}\n'
+                (crate / "cases.jsonl").write_bytes(frozen)
+                (crate / "recorded-from.json").write_text('{"old":true}')
+                calls = []
+
+                def record(name, argv, timeout):
+                    calls.append(name)
+                    supplied = json.loads(Path(argv[-1]).read_bytes())
+                    self.assertEqual(supplied, {"fn": "Value", "args": ["raw\ninput"]})
+                    self.assertEqual(argv[1:5], ["record", crate, "--count", "0"])
+                    (crate / "cases.jsonl").write_bytes(frozen if behavior == "same" else frozen.replace(b'original', b'changed'))
+                    (crate / "recorded-from.json").write_text(json.dumps({"actual_call": len(calls)}))
+                    if behavior == "failed":
+                        raise RuntimeError("actual recorder failed")
+
+                with mock.patch.object(qualification.run, "command", side_effect=record):
+                    if behavior == "same":
+                        qualification.refresh_originals(("display",))
+                    else:
+                        with self.assertRaises((RuntimeError, ValueError)):
+                            qualification.refresh_originals(("display",))
+                retained = evidence / "fresh-originals-display"
+                self.assertEqual((retained / "frozen-cases.jsonl").read_bytes(), frozen)
+                self.assertEqual(json.loads((retained / "original-1-recorded-from.json").read_bytes()), {"actual_call": 1})
+                self.assertEqual((retained / "verified.json").exists(), behavior == "same")
+                self.assertEqual(len(calls), 1 if behavior == "failed" else 2)
+                if behavior != "failed":
+                    self.assertEqual(json.loads((retained / "original-2-recorded-from.json").read_bytes()), {"actual_call": 2})
+
     def test_real_frozen_manifest_and_exact_approval_envelopes(self):
         self.assertEqual(len(self.arguments), 556)
         self.assertEqual(len(self.approvals), 18)

@@ -288,6 +288,46 @@ new file mode 100644
 +Target warnings, skipped targets and asset warnings retain their existing meanings and must be
 +resolved under the application's release policy. This contract does not waive native-platform,
 +parity, coverage, performance, interface, packaging or cutover acceptance.
+diff --git a/docs/source-attribution.md b/docs/source-attribution.md
+--- a/docs/source-attribution.md
++++ b/docs/source-attribution.md
+@@ -1,6 +1,6 @@
+ ---
+ created_on: 2026-11-25 10:25
+-last_modified: 2026-11-30 18:31
++last_modified: 2026-12-01 00:47
+ status: current
+ ---
+ 
+@@ -228,6 +228,28 @@
+ Metadata must already be resolvable offline; recording the original does not require a Rust
+ build or a Cargo resolution. This closure is resolved during the size gate.
+ 
++For an isolated Rust source copy, `gate <crate> --rust-source-root <copy>` sets the boundary
++containing its local Rust dependencies. The bridge manifest still resolves the original Go
++recording root. This option neither changes original attribution nor excludes Rust files from
++the size calculation. Application lift passes its own isolated boundary automatically.
++
++Dependency fingerprints bind the selected owner (standard-library version or module path,
++version and checksum), import path, filename and actual source bytes. Moving identical Go
++sources to another toolchain installation does not change that identity. Owner, target-selection
++and byte validation still run against the actual installation.
++
++An optional `go-replay-environment.json` can declare a fixture environment for Go `record`,
++`diff`, and `bench` drivers:
++
++```json
++{"schema":"rust-anything/go-replay-environment@1","environment":{"HOME":"/fixture/home"}}
++```
++
++The tool applies these variables only when executing the driver, after building it. Compiler,
++Cargo and parent-process environments are unchanged. The exact configuration bytes are bound
++to `recorded-from.json`; adding, editing or removing the file requires a genuine new recording.
++Generated shadow consumers remain responsible for their execution environment.
++
+ When observing a private function in package main, `reference.probe` may declare
+ `main_source`, `adapter_source` and the adapter's exact FNV-1a `adapter_fingerprint`, all rooted
+ in the original project. The adapter must declare exactly one `main`. The tool copies selected
 diff --git a/plugin/skills/rust-anything/whole-app.md b/plugin/skills/rust-anything/whole-app.md
 --- a/plugin/skills/rust-anything/whole-app.md
 +++ b/plugin/skills/rust-anything/whole-app.md
@@ -1718,7 +1758,59 @@ diff --git a/src/gate.rs b/src/gate.rs
  
  use anyhow::Result;
  use serde::Serialize;
-@@ -415,7 +414,7 @@
+@@ -148,6 +147,14 @@
+ }
+ 
+ pub(crate) fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
++    size_check_with_rust_root(crate_dir, manifest, &manifest.root)
++}
++
++pub(crate) fn size_check_with_rust_root(
++    crate_dir: &Path,
++    manifest: &Manifest,
++    rust_root: &Path,
++) -> Option<Check> {
+     let mut files = files_under(
+         &manifest.root.join(&manifest.unit),
+         manifest.language.extensions(),
+@@ -167,7 +174,7 @@
+     let attributed = match crate::source_attribution::load(crate_dir, manifest) {
+         Ok(Some(attribution)) => {
+             if attribution.full_rust_closure {
+-                match crate::managed_go_reference::rust_closure(crate_dir, &manifest.root) {
++                match crate::managed_go_reference::rust_closure(crate_dir, rust_root) {
+                     Ok(files) => full_rust = Some(files),
+                     Err(error) => {
+                         return Some(Check {
+@@ -272,6 +279,15 @@
+ }
+ 
+ pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
++    gate_with_rust_root(crate_dir, node_args, None)
++}
++
++/// Original provenance and the isolated Rust source boundary are independent inputs.
++pub fn gate_with_rust_root(
++    crate_dir: &Path,
++    node_args: &[String],
++    rust_root: Option<&Path>,
++) -> Result<GateOutcome> {
+     let manifest = Manifest::load(crate_dir)?;
+     let lockfile = lockfile_check(crate_dir);
+     let mut checks = rust_checks(crate_dir, &crate::cache::target_for(crate_dir)?.dir);
+@@ -279,7 +295,10 @@
+     checks.extend(advisories_check(crate_dir));
+     checks.push(ported_check(crate_dir));
+ 
+-    checks.extend(size_check(crate_dir, &manifest));
++    checks.extend(match rust_root {
++        Some(root) => size_check_with_rust_root(crate_dir, &manifest, root),
++        None => size_check(crate_dir, &manifest),
++    });
+     checks.extend(crate::error_paths::checks(crate_dir, &manifest));
+     let built = harness::build(crate_dir);
+     let built_ok = built.is_ok();
+@@ -415,7 +434,7 @@
              detail: "warning: no Cargo.lock yet; keep the one the build writes, so builds are reproducible".into(),
          });
      }
@@ -1727,7 +1819,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      cmd.args([
          "metadata",
          "--locked",
-@@ -466,7 +465,7 @@
+@@ -466,7 +485,7 @@
          if !crate::setup::on_path(tool) {
              continue;
          }
@@ -1736,7 +1828,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          cmd.args(&args);
          let out = crate::process::output(&mut cmd, crate::process::BUILD).ok()?;
          let text = format!(
-@@ -495,7 +494,10 @@
+@@ -495,7 +514,10 @@
  /// cargo test, and `unsafe` only with a `// SAFETY:` comment.
  pub fn rust_checks(crate_dir: &Path, target_dir: &Path) -> Vec<Check> {
      let cargo = |args: &[&str]| -> (bool, String) {
@@ -1748,7 +1840,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          cmd.args(args)
              .arg("--manifest-path")
              .arg(crate_dir.join("Cargo.toml"))
-@@ -523,7 +525,17 @@
+@@ -523,7 +545,17 @@
          },
      });
  
@@ -1767,7 +1859,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      clippy
          .args(["clippy", "--all-targets", "--manifest-path"])
          .arg(crate_dir.join("Cargo.toml"))
-@@ -551,8 +563,24 @@
+@@ -551,8 +583,24 @@
          detail: if ok { "passed".into() } else { out },
      });
  
@@ -1794,7 +1886,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          fix: None,
          name: "unsafe",
          passed: unexplained.is_empty(),
-@@ -564,9 +592,7 @@
+@@ -564,9 +612,7 @@
                  unexplained.join(", ")
              )
          },
@@ -1805,7 +1897,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  }
  
  /// No function in `src/port.rs` is still `unimplemented!`.
-@@ -613,47 +639,33 @@
+@@ -613,47 +659,26 @@
  }
  
  /// `unsafe` uses in Rust sources, split into those without and with a `// SAFETY:` comment just above.
@@ -1822,16 +1914,20 @@ diff --git a/src/gate.rs b/src/gate.rs
 -            let path = entry.path();
 -            if path.is_dir() {
 -                stack.push(path);
+-                continue;
 +    for source in crate::lift::sources::inventory(&[crate_dir.to_path_buf()])? {
 +        let path = source.path;
 +        let lines: Vec<&str> = source.text.lines().collect();
-+        for (i, line) in lines.iter().enumerate() {
-+            let code = line.split("//").next().unwrap_or("");
-+            let uses_unsafe = code
-+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-+                .any(|word| word == "unsafe");
-+            if !uses_unsafe {
-                 continue;
++        for i in crate::lift::sources::unsafe_lines(&source.text)? {
++            let has_safety = lines[..i]
++                .iter()
++                .rev()
++                .take_while(|l| l.trim_start().starts_with("//"))
++                .any(|l| l.contains("SAFETY:"));
++            if has_safety {
++                explained += 1;
++            } else {
++                unexplained.push(format!("{}:{}", path.display(), i + 1));
              }
 -            if path.extension().is_none_or(|e| e != "rs") {
 -                continue;
@@ -1860,23 +1956,13 @@ diff --git a/src/gate.rs b/src/gate.rs
 -        }
 -    }
 -    (unexplained, explained)
-+            let has_safety = lines[..i]
-+                .iter()
-+                .rev()
-+                .take_while(|l| l.trim_start().starts_with("//"))
-+                .any(|l| l.contains("SAFETY:"));
-+            if has_safety {
-+                explained += 1;
-+            } else {
-+                unexplained.push(format!("{}:{}", path.display(), i + 1));
-+            }
 +        }
 +    }
 +    Ok((unexplained, explained))
  }
  
  fn last_lines(text: &str, n: usize) -> String {
-@@ -664,6 +676,91 @@
+@@ -664,6 +689,91 @@
  #[cfg(test)]
  mod tests {
      use super::{Check, fix_for, stubs, unsafe_blocks};
@@ -1968,7 +2054,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  
      #[test]
      fn counts_every_kind_of_stub() {
-@@ -702,15 +799,132 @@
+@@ -702,15 +812,164 @@
          let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
          std::fs::create_dir_all(&dir).unwrap();
          std::fs::write(
@@ -1987,6 +2073,38 @@ diff --git a/src/gate.rs b/src/gate.rs
          assert_eq!(explained, 1);
          assert_eq!(unexplained.len(), 1);
          assert!(unexplained[0].ends_with("a.rs:4"));
++    }
++
++    #[test]
++    fn unsafe_gate_uses_keyword_tokens_and_preserves_real_operation_lines() {
++        let dir = crate::app::temp_dir("gate-unsafe-tokens").unwrap();
++        std::fs::write(
++            dir.join("Cargo.toml"),
++            "[package]\nname='safety'\n[lib]\npath='a.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(
++            dir.join("a.rs"),
++            concat!(
++                "fn examples() {\n",
++                "let _ = \"unsafe path\"; let _ = b\"unsafe\"; let _ = c\"unsafe\";\n",
++                "let _ = r###\"unsafe\"###; let _ = br#\"unsafe\"#; let _ = cr#\"unsafe\"#;\n",
++                "/* outer unsafe /* nested unsafe */ still unsafe */\n",
++                "let r#unsafe = 1; // unsafe comment\n",
++                "let _ = \"//\"; unsafe { operation() };\n",
++                "// SAFETY: this real operation was checked.\n",
++                "unsafe { explained() };\n",
++                "let _ = \"multi\nunsafe literal\"; unsafe { after_literal() };\n",
++                "}\n",
++            ),
++        )
++        .unwrap();
++        let (unexplained, explained) = unsafe_blocks(&dir).unwrap();
++        std::fs::remove_dir_all(&dir).unwrap();
++        assert_eq!(explained, 1);
++        assert_eq!(unexplained.len(), 2, "{unexplained:?}");
++        assert!(unexplained[0].ends_with("a.rs:6"));
++        assert!(unexplained[1].ends_with("a.rs:10"));
 +    }
 +
 +    #[test]
@@ -2102,7 +2220,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      }
  
      #[test]
-@@ -722,4 +936,61 @@
+@@ -722,4 +981,61 @@
          assert!(check.detail.contains("cannot read"));
          assert!(check.detail.contains("port.rs"));
      }
@@ -2234,6 +2352,63 @@ diff --git a/src/harness_c.rs b/src/harness_c.rs
  }
  
  /// The built Rust library of a crate.
+diff --git a/src/harness_go.rs b/src/harness_go.rs
+--- a/src/harness_go.rs
++++ b/src/harness_go.rs
+@@ -174,18 +174,24 @@
+ 
+ /// The driver built over the Rust wrapper loads the port's shared library. Windows finds a DLL
+ /// through `PATH`, not a path recorded in the binary, so its folder goes first there.
+-fn driver_command(crate_dir: &Path, bin: &Path) -> Command {
++fn driver_command(crate_dir: &Path, bin: &Path) -> Result<Command> {
+     let mut cmd = Command::new(bin);
++    crate::recording::apply_go_replay_environment(crate_dir, &mut cmd)?;
+     if cfg!(windows) {
+         let mut dirs = vec![crate_dir.join("target").join("release")];
++        let configured_path = cmd
++            .get_envs()
++            .find_map(|(key, value)| (key == "PATH").then_some(value))
++            .flatten();
++        let inherited_path = std::env::var_os("PATH").unwrap_or_default();
+         dirs.extend(std::env::split_paths(
+-            &std::env::var_os("PATH").unwrap_or_default(),
++            configured_path.unwrap_or(&inherited_path),
+         ));
+         if let Ok(path) = std::env::join_paths(dirs) {
+             cmd.env("PATH", path);
+         }
+     }
+-    cmd
++    Ok(cmd)
+ }
+ 
+ pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf> {
+@@ -213,6 +219,7 @@
+         "Go driver (record)",
+         |inputs, part| {
+             let mut cmd = Command::new(&bin);
++            crate::recording::apply_go_replay_environment(crate_dir, &mut cmd)?;
+             cmd.arg("record").arg(inputs).arg(part);
+             if let Some(lease) = &lease {
+                 lease.bind(&mut cmd);
+@@ -242,7 +249,7 @@
+     let bin = build_driver(crate_dir, m, true, None)?;
+     let out = crate_dir.join(WORK_DIR).join("diff.json");
+     run(
+-        driver_command(crate_dir, &bin)
++        driver_command(crate_dir, &bin)?
+             .arg("diff")
+             .arg(&cases)
+             .arg(&out),
+@@ -274,7 +281,7 @@
+         } else {
+             "bench-original.json"
+         });
+-        let mut command = driver_command(crate_dir, &bin);
++        let mut command = driver_command(crate_dir, &bin)?;
+         command
+             .arg("bench")
+             .arg(&cases)
 diff --git a/src/harness_py.rs b/src/harness_py.rs
 --- a/src/harness_py.rs
 +++ b/src/harness_py.rs
@@ -2639,7 +2814,7 @@ diff --git a/src/lift.rs b/src/lift.rs
 +}
 +
 +/// Keep original recording inputs read-only while the gate's reports/builds belong to the copy.
-+fn prelift_checks(staged: &Path, require_port: bool) -> Result<Vec<Check>> {
++fn prelift_checks(staged: &Path, require_port: bool, rust_root: &Path) -> Result<Vec<Check>> {
 +    let manifest = staged.join(crate::bridge::MANIFEST);
 +    if !manifest.is_file() {
 +        let mut checks = gate::rust_checks(staged, &staged.join("target"));
@@ -2648,7 +2823,7 @@ diff --git a/src/lift.rs b/src/lift.rs
 +        }
 +        return Ok(checks);
 +    }
-+    Ok(gate::gate(staged, &[])?.checks)
++    Ok(gate::gate_with_rust_root(staged, &[], Some(rust_root))?.checks)
 +}
 +
 +fn pin_original_root(original: &Path, staged: &Path) -> Result<Option<(PathBuf, Vec<u8>)>> {
@@ -2874,7 +3049,7 @@ diff --git a/src/lift.rs b/src/lift.rs
 +            .map(|(_, dir, staged)| (dir, staged, true))
 +            .chain(staged_deps.iter().map(|(dir, staged)| (dir, staged, false)));
 +        for (dir, staged, require_port) in preflight {
-+            let checks = match prelift_checks(staged, require_port) {
++            let checks = match prelift_checks(staged, require_port, &stage) {
 +                Ok(checks) => checks,
 +                Err(error) => {
 +                    blockers.push(format!("{}: gate failed: {error:#}", dir.display()));
@@ -5712,7 +5887,61 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
  }
  
  /// Follow literal Rust inputs as well as the conservative whole-crate .rs inventory.
-@@ -531,19 +1014,27 @@
+@@ -394,6 +877,22 @@
+ /// A small lexical reader, not a Rust parser. Comments, strings and chars cannot manufacture
+ /// attributes or include! calls; source-selection forms we cannot resolve are rejected above.
+ fn tokens(text: &str) -> Result<Vec<Token>> {
++    Ok(spanned_tokens(text)?
++        .into_iter()
++        .map(|(_, token)| token)
++        .collect())
++}
++
++/// Actual keyword locations; comments, literal text and raw identifiers are not operations.
++pub(crate) fn unsafe_lines(text: &str) -> Result<BTreeSet<usize>> {
++    Ok(spanned_tokens(text)?
++        .into_iter()
++        .filter(|(at, token)| token.word("unsafe") && !text[*at..].starts_with("r#"))
++        .map(|(at, _)| text[..at].bytes().filter(|byte| *byte == b'\n').count())
++        .collect())
++}
++
++fn spanned_tokens(text: &str) -> Result<Vec<(usize, Token)>> {
+     let character = Regex::new(r"^b?'(?:[^'\\\r\n]|\\(?:u\{[^}]*\}|x..|.))'")?;
+     let mut tokens = Vec::new();
+     let mut at = 0;
+@@ -439,7 +938,7 @@
+                     .find(&close)
+                     .context("unterminated raw Rust string")?
+                 + close.len();
+-            tokens.push(Token::Literal(rest[..end].to_owned()));
++            tokens.push((at, Token::Literal(rest[..end].to_owned())));
+             at += end;
+         } else if c == '"' || rest.starts_with("b\"") || rest.starts_with("c\"") {
+             let quote = if c == '"' { 0 } else { 1 };
+@@ -455,7 +954,7 @@
+                 escaped = ch == '\\' && !escaped;
+             }
+             ensure!(closed, "unterminated Rust string");
+-            tokens.push(Token::Literal(rest[..end].to_owned()));
++            tokens.push((at, Token::Literal(rest[..end].to_owned())));
+             at += end;
+         } else if c.is_alphanumeric() || c == '_' {
+             let start = if rest.starts_with("r#") { 2 } else { 0 };
+@@ -465,10 +964,10 @@
+                     .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
+                     .map(char::len_utf8)
+                     .sum::<usize>();
+-            tokens.push(Token::Word(rest[start..end].to_owned()));
++            tokens.push((at, Token::Word(rest[start..end].to_owned())));
+             at += end;
+         } else {
+-            tokens.push(Token::Punct(c));
++            tokens.push((at, Token::Punct(c)));
+             at += c.len_utf8();
+         }
+     }
+@@ -531,19 +1030,27 @@
  }
  
  fn target_paths(dir: &Path) -> Result<Vec<PathBuf>> {
@@ -5742,7 +5971,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
      }
      for kind in ["bin", "test", "example", "bench"] {
          if let Some(targets) = doc.get(kind) {
-@@ -552,11 +1043,12 @@
+@@ -552,11 +1059,12 @@
                  .context("invalid Cargo target table")?
              {
                  if let Some(path) = target.get("path") {
@@ -5757,7 +5986,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
                  } else {
                      let name = target
                          .get("name")
-@@ -575,33 +1067,45 @@
+@@ -575,33 +1083,45 @@
                      if kind == "bin" && package.get("name").and_then(|n| n.as_str()) == Some(name) {
                          candidates.insert(0, "src/main.rs".into());
                      }
@@ -5810,7 +6039,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
              ensure!(
                  Path::new(&path).is_relative(),
                  "absolute Cargo target source: {path}"
-@@ -618,7 +1122,7 @@
+@@ -618,7 +1138,7 @@
                  source.extension().is_some_and(|e| e == "rs"),
                  "Cargo target must be a Rust source: {path}"
              );
@@ -5819,7 +6048,7 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
          })
          .collect()
  }
-@@ -675,6 +1179,62 @@
+@@ -675,6 +1195,62 @@
      use super::*;
  
      #[test]
@@ -5882,6 +6111,161 @@ diff --git a/src/lift/sources.rs b/src/lift/sources.rs
      fn punctuation_forwarding_fails_inputs_and_real_inventory_for_every_review_probe() {
          struct Cleanup(PathBuf);
          impl Drop for Cleanup {
+diff --git a/src/main.rs b/src/main.rs
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -408,6 +408,10 @@
+         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
+         #[arg(long = "node-arg", allow_hyphen_values = true)]
+         node_args: Vec<String>,
++        /// Boundary containing all local Rust dependencies in an isolated source copy.
++        /// The original recording root and provenance remain unchanged.
++        #[arg(long, value_parser = absolute)]
++        rust_source_root: Option<PathBuf>,
+     },
+     /// 6. Lay out installable packages and a CI workflow for every platform; never publishes.
+     Package {
+@@ -1460,8 +1464,10 @@
+             crate_dir,
+             json,
+             node_args,
++            rust_source_root,
+         } => {
+-            let outcome = gate::gate(&crate_dir, &node_args)?;
++            let outcome =
++                gate::gate_with_rust_root(&crate_dir, &node_args, rust_source_root.as_deref())?;
+             if json {
+                 say!("{}", serde_json::to_string_pretty(&outcome)?);
+             } else {
+diff --git a/src/managed_go_reference.rs b/src/managed_go_reference.rs
+--- a/src/managed_go_reference.rs
++++ b/src/managed_go_reference.rs
+@@ -540,7 +540,7 @@
+     let known: BTreeSet<_> = m.exports.iter().map(|e| e.name.as_str()).collect();
+     extended::validate_dependencies(&i.dependencies, &targets, &known)?;
+     let mut dependency_selections = BTreeSet::new();
+-    let mut dependency_files = BTreeSet::new();
++    let mut dependency_files = BTreeMap::new();
+     for source in &i.files {
+         ensure!(
+             normal(&source.path)
+@@ -750,10 +750,10 @@
+     }
+     extended::complete_dependencies(&i.dependencies, &dependency_selections)?;
+     ensure!(
+-        credited.is_disjoint(&dependency_files),
++        dependency_files.keys().all(|path| !credited.contains(path)),
+         "duplicate production credit"
+     );
+-    credited.extend(dependency_files);
++    credited.extend(dependency_files.into_keys());
+     s.adapter_files = adapters.into_iter().collect();
+     s.files = credited.into_iter().collect();
+     Ok(s)
+diff --git a/src/managed_go_reference/extended.rs b/src/managed_go_reference/extended.rs
+--- a/src/managed_go_reference/extended.rs
++++ b/src/managed_go_reference/extended.rs
+@@ -9,7 +9,7 @@
+     adapter_fingerprint: String,
+ }
+ 
+-#[derive(Deserialize)]
++#[derive(Deserialize, Serialize)]
+ #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+ enum Owner {
+     Standard {
+@@ -75,7 +75,7 @@
+     packages: &[Value],
+     version: &str,
+     seen: &mut BTreeSet<(usize, Target)>,
+-    files: &mut BTreeSet<PathBuf>,
++    files: &mut BTreeMap<PathBuf, String>,
+ ) -> Result<()> {
+     for (index, d) in dependencies
+         .iter()
+@@ -115,7 +115,15 @@
+             "credited dependency fingerprint changed"
+         );
+         seen.insert((index, target.clone()));
+-        files.insert(path);
++        let identity = serde_json::to_string(&json!({
++            "owner": d.owner, "import": d.import, "file": d.file,
++        }))?;
++        if let Some(previous) = files.insert(path, identity.clone()) {
++            ensure!(
++                previous == identity,
++                "conflicting dependency source identities"
++            );
++        }
+     }
+     Ok(())
+ }
+@@ -129,6 +137,65 @@
+         "dependency target selection is incomplete"
+     );
+     Ok(())
++}
++
++#[cfg(test)]
++mod dependency_identity_tests {
++    use super::*;
++
++    #[test]
++    fn dependency_source_identity_survives_relocation_and_checks_actual_bytes() {
++        let fixture = Scratch::new("dependency-relocation").unwrap();
++        let source = b"package strings\nfunc Value() {}\n";
++        let target = Target {
++            goos: "linux".into(),
++            goarch: "amd64".into(),
++        };
++        let dependencies: Vec<Dependency> = serde_json::from_value(json!([{
++            "import":"strings", "file":"strings.go", "fingerprint":source_attribution::fingerprint(source),
++            "adapter_exports":["Run"], "rationale":"actual selected source",
++            "owner":{"kind":"standard", "go_version":"go1.26.11"},
++            "targets":[target],
++        }])).unwrap();
++        let mut identities = Vec::new();
++        for name in ["first-installation", "relocated-installation"] {
++            let dir = fixture.0.join(name);
++            fs::create_dir(&dir).unwrap();
++            fs::write(dir.join("strings.go"), source).unwrap();
++            let packages = [
++                json!({"ImportPath":"strings", "Dir":dir, "GoFiles":["strings.go"], "Standard":true}),
++            ];
++            let mut seen = BTreeSet::new();
++            let mut files = BTreeMap::new();
++            credit_dependencies(
++                &dependencies,
++                &target,
++                &packages,
++                "go1.26.11",
++                &mut seen,
++                &mut files,
++            )
++            .unwrap();
++            complete_dependencies(&dependencies, &seen).unwrap();
++            assert_eq!(files.len(), 1);
++            assert!(files.keys().next().unwrap().starts_with(&dir));
++            identities.push(files.into_values().next().unwrap());
++            fs::write(dir.join("strings.go"), b"changed original source").unwrap();
++            assert!(
++                credit_dependencies(
++                    &dependencies,
++                    &target,
++                    &packages,
++                    "go1.26.11",
++                    &mut BTreeSet::new(),
++                    &mut BTreeMap::new()
++                )
++                .is_err()
++            );
++        }
++        assert_eq!(identities[0], identities[1]);
++        assert!(!identities[0].contains("installation"));
++    }
+ }
+ 
+ /// Count whole local crates, including entry points, literal module inputs and tests.
 diff --git a/src/mime.rs b/src/mime.rs
 --- a/src/mime.rs
 +++ b/src/mime.rs
@@ -6006,6 +6390,260 @@ diff --git a/src/process_child.rs b/src/process_child.rs
              }
              let start = Instant::now();
              loop {
+diff --git a/src/recording.rs b/src/recording.rs
+--- a/src/recording.rs
++++ b/src/recording.rs
+@@ -16,6 +16,56 @@
+ 
+ pub const RECORDED_FROM: &str = "recorded-from.json";
+ pub const KNOWN_DIFFS: &str = "known-diffs.jsonl";
++pub const GO_REPLAY_ENVIRONMENT: &str = "go-replay-environment.json";
++
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct GoReplayEnvironment {
++    schema: String,
++    environment: std::collections::BTreeMap<String, String>,
++}
++
++/// Fixture variables belong to driver execution, never its compiler or Cargo invocation.
++fn go_replay_environment(crate_dir: &Path) -> Result<Option<(GoReplayEnvironment, String)>> {
++    let bytes = match std::fs::read(crate_dir.join(GO_REPLAY_ENVIRONMENT)) {
++        Ok(bytes) => bytes,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        Err(error) => return Err(error.into()),
++    };
++    let value: GoReplayEnvironment = serde_json::from_slice(&bytes)?;
++    anyhow::ensure!(
++        Manifest::load(crate_dir)?.language == crate::lang::Lang::Go,
++        "Go replay environment requires a Go bridge"
++    );
++    anyhow::ensure!(
++        value.schema == "rust-anything/go-replay-environment@1",
++        "unknown Go replay environment schema"
++    );
++    for (key, value) in &value.environment {
++        anyhow::ensure!(
++            !key.is_empty() && !key.contains(['=', '\0']) && !value.contains('\0'),
++            "invalid Go replay environment variable"
++        );
++    }
++    Ok(Some((
++        value,
++        crate::source_attribution::fingerprint(&bytes),
++    )))
++}
++
++pub(crate) fn apply_go_replay_environment(
++    crate_dir: &Path,
++    command: &mut std::process::Command,
++) -> Result<()> {
++    if let Some((value, _)) = go_replay_environment(crate_dir)? {
++        command.envs(value.environment);
++    }
++    Ok(())
++}
++
++fn go_replay_environment_identity(crate_dir: &Path) -> Result<Option<String>> {
++    Ok(go_replay_environment(crate_dir)?.map(|(_, hash)| hash))
++}
+ 
+ /// FNV-1a over the unit's files (relative path and contents, in path order): stable across Rust
+ /// versions and platforms, unlike `DefaultHasher`.
+@@ -64,6 +114,9 @@
+         return Ok(());
+     };
+     let mut saved = json!({ "unit": m.unit, "files": files, "fingerprint": hash });
++    if let Some(environment) = go_replay_environment_identity(crate_dir)? {
++        saved["go_replay_environment"] = json!(environment);
++    }
+     if let Some(attribution) = crate::source_attribution::load(crate_dir, m)? {
+         saved["source_attribution"] = json!(attribution.fingerprint);
+     }
+@@ -92,7 +145,7 @@
+     std::fs::write(
+         crate_dir.join(RECORDED_FROM),
+         serde_json::to_vec_pretty(
+-            &json!({"unit":m.unit,"files":files,"fingerprint":hash,"source_attribution":attribution.fingerprint,"managed_reference":value}),
++            &json!({"unit":m.unit,"files":files,"fingerprint":hash,"source_attribution":attribution.fingerprint,"managed_reference":value,"go_replay_environment":go_replay_environment_identity(crate_dir)?}),
+         )?,
+     )?;
+     Ok(())
+@@ -309,6 +362,10 @@
+ /// since `record`. `None` when they did not, or when there is nothing to compare (a recording
+ /// made before fingerprints, or the original not at hand).
+ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
++    let environment = match go_replay_environment_identity(crate_dir) {
++        Ok(environment) => environment,
++        Err(error) => return Some(format!("invalid Go replay environment: {error:#}")),
++    };
+     let attribution = match crate::source_attribution::load(crate_dir, m) {
+         Ok(attribution) => attribution.map(|attribution| attribution.fingerprint),
+         Err(error) => return Some(format!("invalid source attribution: {error:#}")),
+@@ -318,7 +375,7 @@
+         .and_then(|text| serde_json::from_str(&text).ok())
+     {
+         Some(saved) => saved,
+-        None if attribution.is_some() => {
++        None if attribution.is_some() || environment.is_some() => {
+             return Some(
+                 "source attribution requires valid recorded-from.json; re-record the original"
+                     .into(),
+@@ -326,7 +383,7 @@
+         }
+         None => return None,
+     };
+-    if attribution.is_some()
++    if (attribution.is_some() || environment.is_some())
+         && (saved["unit"].as_str() != Some(m.unit.as_str())
+             || saved["files"].as_u64().is_none_or(|files| files == 0)
+             || saved["fingerprint"].as_str().is_none_or(|hash| {
+@@ -337,6 +394,9 @@
+             "source attribution requires complete recording provenance; re-record the original"
+                 .into(),
+         );
++    }
++    if saved["go_replay_environment"].as_str() != environment.as_deref() {
++        return Some("Go replay environment changed; re-record the original".into());
+     }
+     if saved["source_attribution"].as_str() != attribution.as_deref() {
+         return Some(format!(
+@@ -512,6 +572,65 @@
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn go_replay_environment_is_driver_only_and_recording_bound() {
++        let dir = crate::app::temp_dir("go-replay-environment").unwrap();
++        std::fs::write(
++            dir.join(crate::bridge::MANIFEST),
++            serde_json::to_vec(&json!({
++                "schema":"rust-anything/bridge@1", "root":".", "unit":"original.go",
++                "language":"go", "kind":"ffi", "crate_name":"environment-rs", "exports":[],
++            }))
++            .unwrap(),
++        )
++        .unwrap();
++        std::fs::write(
++            dir.join("original.go"),
++            "package original\nfunc Value() {}\n",
++        )
++        .unwrap();
++        let manifest = Manifest::load(&dir).unwrap();
++        let config = dir.join(GO_REPLAY_ENVIRONMENT);
++        std::fs::write(&config, serde_json::to_vec(&json!({
++            "schema":"rust-anything/go-replay-environment@1", "environment":{"HOME":"/fixture/home"},
++        })).unwrap()).unwrap();
++        let inherited = std::env::var_os("HOME");
++        let mut driver = std::process::Command::new("unused-test-driver");
++        apply_go_replay_environment(&dir, &mut driver).unwrap();
++        assert!(
++            driver.get_envs().any(|(key, value)| key == "HOME"
++                && value == Some(std::ffi::OsStr::new("/fixture/home")))
++        );
++        assert_eq!(std::env::var_os("HOME"), inherited);
++        assert!(stale(&dir, &manifest).is_some());
++        save_fingerprint(&dir, &manifest, None).unwrap();
++        assert_eq!(stale(&dir, &manifest), None);
++        std::fs::write(&config, serde_json::to_vec(&json!({
++            "schema":"rust-anything/go-replay-environment@1", "environment":{"HOME":"/other/home"},
++        })).unwrap()).unwrap();
++        assert!(
++            stale(&dir, &manifest)
++                .unwrap()
++                .contains("environment changed")
++        );
++        std::fs::remove_file(&config).unwrap();
++        assert!(
++            stale(&dir, &manifest)
++                .unwrap()
++                .contains("environment changed")
++        );
++        for invalid in [
++            json!({"schema":"unknown", "environment":{}}),
++            json!({"schema":"rust-anything/go-replay-environment@1", "environment":{"BAD=KEY":"x"}}),
++            json!({"schema":"rust-anything/go-replay-environment@1", "environment":{"HOME":"bad\u{0}value"}}),
++            json!({"schema":"rust-anything/go-replay-environment@1", "environment":{}, "extra":true}),
++        ] {
++            std::fs::write(&config, serde_json::to_vec(&invalid).unwrap()).unwrap();
++            assert!(apply_go_replay_environment(&dir, &mut driver).is_err());
++        }
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
+     fn outcome() -> DiffOutcome {
+         DiffOutcome {
+             total: 3,
+diff --git a/src/source_attribution.rs b/src/source_attribution.rs
+--- a/src/source_attribution.rs
++++ b/src/source_attribution.rs
+@@ -432,7 +432,7 @@
+                 .is_none_or(Vec::is_empty),
+             "module replacements unsupported"
+         );
+-        let mut dependency_files = BTreeSet::new();
++        let mut dependency_files = std::collections::BTreeMap::new();
+         let mut selected = BTreeSet::new();
+         for target in &inventory.targets {
+             let version = go_command(adapter_directory, target)
+@@ -472,13 +472,15 @@
+             )?;
+         }
+         managed::complete_dependencies(&inventory.dependencies, &selected)?;
+-        for file in dependency_files {
++        let mut dependency_files: Vec<_> = dependency_files.into_iter().collect();
++        dependency_files.sort_by(|(_, left), (_, right)| left.cmp(right));
++        for (file, identity) in dependency_files {
+             ensure!(
+                 !seen.contains(&file) && !adapter_files.contains(&file),
+                 "duplicate or self-attributed dependency source"
+             );
+             snapshot.push(0);
+-            snapshot.extend_from_slice(file.as_os_str().as_encoded_bytes());
++            snapshot.extend_from_slice(identity.as_bytes());
+             snapshot.push(0);
+             snapshot.extend_from_slice(&fs::read(&file)?);
+             files.push(file);
+@@ -845,6 +847,39 @@
+             "{}",
+             gate.detail
+         );
++        let stage = crate::app::temp_dir("gate-rust-boundary").unwrap();
++        let copied_port = stage.join("port");
++        let copied_dependency = stage.join("dependency");
++        fs::create_dir_all(copied_port.join("src")).unwrap();
++        fs::create_dir_all(copied_dependency.join("src")).unwrap();
++        for name in [
++            "Cargo.toml",
++            "Cargo.lock",
++            "source-attribution.json",
++            "src/lib.rs",
++        ] {
++            fs::copy(port.join(name), copied_port.join(name)).unwrap();
++        }
++        for name in ["Cargo.toml", "src/lib.rs"] {
++            fs::copy(dependency.join(name), copied_dependency.join(name)).unwrap();
++        }
++        let rejected = crate::gate::size_check(&copied_port, &fixture.manifest()).unwrap();
++        assert!(!rejected.passed && rejected.detail.contains("escapes original project"));
++        let counted =
++            crate::gate::size_check_with_rust_root(&copied_port, &fixture.manifest(), &stage)
++                .unwrap();
++        assert!(
++            !counted.passed && counted.detail.starts_with("20001 lines of Rust"),
++            "{}",
++            counted.detail
++        );
++        fs::write(copied_dependency.join("src/lib.rs"), "pub fn value() {}\n").unwrap();
++        assert!(
++            crate::gate::size_check_with_rust_root(&copied_port, &fixture.manifest(), &stage)
++                .unwrap()
++                .passed
++        );
++        fs::remove_dir_all(stage).unwrap();
+     }
+ 
+     #[test]
 diff --git a/tests/app.rs b/tests/app.rs
 --- a/tests/app.rs
 +++ b/tests/app.rs

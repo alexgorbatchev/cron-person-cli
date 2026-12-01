@@ -1,0 +1,6 @@
+{
+  "schema": "rust-anything/go-replay-environment@1",
+  "environment": {
+    "HOME": "/home/alex"
+  }
+}

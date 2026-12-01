@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "502c766bfd49c41a369af65ea6db2d2562210d03bee7b60bfe40b3900e068746"
+      "sha256": "7daf3ee183d5a1ba33e380b5e48a8de38f0b071a88ddf84dc432529a9de30331"
     }
   ],
   "files": [
@@ -73,8 +73,8 @@
     {
       "path": "src/gate.rs",
       "beforeSha256": "39b29884ef40715b1a8aecc76affd126f25bd1dbc3c26008020f870cc48c76d2",
-      "afterSha256": "3067535c1dbbc63cf4c715a99a3abe6aaf77987feea157f10a1abbb77b02ef04",
-      "bytes": 36404
+      "afterSha256": "b0e1a6837d4fe52c8367536b30824e1d4754caa1c981bbbd33d3cb2e58a7fc30",
+      "bytes": 38112
     },
     {
       "path": "src/harness.rs",
@@ -109,8 +109,8 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "2610d83694202937c12116667af5678c5218c2704a9ccce43ae3ea35862ced31",
-      "afterSha256": "15427ebb592ee4e695c4004db62e1df7cb4b8b281d8e48859332c3ebfc70fd85",
-      "bytes": 85987
+      "afterSha256": "aa23c891f4570524afa54715aa72a17dc382ac921077fa412247825f281e6201",
+      "bytes": 86045
     },
     {
       "path": "src/lift/artifacts.rs",
@@ -127,8 +127,8 @@
     {
       "path": "src/lift/sources.rs",
       "beforeSha256": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
-      "afterSha256": "39c5786bef309c22f4ddb3d7da4e15fcc283def0e605af71d080962918d882d8",
-      "bytes": 65541
+      "afterSha256": "e8b5b3c6e527aebf19373a5493be675efc382d55bda15aa081fafa6a7611afc5",
+      "bytes": 66135
     },
     {
       "path": "src/mime.rs",
@@ -165,6 +165,48 @@
       "beforeSha256": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de",
       "afterSha256": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5",
       "bytes": 7644
+    },
+    {
+      "path": "docs/source-attribution.md",
+      "beforeSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
+      "afterSha256": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
+      "bytes": 18362
+    },
+    {
+      "path": "src/harness_go.rs",
+      "beforeSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
+      "afterSha256": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
+      "bytes": 10578
+    },
+    {
+      "path": "src/source_attribution.rs",
+      "beforeSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
+      "afterSha256": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
+      "bytes": 48158
+    },
+    {
+      "path": "src/managed_go_reference/extended.rs",
+      "beforeSha256": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
+      "afterSha256": "342db2f02ab5d82dce3ceb2febcbea7009d7c3e2a8ad90cc7f3471927f2a7a50",
+      "bytes": 15208
+    },
+    {
+      "path": "src/recording.rs",
+      "beforeSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
+      "afterSha256": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
+      "bytes": 27661
+    },
+    {
+      "path": "src/managed_go_reference.rs",
+      "beforeSha256": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
+      "afterSha256": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
+      "bytes": 37348
+    },
+    {
+      "path": "src/main.rs",
+      "beforeSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
+      "afterSha256": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
+      "bytes": 75147
     }
   ],
   "combinedSourceSha256": {
@@ -174,37 +216,37 @@
     "directory/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "docs/application-dispatch.md": "2bc94ed266da659ca5fa2f36386208b186144a1a2e1bcbaaece87b50e9ec5456",
     "docs/install.md": "a923adf1d72c253de97fd087f6d6397027badc5a4691f072bcab976a3c6ec5ba",
-    "docs/source-attribution.md": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
+    "docs/source-attribution.md": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
     "plugin/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "src/app.rs": "0823ce6477546ea45de9b0c46a2d4fd1465273ff3c80c3610075c57a85b006ad",
     "src/app_replay.rs": "43d7014ac0abbb65cd705bd2816b7ef4a247a7f89bb107d42a120c580c9371e2",
     "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
     "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
-    "src/gate.rs": "3067535c1dbbc63cf4c715a99a3abe6aaf77987feea157f10a1abbb77b02ef04",
+    "src/gate.rs": "b0e1a6837d4fe52c8367536b30824e1d4754caa1c981bbbd33d3cb2e58a7fc30",
     "src/harness.rs": "1a7d98e0846fe89b75baacf0908893c2bc74bac251022154d0bd5c7e5238375a",
     "src/harness_c.rs": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6",
-    "src/harness_go.rs": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
+    "src/harness_go.rs": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
     "src/lib.rs": "f73117ed37bc994856ce4480366e7643b474944fc79a2bb6fef69fe3837f8058",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "15427ebb592ee4e695c4004db62e1df7cb4b8b281d8e48859332c3ebfc70fd85",
+    "src/lift.rs": "aa23c891f4570524afa54715aa72a17dc382ac921077fa412247825f281e6201",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
-    "src/lift/sources.rs": "39c5786bef309c22f4ddb3d7da4e15fcc283def0e605af71d080962918d882d8",
-    "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
-    "src/managed_go_reference.rs": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
-    "src/managed_go_reference/extended.rs": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
+    "src/lift/sources.rs": "e8b5b3c6e527aebf19373a5493be675efc382d55bda15aa081fafa6a7611afc5",
+    "src/main.rs": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
+    "src/managed_go_reference.rs": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
+    "src/managed_go_reference/extended.rs": "342db2f02ab5d82dce3ceb2febcbea7009d7c3e2a8ad90cc7f3471927f2a7a50",
     "src/mime.rs": "6c90dc815e8ab52b09b72103989abe9cb513da1a63a9a31dba463ba9eb908f79",
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
     "src/process_child.rs": "5e448f5079b6b29d2048cc5e6141905416acd3171bb292143ad4c59e7def0d23",
-    "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
-    "src/source_attribution.rs": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
+    "src/recording.rs": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
+    "src/source_attribution.rs": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
     "tests/app.rs": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
     "tests/support/app_replay.rs": "2093f628637e5d9c4613d7a6cab3134529e9fea7b18a342b27b08456a276c217",
     "tests/support/go_managed_reference.rs": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
     "tests/support/process_owned.rs": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5"
   },
-  "qualification": "Hash-bound native fixture replay and persistent Cargo corpus, exact separate approvals, test-source classification and nonreaping process ownership. Source checks only; hosted tool tests, Cargo lock resolution, Clippy and actual project lift required."
+  "qualification": "Exact three-patch composition and cached formatting checks pass. Staged Rust source boundaries, lexical unsafe inspection, relocatable dependency source identity and recording-bound Go replay environments require fresh hosted compilation, focused regressions, full existing tool suites, and actual project lift acceptance. Original behavior corpora and the 3x+50 size allowance remain unchanged."
 }

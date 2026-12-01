@@ -76,12 +76,14 @@ def main():
     try:
         qualification.stage()
         qualification.identity()
+        qualification.refresh_originals(tuple(unit for unit in units if unit in {"crontab", "display", "dashboard"}))
         isolated = work / "gate-stage"
         sources = isolated_sources(qualification.project, isolated)
         APP.write_json(evidence / "gate-stage-source.json", sources)
         for unit in units:
             raw = qualification.run.command("gate-" + unit,
-                [qualification.tool, "gate", isolated / f"rust/{unit}-rs", "--json"], timeout=1200, codes=(0, 1))
+                [qualification.tool, "gate", isolated / f"rust/{unit}-rs", "--json",
+                 "--rust-source-root", isolated], timeout=1200, codes=(0, 1))
             results[unit] = gate_result(raw, qualification.run.rows[-1]["exit"])
         qualification.check_immutable()
         APP.write_json(evidence / "gate-diagnostics.json", {"schema": "cron-person/lift-gates@1",

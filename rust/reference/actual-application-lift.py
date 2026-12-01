@@ -574,6 +574,33 @@ class Qualification:
         frozen(self.project)
         require(binding(self.project) == self.contract, "typed source/policy binding changed during lift")
 
+    def refresh_originals(self, units):
+        """Refresh host-bound provenance through two actual, unchanged original recordings."""
+        recordings = load_module("actual_lift_original_recordings", ROOT / "rust/reference/linux-qualification.py")
+        for unit in units:
+            require(unit in {"crontab", "display", "dashboard"}, "unsupported original refresh")
+            crate = self.project / f"rust/{unit}-rs"
+            retained = self.evidence / ("fresh-originals-" + unit)
+            retained.mkdir()
+            frozen_bytes = regular(crate / "cases.jsonl").read_bytes()
+            (retained / "frozen-cases.jsonl").write_bytes(frozen_bytes)
+            shutil.copy2(regular(crate / "recorded-from.json"), retained / "recorded-from-before.json")
+            inputs = retained / "original-inputs.jsonl"
+            inputs.write_bytes(recordings.recording_inputs(frozen_bytes))
+            captures = []
+            for number in (1, 2):
+                try:
+                    self.run.command(f"record-{unit}-{number}",
+                        [self.tool, "record", crate, "--count", "0", "--inputs", inputs], timeout=1200)
+                finally:
+                    # A failed recorder's partial bytes remain evidence, never acceptance.
+                    for name in ("cases.jsonl", "recorded-from.json"):
+                        source = crate / name
+                        if source.is_file():
+                            shutil.copy2(source, retained / f"original-{number}-{name}")
+                captures.append(regular(crate / "cases.jsonl").read_bytes())
+            write_json(retained / "verified.json", recordings.verify_fresh_recordings(frozen_bytes, *captures))
+
     def hard_kill_probe(self):
         # The deliberately killed driver cannot reap its target. Adopt only for
         # this probe, and reap only the PID written by our actual hostile target.
@@ -772,6 +799,8 @@ class Qualification:
         require(raw_core(rust_bun) == raw_core(rust_typed), "native Rust fixture differs from Bun behavior")
         require(digest(original) == original_identity["sha256"] and digest(native) == native_identity["sha256"],
                 "characterized original/native executable changed")
+        self.check_immutable()
+        self.refresh_originals(("crontab", "display", "dashboard"))
         self.check_immutable()
         output = self.run.command("actual-app-lift", [self.tool, "app", "lift", self.project, "--json"], timeout=3600)
         value = json.loads(output)

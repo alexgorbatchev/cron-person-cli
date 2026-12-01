@@ -100,6 +100,10 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
           set -o pipefail
+          cargo test --locked --lib unsafe_gate_uses_keyword_tokens_and_preserves_real_operation_lines -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/unsafe-keywords.log"
+          cargo test --locked --lib dependency_source_identity_survives_relocation_and_checks_actual_bytes -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/dependency-relocation.log"
+          cargo test --locked --lib go_replay_environment_is_driver_only_and_recording_bound -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/driver-environment.log"
+          cargo test --locked --lib library_size_gate_counts_the_real_path_dependency -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/staged-rust-boundary.log"
           cargo test --locked --lib punctuation_forwarding -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/punctuation-forwarding.log"
           cargo test --locked --lib lift::sources::tests::supported_capture_positions_keep_both_complete_python_templates -- --exact --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-templates.log"
           env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test library a_python_library_keeps_what_cannot_move -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-library.log"
