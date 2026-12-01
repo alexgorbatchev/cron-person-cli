@@ -1,6 +1,5 @@
 //! Test-only data bridge. Each scenario runs in an isolated native Rust process.
-#[path = "probe_path.rs"]
-mod probe_path;
+use crate::probe_path;
 use std::{
     io::Write,
     process::{Command, Stdio},
