@@ -109,6 +109,34 @@ class DevelopmentContracts(unittest.TestCase):
                              [mock.call(unit, 'default'), mock.call(unit, 'plain')])
             self.assertEqual(run.prepare.call_count, int(unit == 'bootstrap'))
 
+    def test_focused_app_test_keeps_oracles_and_selects_exactly_one_case(self):
+        run = SimpleNamespace(state=self.root, env={}, command=mock.Mock())
+        app = SimpleNamespace(configure=mock.Mock(),
+                              cargo=lambda *args: ['cargo', *args])
+        history = SimpleNamespace(oracle=mock.Mock())
+        DEVELOPMENT.app_tests(run, app, history, self.target,
+                              ('execution', 'unix::signals_cancel'))
+        self.assertEqual(run.command.call_count, 2)
+        self.assertEqual(run.command.call_args,
+                         mock.call('app-native-focused-test',
+                             ['cargo', 'test', self.target.triple, '--test', 'execution',
+                              'unix::signals_cancel', '--', '--exact', '--nocapture'],
+                             timeout=1200))
+        history.oracle.assert_called_once_with(run.command, run.env, run.state)
+        app.configure.assert_called_once_with(run)
+
+    def test_focus_requires_app_and_both_nonempty_selectors_before_creating_scratch(self):
+        for args in (['app', '--app-test', 'execution'],
+                     ['app', '--app-test-name', 'case'],
+                     ['store', '--app-test', 'execution', '--app-test-name', 'case'],
+                     ['app', '--app-test', '', '--app-test-name', 'case']):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(DEVELOPMENT, 'component') as component:
+                with self.assertRaises(SystemExit) as error:
+                    DEVELOPMENT.main(args)
+                self.assertEqual(error.exception.code, 2)
+                component.assert_not_called()
+
     def test_failure_retains_partial_logs_and_command_timings_before_scratch_cleanup(self):
         def fail(_unit, evidence):
             (evidence / 'partial.log').write_bytes(b'partial\xff')

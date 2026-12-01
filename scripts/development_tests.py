@@ -45,7 +45,7 @@ def pin_reference(run):
     run.env.pop('GOROOT', None)
 
 
-def app_tests(run, app, history, target):
+def app_tests(run, app, history, target, selected=None):
     app.configure(run)
     reference = run.state / ('cron-person-go-reference.exe' if os.name == 'nt'
                              else 'cron-person-go-reference')
@@ -53,13 +53,18 @@ def app_tests(run, app, history, target):
     run.command('build-native-go-reference', [
         'go', 'build', '-o', reference, './cmd/cron-person'], timeout=900)
     history.oracle(run.command, run.env, run.state)
+    if selected is not None:
+        suite, name = selected
+        run.command('app-native-focused-test', app.cargo('test', target.triple,
+                    '--test', suite, name, '--', '--exact', '--nocapture'), timeout=1200)
+        return
     run.command('app-native-tests', app.cargo('test', target.triple), timeout=1200)
     for name in ('help', 'help_parser', 'completion'):
         run.command('fresh-go-' + name, app.cargo('test', target.triple,
                     '--test', name, '--', '--ignored'), timeout=600)
 
 
-def component(unit, evidence):
+def component(unit, evidence, selected=None):
     native = load('development_native_ci', 'native-ci.py')
     history = load('development_history_build', 'history-build.py')
     target = rust_release.native_target()
@@ -86,7 +91,7 @@ def component(unit, evidence):
         app = load('development_application_native', 'application-native.py')
         # The shared bounded command recorder has the same command interface.
         # Its evidence directory is unique and owns both external Go executables.
-        app_tests(run, app, history, target)
+        app_tests(run, app, history, target, selected)
         return
     directory = {'verifier': 'verify-release-rs', 'dashboard': 'dashboard-rs',
                  'go-timezone': 'go-timezone-rs'}[unit]
@@ -103,7 +108,14 @@ def main(argv=None):
         'app', 'verifier', 'bootstrap', 'display', 'filelock', 'hook', 'crontab',
         'cronrc', 'config', 'history', 'store', 'runner', 'hook-export',
         'crontab-sync', 'dashboard', 'go-timezone'))
+    parser.add_argument('--app-test', metavar='SUITE')
+    parser.add_argument('--app-test-name', metavar='NAME')
     args = parser.parse_args(argv)
+    if (args.app_test is None) != (args.app_test_name is None):
+        parser.error('--app-test and --app-test-name must be supplied together')
+    if args.app_test is not None and (args.unit != 'app' or not args.app_test
+                                     or not args.app_test_name):
+        parser.error('a focused application test requires app and nonempty suite/name')
     scratch_root = ROOT / '.tmp'
     scratch_root.mkdir(exist_ok=True)
     evidence = Path(tempfile.mkdtemp(prefix='development-tests-', dir=scratch_root))
@@ -119,7 +131,10 @@ def main(argv=None):
     try:
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, cancel)
-        component(args.unit, evidence)
+        if args.app_test is None:
+            component(args.unit, evidence)
+        else:
+            component(args.unit, evidence, (args.app_test, args.app_test_name))
     except (Exception, rust_release.CommandCancelled) as error:
         retained = ROOT / '.state' / evidence.name
         retained.mkdir(parents=True, exist_ok=False)
