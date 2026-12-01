@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Candidate native build/package checks; existing Go delivery stays authoritative."""
+"""Native Rust build, packaging and local artifact verification."""
 
 from __future__ import annotations
 
@@ -105,6 +105,18 @@ def target_for(key: str) -> Target:
         if key == target.key:
             return target
     raise ReleaseError(f"unsupported release target {key!r}")
+
+
+def native_target(system: str | None = None, machine: str | None = None) -> Target:
+    """Development follows the native host; ARM64 musl remains a release policy."""
+    goos = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}.get(
+        platform.system() if system is None else system)
+    goarch = {"x86_64": "amd64", "amd64": "amd64", "arm64": "arm64", "aarch64": "arm64"}.get(
+        (platform.machine() if machine is None else machine).lower())
+    target = target_for(f"{goos}/{goarch}")
+    if target.key == "linux/arm64":
+        return Target("linux", "arm64", "aarch64-unknown-linux-gnu")
+    return target
 
 
 def git_output(*args: str, directory: Path = ROOT) -> str:
@@ -367,9 +379,11 @@ def build_plan(target: Target, version: str, target_dir: Path, output: Path) -> 
             "output": str(output), "archives": list(target.archives(version))}
 
 
-def build(target: Target, version: str, target_dir: Path, output: Path) -> dict:
+def build(target: Target, version: str, target_dir: Path, output: Path,
+          *, environment: dict[str, str] | None = None) -> dict:
     plan = build_plan(target, version, target_dir.resolve(), output.resolve())
-    run_owned(plan["argv"], env=dict(os.environ, **plan["env"]), timeout=1800)
+    run_owned(plan["argv"], env=dict(os.environ if environment is None else environment,
+                                  **plan["env"]), timeout=1800)
     source = Path(plan["built_binary"])
     result = verify_binary(source, version, target)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -382,6 +396,17 @@ def build(target: Target, version: str, target_dir: Path, output: Path) -> dict:
         finally:
             Path(temporary).unlink(missing_ok=True)
     return {"plan": plan, "binary": result, "output": str(output)}
+
+
+def build_native(version: str, target_dir: Path, output: Path | None = None) -> dict:
+    target = native_target()
+    environment = dict(os.environ)
+    # An explicit empty linked fallback is supported by the timezone build script.
+    # Ordinary builds never discover or execute Go. Comparative checks capture
+    # their own pinned Go source identity before calling the release builder.
+    environment.setdefault("GOROOT", "")
+    return build(target, version, target_dir, output or ROOT / "bin" / target.executable,
+                 environment=environment)
 
 
 def package(binary: Path, version: str, target: Target, directory: Path) -> list[str]:
@@ -509,7 +534,7 @@ def write_checksums(directory: Path, version: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("plan", "build"):
+    for name in ("plan", "build", "build-native"):
         child = commands.add_parser(name)
         versions = child.add_mutually_exclusive_group()
         versions.add_argument("--version")
@@ -519,6 +544,10 @@ def main(argv: list[str] | None = None) -> int:
             child.add_argument("--target", choices=[target.key for target in TARGETS], required=True)
             child.add_argument("--target-dir", type=Path, required=True)
             child.add_argument("--output", type=Path, required=True)
+        elif name == "build-native":
+            child.add_argument("--target-dir", type=Path, default=Path(
+                os.environ.get("CARGO_TARGET_DIR", ROOT / ".cache/rust-development")))
+            child.add_argument("--output", type=Path)
     for name in ("verify-binary", "package"):
         child = commands.add_parser(name)
         child.add_argument("--target", choices=[target.key for target in TARGETS], required=True)
@@ -540,6 +569,8 @@ def main(argv: list[str] | None = None) -> int:
                       for target in TARGETS]
         elif args.command == "build":
             result = build(target_for(args.target), selected_version(args), args.target_dir, args.output)
+        elif args.command == "build-native":
+            result = build_native(selected_version(args), args.target_dir, args.output)
         elif args.command == "verify-binary":
             result = verify_binary(args.binary, args.version, target_for(args.target), args.run)
         elif args.command == "package":

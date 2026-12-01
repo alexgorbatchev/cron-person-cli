@@ -203,6 +203,59 @@ class ObjectContracts(unittest.TestCase):
         self.assertEqual(plan["argv"][-2:], ["--target-dir", "owned-cache"])
 
 
+class NativeBuildContracts(unittest.TestCase):
+    def test_native_hosts_keep_the_release_matrix_and_static_arm64_release_separate(self):
+        expected = {
+            ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
+            ("Linux", "aarch64"): "aarch64-unknown-linux-gnu",
+            ("Darwin", "x86_64"): "x86_64-apple-darwin",
+            ("Darwin", "arm64"): "aarch64-apple-darwin",
+            ("Windows", "AMD64"): "x86_64-pc-windows-msvc",
+            ("Windows", "ARM64"): "aarch64-pc-windows-msvc",
+        }
+        for host, triple in expected.items():
+            with self.subTest(host=host):
+                self.assertEqual(release.native_target(*host).triple, triple)
+        self.assertTrue(release.target_for("linux/arm64").static_elf)
+        self.assertFalse(release.native_target("Linux", "aarch64").static_elf)
+        for host in (("FreeBSD", "x86_64"), ("Linux", "riscv64")):
+            with self.subTest(host=host), self.assertRaises(release.ReleaseError):
+                release.native_target(*host)
+
+    def test_native_build_sets_empty_root_and_copies_validated_output_without_go_discovery(self):
+        target = release.native_target("Linux", "x86_64")
+        with tempfile.TemporaryDirectory(prefix="cron-person-native-plan-") as scratch:
+            root = Path(scratch)
+            output = root / "bin" / target.executable
+            cache = root / "cache"
+            built = cache / target.triple / "release" / target.executable
+
+            def execute(argv, *, env, timeout):
+                self.assertEqual(argv[0], "cargo")
+                self.assertNotIn("go", argv)
+                self.assertEqual(env["GOROOT"], "")
+                self.assertEqual(env["CRON_PERSON_BUILD_VERSION"], VERSION)
+                self.assertEqual(env["PATH"], "")
+                self.assertEqual(timeout, 1800)
+                built.parent.mkdir(parents=True)
+                built.write_bytes(binary_fixture(target))
+
+            with mock.patch.dict(os.environ, {"PATH": ""}, clear=True), \
+                    mock.patch.object(release, "native_target", return_value=target), \
+                    mock.patch.object(release, "run_owned", side_effect=execute) as command:
+                result = release.build_native(VERSION, cache, output)
+            command.assert_called_once()
+            self.assertEqual(output.read_bytes(), built.read_bytes())
+            self.assertEqual(result["binary"]["version"], VERSION)
+            self.assertEqual(sorted(output.parent.iterdir()), [output])
+
+    def test_explicit_timezone_root_survives_native_build(self):
+        with mock.patch.dict(os.environ, {"GOROOT": "/explicit/toolchain"}), \
+                mock.patch.object(release, "build", return_value={}) as build:
+            release.build_native(VERSION, Path("cache"), Path("output"))
+        self.assertEqual(build.call_args.kwargs["environment"]["GOROOT"], "/explicit/toolchain")
+
+
 class ArchiveContracts(unittest.TestCase):
     def setUp(self):
         self.scratch = self.enterContext(tempfile.TemporaryDirectory(prefix="cron-person-release-assets-"))
