@@ -9,15 +9,15 @@ use crate::{cli, output};
 
 struct Failure {
     bytes: Vec<u8>,
-    code: u8,
+    code: u32,
 }
 impl From<Vec<u8>> for Failure {
     fn from(bytes: Vec<u8>) -> Self {
         Self { bytes, code: 1 }
     }
 }
-#[cfg(unix)]
 fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
+    #[cfg(unix)]
     use std::os::unix::process::ExitStatusExt;
     let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&error);
     let mut code = 1;
@@ -26,9 +26,15 @@ fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
             if let Some(status) = error.status {
                 code = status
                     .code()
-                    .filter(|code| *code > 0)
-                    .unwrap_or_else(|| 128 + status.signal().unwrap_or_default())
-                    as u8;
+                    .map(|value| value as u32)
+                    .filter(|value| *value > 0)
+                    .unwrap_or_else(|| {
+                        #[cfg(unix)]
+                        if let Some(signal) = status.signal() {
+                            return 128 + signal as u32;
+                        }
+                        1
+                    });
             }
             break;
         }
@@ -40,7 +46,6 @@ fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
     }
 }
 
-#[cfg(unix)]
 fn system() -> crontab_rs::native::SystemCrontab {
     crontab_rs::native::SystemCrontab {
         environment: std::env::vars_os().collect(),
@@ -50,9 +55,8 @@ fn system() -> crontab_rs::native::SystemCrontab {
     }
 }
 
-fn execute(_command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
-    #[cfg(unix)]
-    if _command == "uninstall" {
+fn execute(command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
+    if command == "uninstall" {
         let path = cli::store_path(matches).map_err(|error| error.error_bytes())?;
         sync::uninstall(
             path.parent().unwrap_or(std::path::Path::new(".")),
@@ -68,8 +72,7 @@ fn execute(_command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
     let store = cli::get_store(matches).map_err(|error| error.error_bytes())?;
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cron-person"));
     let config = cli::config_path(matches).map_err(|error| error.error_bytes())?;
-    #[cfg(unix)]
-    if _command == "sync" {
+    if command == "sync" {
         config_rs::port::load(&config).map_err(|error| {
             [
                 b"fix the configuration before syncing: ".as_slice(),
@@ -109,7 +112,7 @@ pub fn run(matches: &ArgMatches) -> ExitCode {
         .collect();
     let supported = matches.get_count("help") == 0
         && args.len() == 1
-        && (args[0] == "show" || cfg!(unix) && (args[0] == "sync" || args[0] == "uninstall"));
+        && matches!(args[0].to_str(), Some("show" | "sync" | "uninstall"));
     if !supported {
         return crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>());
     }
@@ -118,7 +121,11 @@ pub fn run(matches: &ArgMatches) -> ExitCode {
         Ok(bytes) => output::write_stdout(&bytes),
         Err(error) => {
             let _ = output::report_error(&error.bytes);
-            ExitCode::from(error.code)
+            #[cfg(windows)]
+            if error.code > u32::from(u8::MAX) {
+                std::process::exit(error.code as i32);
+            }
+            ExitCode::from(error.code as u8)
         }
     }
 }

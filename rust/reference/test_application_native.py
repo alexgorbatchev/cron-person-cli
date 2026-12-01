@@ -35,6 +35,22 @@ class NativeControllerTests(unittest.TestCase):
         self.assertEqual(counts["passed"], 0)
         self.assertEqual(set(NATIVE.WINDOWS_EMPTY), {"history", "crontab"})
 
+    def test_windows_crontab_requires_all_three_real_cli_cases(self):
+        empty, expected = NATIVE.suite_contract("crontab_windows", "windows")
+        self.assertIsNone(empty)
+        self.assertEqual(expected, 3)
+        for passed in (0, 1, 2, 4):
+            with self.subTest(passed=passed), self.assertRaises(ValueError):
+                NATIVE.test_counts(
+                    f"test result: ok. {passed} passed; 0 failed; 0 ignored;\n".encode(),
+                    bool(empty), expected)
+        self.assertEqual(NATIVE.test_counts(
+            b"test result: ok. 3 passed; 0 failed; 0 ignored;\n",
+            bool(empty), expected)["passed"], 3)
+        for host in ("linux", "darwin"):
+            self.assertIsNotNone(NATIVE.suite_contract("crontab_windows", host)[0])
+            self.assertEqual(NATIVE.suite_contract("crontab", host), (None, None))
+
     def test_each_test_and_build_uses_the_selected_native_target_offline(self):
         for verb in ("build", "clippy", "test"):
             command = NATIVE.cargo(verb, "aarch64-unknown-linux-musl", "--all-targets")

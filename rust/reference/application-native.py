@@ -24,7 +24,10 @@ SUMMARY = re.compile(
     re.MULTILINE)
 WINDOWS_EMPTY = {
     "history": "Existing application history suite is cfg(unix); portable library history is separate.",
-    "crontab": "Existing system-crontab application suite is cfg(unix); Windows acceptance remains open.",
+    "crontab": "Unix process/signal suite; Windows sync/uninstall execute in crontab_windows.",
+}
+UNIX_EMPTY = {
+    "crontab_windows": "Windows batch-process CLI suite; Unix sync/uninstall execute in crontab.",
 }
 LIMITS = (
     "Assembled native application tests and fresh Go matrices only. The Linux 556-case "
@@ -49,6 +52,12 @@ def test_counts(data, allow_empty=False, expected_passed=None):
     if expected_passed is not None and passed != expected_passed:
         raise ValueError(f"expected {expected_passed} executed cases, observed {passed}")
     return {"passed": passed, "failed": failed, "ignored": ignored}
+
+
+def suite_contract(name, goos):
+    empty = (WINDOWS_EMPTY if goos == "windows" else UNIX_EMPTY).get(name)
+    expected = 3 if name == "crontab_windows" and goos == "windows" else None
+    return empty, expected
 
 
 def configure(run):
@@ -178,10 +187,10 @@ def qualify(evidence, target_key):
         targets = sorted(path.stem for path in (ROOT / "rust/app/tests").glob("*.rs"))
         result["integration_targets"] = targets
         for name in targets:
-            empty = target.goos == "windows" and name in WINDOWS_EMPTY
+            empty, expected = suite_contract(name, target.goos)
             if empty:
-                result["explicit_empty_suites"][name] = WINDOWS_EMPTY[name]
-            tests("app-" + name, ["--test", name], empty)
+                result["explicit_empty_suites"][name] = empty
+            tests("app-" + name, ["--test", name], bool(empty), expected)
         if target.goos == "windows":
             tests("windows-attachment-tree", [
                 "--test", "attachment",
