@@ -6118,9 +6118,9 @@ diff --git a/src/main.rs b/src/main.rs
          /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
          #[arg(long = "node-arg", allow_hyphen_values = true)]
          node_args: Vec<String>,
-+        /// Boundary containing all local Rust dependencies in an isolated source copy.
++        /// Root containing every local Rust dependency in the isolated copy.
 +        /// The original recording root and provenance remain unchanged.
-+        #[arg(long, value_parser = absolute)]
++        #[arg(long, value_parser = absolute, verbatim_doc_comment)]
 +        rust_source_root: Option<PathBuf>,
      },
      /// 6. Lay out installable packages and a CI workflow for every platform; never publishes.
