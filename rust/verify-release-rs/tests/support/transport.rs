@@ -168,3 +168,208 @@ fn connectors_are_ready_without_dialing_and_stream_errors_keep_socket_context() 
         Poll::Ready(Ok(()))
     ));
 }
+
+#[test]
+fn tls_capture_rejects_plaintext_and_expires_only_the_active_handshake() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let uri: Uri = "https://example.test/asset".parse().unwrap();
+        let trace = Trace::new(ConnectionContext::new(&uri));
+        let (client, mut server) = tokio::io::duplex(128);
+        server.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        let mut stream = Stream::wrap(TokioIo::new(client), false, trace.clone(), Capture::Tls);
+        poison(&trace.0);
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        let mut bytes = [0; 64];
+        let mut read = ReadBuf::new(&mut bytes);
+        let Poll::Ready(Err(error)) =
+            HyperRead::poll_read(Pin::new(&mut stream), &mut cx, read.unfilled())
+        else {
+            panic!("plaintext was accepted as a TLS response");
+        };
+        assert_eq!(
+            error.to_string(),
+            "http: server gave HTTP response to HTTPS client"
+        );
+        assert!(read.filled().is_empty());
+
+        let epoch = stream.epoch;
+        let deadline = Instant::now() - Duration::from_secs(1);
+        stream.handshake = Some((epoch, Box::pin(tokio::time::sleep_until(deadline))));
+        tokio::task::yield_now().await;
+        let error = stream.handshake_timeout(&mut cx).unwrap_err();
+        let failure = error.get_ref().unwrap().downcast_ref::<Failure>().unwrap();
+        assert!(matches!(failure.phase, Phase::TlsTimeout));
+        assert_eq!(
+            failure.diagnostic().as_bytes(),
+            b"net/http: TLS handshake timeout"
+        );
+        assert_eq!(
+            source_context(&error).unwrap().requested.to_string(),
+            "example.test:443"
+        );
+
+        // A completed TLS layer must disarm its own timer when the next layer starts.
+        trace.tls_epoch();
+        stream.handshake_timeout(&mut cx).unwrap();
+        assert!(stream.handshake.is_none());
+    });
+}
+
+struct FailedIo;
+impl AsyncRead for FailedIo {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(io::Error::other("fixture read failure")))
+    }
+}
+impl AsyncWrite for FailedIo {
+    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, _: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(Err(io::Error::other("fixture write failure")))
+    }
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(io::Error::other("fixture flush failure")))
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+#[test]
+fn stream_read_write_and_flush_errors_retain_their_actual_operation() {
+    let uri: Uri = "http://example.test/".parse().unwrap();
+    let trace = Trace::new(ConnectionContext::new(&uri));
+    let mut stream = Stream::wrap(TokioIo::new(FailedIo), false, trace, Capture::Http);
+    let mut cx = Context::from_waker(std::task::Waker::noop());
+    let mut bytes = [0; 8];
+    let mut read = ReadBuf::new(&mut bytes);
+    let Poll::Ready(Err(error)) =
+        HyperRead::poll_read(Pin::new(&mut stream), &mut cx, read.unfilled())
+    else {
+        panic!("read error was lost");
+    };
+    let failure = error.get_ref().unwrap().downcast_ref::<Failure>().unwrap();
+    assert!(matches!(failure.phase, Phase::Read));
+    assert_eq!(failure.source.to_string(), "fixture read failure");
+    for (result, expected) in [
+        (
+            HyperWrite::poll_write(Pin::new(&mut stream), &mut cx, b"request").map_ok(|_| ()),
+            "fixture write failure",
+        ),
+        (
+            HyperWrite::poll_flush(Pin::new(&mut stream), &mut cx),
+            "fixture flush failure",
+        ),
+    ] {
+        let Poll::Ready(Err(error)) = result else {
+            panic!("write error was lost");
+        };
+        let failure = error.get_ref().unwrap().downcast_ref::<Failure>().unwrap();
+        assert!(matches!(failure.phase, Phase::Write));
+        assert_eq!(failure.source.to_string(), expected);
+        assert_eq!(
+            source_context(&error).unwrap().requested.to_string(),
+            "example.test:80"
+        );
+    }
+}
+
+#[test]
+fn tunnel_driver_cleanup_waits_for_the_owned_task_to_drop() {
+    struct Dropped(Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        for explicit_finish in [true, false] {
+            let uri: Uri = "https://example.test/".parse().unwrap();
+            let trace = Trace::new(ConnectionContext::new(&uri));
+            poison(&trace.0);
+            let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let guard = Dropped(dropped.clone());
+            let task = tokio::spawn(async move {
+                let _guard = guard;
+                std::future::pending::<Result<(), hyper::Error>>().await
+            });
+            let owner = ConnectionTask::new(trace.clone(), task);
+            tokio::task::yield_now().await;
+            assert!(!dropped.load(std::sync::atomic::Ordering::SeqCst));
+            if explicit_finish {
+                owner.finish().await;
+                assert!(
+                    trace
+                        .0
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .tunnel_task
+                        .is_none()
+                );
+            } else {
+                drop(owner);
+                let task = trace
+                    .0
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .tunnel_task
+                    .take()
+                    .unwrap();
+                assert!(task.await.unwrap_err().is_cancelled());
+            }
+            assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
+        }
+    });
+}
+
+#[test]
+fn empty_and_expired_address_families_do_not_start_a_socket() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let uri: Uri = "http://example.test/".parse().unwrap();
+        for addresses in [
+            vec![],
+            vec!["127.0.0.1:9".parse().unwrap(), "[::1]:9".parse().unwrap()],
+        ] {
+            let context = ConnectionContext::new(&uri);
+            let attempts = Arc::new(Mutex::new(Vec::new()));
+            poison(&attempts);
+            let result = dial_addresses(
+                context.clone(),
+                addresses.clone(),
+                attempts.clone(),
+                Instant::now() - Duration::from_secs(1),
+                Trace::new(context),
+            )
+            .await;
+            let error = match result {
+                Err(error) => error,
+                Ok(_) => panic!("expired dial succeeded"),
+            };
+            assert!(
+                attempts
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .is_empty()
+            );
+            if addresses.is_empty() {
+                assert!(matches!(error.phase, Phase::Resolve(_)));
+                assert!(error.diagnostic().contains("no suitable address found"));
+            } else {
+                assert!(matches!(error.phase, Phase::ConnectTimeout(peer) if peer == addresses[0]));
+            }
+        }
+    });
+}

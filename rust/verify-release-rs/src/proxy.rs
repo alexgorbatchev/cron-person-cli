@@ -282,4 +282,31 @@ mod tests {
             Some((b"u\xff".to_vec(), b"p\xff".to_vec()))
         );
     }
+
+    #[test]
+    fn malformed_credentials_and_idna_names_do_not_become_another_proxy() {
+        for value in [
+            "http://u%:pass@proxy.test",
+            "http://u%xx:pass@proxy.test",
+            "http://\u{200d}.test",
+        ] {
+            assert!(Proxy::parse(value).is_none(), "{value:?}");
+        }
+        assert!(!matches_rule("\u{200d}.test", "example.test", "80", None));
+        assert!(!matches_rule(
+            "10.0.0.0/33",
+            "10.0.0.1",
+            "80",
+            Some("10.0.0.1".parse().unwrap())
+        ));
+        assert!(!matches_rule(
+            "::/129",
+            "2001:db8::1",
+            "80",
+            Some("2001:db8::1".parse().unwrap())
+        ));
+        let proxy = Proxy::parse("socks5h://u:p@proxy.test").unwrap();
+        assert_eq!(proxy.uri.port_u16(), Some(1080));
+        assert_eq!(proxy.basic_auth().unwrap(), "Basic dTpw");
+    }
 }

@@ -521,3 +521,7 @@ fn read_native(path: &Path) -> Result<Vec<u8>, Diagnostic> {
     }
     Ok(data)
 }
+
+#[cfg(test)]
+#[path = "../tests/support/native.rs"]
+mod tests;

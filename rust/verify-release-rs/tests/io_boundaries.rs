@@ -141,3 +141,29 @@ fn slice_buildinfo_reader_matches_file_reader_for_every_retained_object() {
             .starts_with(b"running --version: fork/exec ")
     );
 }
+
+#[test]
+fn byte_diagnostics_and_config_strings_preserve_their_boundary_contracts() {
+    let diagnostic = compat::Diagnostic::from(b"before\xffafter".to_vec());
+    for (needle, expected) in [
+        ("", true),
+        ("before", true),
+        ("after", true),
+        ("absent", false),
+    ] {
+        assert_eq!(diagnostic.contains(needle), expected);
+    }
+    let value: cron_person_verify_release::config_string::ConfigString =
+        serde_json::from_str("\"binary\"").unwrap();
+    assert_eq!(value, *"binary");
+    assert!(
+        serde_json::from_str::<cron_person_verify_release::config_string::ConfigString>("42")
+            .is_err()
+    );
+    let raw =
+        cron_person_verify_release::config_string::ConfigString::from(b"raw\xff\xfe\xe2".to_vec());
+    assert_eq!(
+        serde_json::to_string(&raw).unwrap(),
+        "\"raw\u{fffd}\u{fffd}\u{fffd}\""
+    );
+}

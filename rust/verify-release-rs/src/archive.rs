@@ -262,3 +262,7 @@ fn zip_error(error: &zip::result::ZipError) -> Diagnostic {
         _ => "zip: not a valid zip file".into(),
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/support/archive.rs"]
+mod tests;
