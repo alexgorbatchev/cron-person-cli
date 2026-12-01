@@ -467,8 +467,9 @@ class Qualification:
             built = self.run.command("coverage-binaries", ["cargo", "build", "--manifest-path", manifest,
                 "--locked", "--offline", "--lib", "--bins", "--examples", "--message-format=json"], timeout=900)
             paths = artifacts(built, manifest)
-            if unit == "bootstrap":
-                env["BOOTSTRAP_RUST_PROBE"] = str(paths["bootstrap-probe"])
+            for selected, variable in native_module().PROBES.items():
+                if unit == selected:
+                    env[variable] = str(paths[selected + "-probe"])
             tested = self.run.command("coverage-tests", ["cargo", "test", "--manifest-path", manifest,
                 "--locked", "--offline", "--lib", "--bins", "--tests", "--message-format=json"], timeout=900)
             paths.update({"test-" + key: value for key, value in artifacts(tested, manifest).items()})
@@ -485,7 +486,7 @@ class Qualification:
                     ROOT / "rust/reference/crontab-sync-native.py", "--rust", paths["native_probe"],
                     "--go", self.run.binary("sync-native")], timeout=180)
             with coverage_exit_barrier(self.run):
-                self.run.contracts(unit, "default")
+                self.run.contracts(unit, "plain")
             sysroot = Path(self.run.command("sysroot", ["rustc", "--print", "sysroot"]).decode().strip())
             llvm = sysroot / "lib/rustlib/x86_64-unknown-linux-gnu/bin"
             profiles, records = profile_manifest(scratch)

@@ -1,5 +1,7 @@
-#![cfg(all(feature = "bridge", unix))]
-use crontab_sync_rs::port::scenario;
+#![cfg(unix)]
+#[path = "support/recorded.rs"]
+mod recorded;
+use recorded::scenario;
 
 #[test]
 fn genuine_recordings() {

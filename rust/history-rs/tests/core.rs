@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+#[path = "support/probe_path.rs"]
+mod probe_path;
 use history_rs::history::*;
 use std::{
     fs,
@@ -584,7 +587,7 @@ fn setup_failures_and_final_metadata_failure() {
 }
 
 #[test]
-#[cfg(all(feature = "bridge", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn real_go_rust_native_lifecycle() {
     let root = std::env::var_os("CRON_PERSON_TEST_REFERENCE_ROOT")
         .map(std::path::PathBuf::from)
@@ -596,7 +599,7 @@ fn real_go_rust_native_lifecycle() {
             "python",
             "rust/reference/history-native.py",
         ])
-        .env("HISTORY_RUST_PROBE", env!("CARGO_BIN_EXE_history-probe"))
+        .env("HISTORY_RUST_PROBE", probe_path::probe())
         .current_dir(root)
         .status()
         .unwrap();

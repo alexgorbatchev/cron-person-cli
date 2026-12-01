@@ -44,16 +44,24 @@ fn shared_json_helpers_preserve_bytes_and_use_the_callers_go_type() {
 
 #[test]
 #[cfg(unix)]
-#[cfg(feature = "bridge")]
 fn recorded_original_config_behavior() {
     let mut failures = Vec::new();
     for (index, line) in include_str!("../cases.jsonl").lines().enumerate() {
         let case: serde_json::Value = serde_json::from_str(line).expect("recorded original JSON");
-        let actual: serde_json::Value = serde_json::from_str(&config_rs::call_json(
-            case["fn"].as_str().expect("function"),
-            &case["args"].to_string(),
-        ))
-        .expect("bridge JSON");
+        let args = &case["args"];
+        let string = |index| args[index].as_str().unwrap().to_owned();
+        let result = match case["fn"].as_str().unwrap() {
+            "Defaults" => defaults(),
+            "LoadCase" => load_case(string(0), string(1)),
+            "DefaultPathCase" => {
+                default_path_case(string(0), string(1), args[2].as_bool().unwrap())
+            }
+            other => panic!("unknown recorded function: {other}"),
+        };
+        let actual = match result {
+            Ok(value) => serde_json::json!({"ok": value}),
+            Err(error) => serde_json::json!({"error": error}),
+        };
         let expected = if let Some(error) = case.get("error") {
             serde_json::json!({"error": error})
         } else {
@@ -173,7 +181,6 @@ fn native_unix_paths_preserve_bytes() {
     root.close().expect("remove fixture");
 }
 
-#[cfg(feature = "bridge")]
 #[test]
 fn temporary_directory_failure_is_reported() {
     const CHILD: &str = "CRON_CONFIG_FIXTURE_FAILURE_CHILD";

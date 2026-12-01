@@ -20,7 +20,9 @@
       "name": "crontab",
       "crate": "crontab-sync-rs",
       "path": "../crontab-sync-rs",
-      "commands": ["crontab"],
+      "commands": [
+        "crontab"
+      ],
       "switch": "RUST_ANYTHING_UNIT_CRONTAB"
     },
     {
@@ -53,5 +55,6 @@
       ],
       "switch": "RUST_ANYTHING_UNIT_INSPECTION"
     }
-  ]
+  ],
+  "lifted": true
 }

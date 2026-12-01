@@ -114,11 +114,20 @@ jobs:
         run: |
           $units = @('app', 'verifier', 'bootstrap', 'display', 'filelock', 'hook', 'crontab', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync', 'dashboard', 'go-timezone')
           foreach ($unit in $units) {
-            uv run --no-project python -B -W error::ResourceWarning scripts/development_tests.py $unit
+            uv run --no-project python -B -W error::ResourceWarning scripts/development_tests.py $unit --retain-success
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Retain native build proof and failed command evidence
+      - name: Lint every native target
+        run: |
+          $manifests = Get-ChildItem rust -Filter Cargo.toml -Recurse | Where-Object { $_.FullName -notmatch '[\\/]target[\\/]' }
+          foreach ($manifest in $manifests) {
+            $features = if ($manifest.Directory.Name -eq 'verify-release-rs') { @('--features', 'characterization') } else { @() }
+            cargo clippy --locked --offline --manifest-path $manifest.FullName --all-targets @features -- -D warnings
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Retain native build proof and command evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:

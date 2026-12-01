@@ -6,17 +6,10 @@ rust-version = "1.100"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
 path = "src/entry.rs"
 
 [features]
-default = ["bridge"]
-bridge = ["dep:base64", "dep:tempfile"]
-
-[[bin]]
-name = "history-probe"
-path = "tests/support/probe.rs"
-required-features = ["bridge"]
+default = []
 
 [dependencies]
 filelock-rs = { path = "../filelock-rs", default-features = false }
@@ -50,3 +43,7 @@ lto = true
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+[[example]]
+name = "history-probe"
+path = "tests/support/probe.rs"

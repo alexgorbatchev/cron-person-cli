@@ -1,4 +1,8 @@
-#![cfg(all(unix, feature = "bridge"))]
+#![cfg(unix)]
+#[path = "support/probe_path.rs"]
+mod probe_path;
+#[path = "support/recorded.rs"]
+mod recorded;
 use serde_json::Value;
 use std::{
     io::Write,
@@ -36,7 +40,7 @@ fn native_process_and_persistent_effects_match_recorded_go()
         let binary = if req.as_ref().is_some_and(|r| r["op"] == "main") {
             env!("CARGO_BIN_EXE_dev-bootstrap")
         } else {
-            env!("CARGO_BIN_EXE_bootstrap-probe")
+            probe_path::probe()
         };
         let reply = observe(input, binary)?;
         if let Some(error) = case["error"].as_str() {
@@ -51,12 +55,12 @@ fn native_process_and_persistent_effects_match_recorded_go()
 }
 
 #[test]
-fn actual_bridge_calls_native_implementation() -> Result<(), String> {
+fn fixture_calls_native_implementation() -> Result<(), String> {
     for input in [
         r#"{"op":"bootstrap","out":"762e310a"}"#,
         r#"{"op":"bootstrap","which_status":4}"#,
     ] {
-        let result = bootstrap_rs::port::scenario(input.into())?;
+        let result = recorded::scenario(input.into())?;
         assert!(result.contains("6d616e616765642072656c6561736500ff"));
     }
     Ok(())

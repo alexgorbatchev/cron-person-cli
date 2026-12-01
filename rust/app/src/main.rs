@@ -1,9 +1,14 @@
+#[path = "../src/build_metadata.rs"]
 mod build_metadata;
+#[path = "../src/cli.rs"]
 mod cli;
+#[path = "../src/completion.rs"]
 mod completion;
+#[path = "../src/help.rs"]
 mod help;
-mod original;
+#[path = "../src/output.rs"]
 mod output;
+#[path = "../src/units/mod.rs"]
 mod units;
 
 use std::ffi::OsString;
@@ -16,14 +21,11 @@ const VERSION: &str = env!("CRON_PERSON_BUILD_VERSION");
 
 fn main() -> ExitCode {
     build_metadata::retain();
-    original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
-    if !std::env::var("RUST_ANYTHING_UNIT_HELP").is_ok_and(|value| value == "original") {
-        match cli::help_request(&argv[1..]) {
-            Ok(Some(request)) => return metadata(&request),
-            Err(error) => return output::report_error(&error),
-            Ok(None) => {}
-        }
+    match cli::help_request(&argv[1..]) {
+        Ok(Some(request)) => return metadata(&request),
+        Err(error) => return output::report_error(&error),
+        Ok(None) => {}
     }
     if let Some(code) = completion::dispatch(&argv[1..], VERSION) {
         return code;
@@ -38,7 +40,7 @@ fn main() -> ExitCode {
         Err(error) => return output::report_error(&error),
         Ok(None) => {}
     }
-    original::run(&argv[1..])
+    output::report_error(b"internal error: validated command has no native route")
 }
 
 fn metadata(request: &help::Request) -> ExitCode {

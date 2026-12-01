@@ -1,6 +1,10 @@
 #![cfg(unix)]
 #[path = "support/path_fixture.rs"]
 mod path_fixture;
+#[path = "support/probe_path.rs"]
+mod probe_path;
+#[path = "support/recorded.rs"]
+mod recorded;
 use history_rs::history::{Filter, Log};
 use runner_rs::runner::{Cause, Context, ExecOptions, Runner};
 use std::{
@@ -308,11 +312,10 @@ fn history_failure_does_not_hide_task_completion_or_its_typed_source() {
     assert!(std::error::Error::source(&error).is_some());
 }
 
-#[cfg(feature = "bridge")]
 #[test]
 fn unavailable_adapter_fixture_is_an_error_instead_of_a_panic() {
     let root = tempfile::tempdir().unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_runner-probe"))
+    let output = std::process::Command::new(probe_path::probe())
         .arg("{}")
         .env("TMPDIR", root.path().join("missing"))
         .output()
@@ -327,7 +330,7 @@ fn unavailable_adapter_fixture_is_an_error_instead_of_a_panic() {
     );
 }
 
-#[cfg(all(feature = "bridge", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn recorded_originals_match_native_runner() {
     let mut count = 0;
@@ -341,7 +344,7 @@ fn recorded_originals_match_native_runner() {
         let Some(data) = row["args"][0].as_str() else {
             continue;
         };
-        let result = runner_rs::port::scenario(data.into());
+        let result = recorded::scenario(data.into());
         let exception = known
             .iter()
             .find(|k| k["fn"] == row["fn"] && k["args"] == row["args"]);
@@ -363,7 +366,6 @@ fn recorded_originals_match_native_runner() {
     assert_eq!(accepted, 3);
 }
 
-#[cfg(feature = "bridge")]
 #[test]
 fn relative_shell_lookup_requires_the_last_explicit_godebug_opt_in()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -420,7 +422,7 @@ fn relative_shell_lookup_requires_the_last_explicit_godebug_opt_in()
         let stderr = root.path().join(format!("probe-{index}.stderr"));
         let task_pid = root.path().join(format!("owned-task-{index}.pid"));
         let command = format!("printf '%s' \"$$\" > owned-task-{index}.pid; printf lookup");
-        let mut probe = Command::new(env!("CARGO_BIN_EXE_runner-probe"));
+        let mut probe = Command::new(probe_path::probe());
         probe
             .arg("native")
             .arg(root.path())

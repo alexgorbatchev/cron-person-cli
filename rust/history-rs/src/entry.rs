@@ -9,8 +9,6 @@ mod recording;
 mod removal;
 mod time;
 
-#[cfg(feature = "bridge")]
-#[path = "lib.rs"]
-mod bridge;
-#[cfg(feature = "bridge")]
-pub use bridge::*;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../tests/support/recorded.rs"]
+mod recorded;

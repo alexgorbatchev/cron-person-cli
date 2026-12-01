@@ -28,16 +28,10 @@ fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
                     Some(value) if value > 0 => value,
                     _ => {
                         #[cfg(unix)]
-                        {
-                            status
-                                .signal()
-                                .map(|signal| 128 + signal as u32)
-                                .unwrap_or(1)
-                        }
+                        let fallback = status.signal().map(|signal| 128 + signal as u32);
                         #[cfg(windows)]
-                        {
-                            1
-                        }
+                        let fallback: Option<u32> = None;
+                        fallback.unwrap_or(1)
                     }
                 };
             }
@@ -119,7 +113,9 @@ pub fn run(matches: &ArgMatches) -> ExitCode {
         && args.len() == 1
         && matches!(args[0].to_str(), Some("show" | "sync" | "uninstall"));
     if !supported {
-        return crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>());
+        return output::report_error(
+            b"internal error: validated crontab command has no native route",
+        );
     }
     let command = args[0].to_string_lossy();
     match execute(&command, matches) {

@@ -1,4 +1,6 @@
-#![cfg(all(windows, feature = "bridge"))]
+#![cfg(windows)]
+#[path = "support/probe_path.rs"]
+mod probe_path;
 
 use serde_json::{Value, json};
 use std::{
@@ -106,7 +108,7 @@ fn inspected_scenario(steps: Vec<Value>, inspect: impl FnOnce(&Path)) -> Vec<Val
     )
     .expect("scenario input");
     fixture.child = Some(
-        Command::new(env!("CARGO_BIN_EXE_store-probe"))
+        Command::new(probe_path::probe())
             .arg("scenario")
             // The dedicated probe creates its system-temp child here, so this
             // fixture also owns cleanup if the probe fails before its own Drop.

@@ -1,4 +1,6 @@
-#![cfg(all(unix, feature = "bridge"))]
+#![cfg(unix)]
+#[path = "support/recorded.rs"]
+mod recorded;
 
 use std::{
     fs,
@@ -137,7 +139,7 @@ fn public_boundary_consumer() -> Result<()> {
     }
     let expected_value = std::env::var("BOOTSTRAP_CONTRACT_VALUE")?;
     let expected_error = std::env::var("BOOTSTRAP_CONTRACT_ERROR")?;
-    let actual = bootstrap_rs::port::scenario(r#"{"op":"command"}"#.into());
+    let actual = recorded::scenario(r#"{"op":"command"}"#.into());
     if expected_error.is_empty() {
         assert_eq!(actual, Ok(expected_value));
     } else {

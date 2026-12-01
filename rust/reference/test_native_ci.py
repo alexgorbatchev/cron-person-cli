@@ -84,7 +84,7 @@ class ControllerTests(unittest.TestCase):
                          str(self.runner.state / "store-plain-native-process.json"))
         self.assertEqual(call.kwargs["env"]["PATH"], self.runner.env["PATH"])
 
-    def test_windows_store_fixture_regressions_require_three_actual_default_passes(self):
+    def test_windows_store_fixture_regressions_require_three_actual_passes(self):
         for mode in ("default", "plain"):
             with self.subTest(mode=mode), patch.object(native_ci.os, "name", "nt"), \
                     patch.object(self.runner, "command", return_value=(
@@ -92,7 +92,7 @@ class ControllerTests(unittest.TestCase):
                 self.runner.tests("store", mode)
             selected = [call for call in command.call_args_list
                         if call.args[0].endswith("windows_fixture_modes")]
-            self.assertEqual(len(selected), int(mode == "default"))
+            self.assertEqual(len(selected), 1)
         for output in (b"", b"test result: ok. 0 passed; 0 failed; 3 ignored;\n",
                        b"test result: ok. 2 passed; 0 failed; 0 ignored;\n"):
             with self.subTest(output=output), patch.object(native_ci.os, "name", "nt"), \
@@ -314,6 +314,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_hyphenated_unit_uses_native_library_stem_and_direct_api(self):
         with patch.object(self.runner, "command"), patch.object(self.runner, "compare") as compare, \
+             patch.object(native_ci, "feature_modes", return_value=("default", "plain")), \
              patch.object(self.runner, "directory_contracts") as direct:
             self.runner.contracts("hook-export", "default")
         self.assertIn("hook_export_rs", str(compare.call_args.args[2][-1]))
@@ -378,6 +379,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_failed_bridge_does_not_hide_independent_native_process_route(self):
         with patch.object(self.runner, "command"), patch.object(self.runner, "compare", side_effect=RuntimeError("bridge defect")), \
+             patch.object(native_ci, "feature_modes", return_value=("default", "plain")), \
              patch.object(self.runner, "runner_contracts") as direct:
             with self.assertRaisesRegex(RuntimeError, "bridge defect"):
                 self.runner.contracts("runner", "default")

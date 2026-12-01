@@ -1,5 +1,6 @@
 {
   "unit": "rust/reference/display/",
   "files": 2,
-  "fingerprint": "64cfc79fce3a867f"
+  "fingerprint": "64cfc79fce3a867f",
+  "go_replay_environment": "7164b4116f653f4c"
 }

@@ -1,4 +1,6 @@
-#![cfg(all(unix, feature = "bridge"))]
+#![cfg(unix)]
+#[path = "support/probe_path.rs"]
+mod probe_path;
 use serde_json::{Value, json};
 use std::{
     ffi::{OsStr, OsString},
@@ -99,12 +101,7 @@ impl Fixture {
         if first != second {
             return Err(format!("original instability: {request}").into());
         }
-        let native = self.observe(
-            Path::new(env!("CARGO_BIN_EXE_bootstrap-probe")),
-            &request,
-            search,
-            debug,
-        )?;
+        let native = self.observe(Path::new(probe_path::probe()), &request, search, debug)?;
         let summary = |v: &[u8]| {
             format!(
                 "{} bytes: {}",

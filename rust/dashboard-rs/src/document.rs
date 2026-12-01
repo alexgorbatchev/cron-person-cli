@@ -130,7 +130,7 @@ pub(crate) fn query_dir(query: &str) -> String {
 }
 
 /// Consume an axum reply for native characterization without a second HTTP implementation.
-#[cfg(feature = "bridge")]
+#[cfg(test)]
 pub(crate) async fn bytes(reply: Reply) -> Result<(axum::http::response::Parts, Vec<u8>), String> {
     let (parts, body) = reply.into_parts();
     let bytes = axum::body::to_bytes(body, usize::MAX)

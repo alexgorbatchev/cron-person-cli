@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+#[path = "support/recorded.rs"]
+mod recorded;
 use crontab_rs::native::{merge_crontab, remove_block};
 use serde_json::Value;
 
@@ -41,15 +44,19 @@ fn expected(case: &Value) -> Result<Result<String, String>, Box<dyn std::error::
     })
 }
 
-#[cfg(feature = "bridge")]
+#[cfg(target_os = "linux")]
 #[test]
-fn complete_recorded_bridge_contract() -> Result<(), Box<dyn std::error::Error>> {
+fn complete_recorded_native_contract() -> Result<(), Box<dyn std::error::Error>> {
     for (index, line) in include_str!("../cases.jsonl").lines().enumerate() {
         let case: Value = serde_json::from_str(line)?;
         let function = case["fn"].as_str().ok_or("function")?;
-        let result: Value =
-            serde_json::from_str(&crontab_rs::call_json(function, &case["args"].to_string()))?;
-        assert_eq!(expected(&result)?, expected(&case)?, "case {index}");
+        let argument = |index| case["args"][index].as_str().unwrap().to_owned();
+        let result = match function {
+            "Text" => recorded::text(argument(0), argument(1), argument(2)),
+            "Process" => recorded::process(argument(0)),
+            other => panic!("unknown recorded function: {other}"),
+        };
+        assert_eq!(result, expected(&case)?, "case {index}");
     }
     Ok(())
 }

@@ -1,4 +1,6 @@
-#![cfg(all(unix, feature = "bridge"))]
+#![cfg(unix)]
+#[path = "support/recorded.rs"]
+mod recorded;
 
 use serde_json::{Value, json};
 
@@ -15,7 +17,7 @@ fn scenario(command: &[u8], options: Value) -> Result<Value> {
     {
         request[key] = value.clone();
     }
-    let answer = runner_rs::port::scenario(request.to_string())?;
+    let answer = recorded::scenario(request.to_string())?;
     Ok(serde_json::from_str(&answer)?)
 }
 
@@ -36,7 +38,7 @@ fn malformed_input_is_rejected_before_a_fixture_or_task_is_started() {
         r#"{"stdin":"x"}"#,
     ] {
         assert_eq!(
-            runner_rs::port::scenario(request.into()),
+            recorded::scenario(request.into()),
             Err("invalid scenario input".into()),
             "{request}"
         );

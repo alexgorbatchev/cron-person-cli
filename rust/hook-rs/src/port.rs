@@ -111,25 +111,6 @@ pub fn generate(shell: &[u8], binary: &[u8]) -> Result<Vec<u8>, String> {
     Ok(script)
 }
 
-/// UTF-8 reference boundary; native consumers use `generate`.
-#[cfg(feature = "bridge")]
-pub fn generate_hook_script(shell: String, binary: String) -> Result<String, String> {
-    let script = generate(shell.as_bytes(), binary.as_bytes())?;
-    // The templates and both input strings are valid UTF-8.
-    match String::from_utf8(script) {
-        Ok(script) => Ok(script),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-/// Hex reference boundary, preserving arbitrary bytes in input and returned scripts.
-#[cfg(feature = "bridge")]
-pub fn generate_hook_bytes(shell: String, binary: String) -> Result<String, String> {
-    let shell = hex::decode(shell).map_err(|_| "invalid shell hex".to_string())?;
-    let binary = hex::decode(binary).map_err(|_| "invalid binary hex".to_string())?;
-    generate(&shell, &binary).map(hex::encode)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

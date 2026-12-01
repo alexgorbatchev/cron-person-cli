@@ -220,7 +220,9 @@ pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
                 && matches.get_many::<OsString>("tail").is_none()
         };
     if !supported {
-        return crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>());
+        return output::report_error(
+            b"internal error: validated inspection command has no native route",
+        );
     }
     let result = cli::get_store(matches)
         .and_then(|st| st.schedulable())

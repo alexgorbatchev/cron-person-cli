@@ -1,10 +1,10 @@
+#[path = "support/recorded.rs"]
+mod recorded;
 use filelock_rs::filelock::{self, Error, LockFile};
-#[cfg(feature = "bridge")]
-use filelock_rs::port;
+use recorded as port;
 use std::{error::Error as _, fs};
 
 #[test]
-#[cfg(feature = "bridge")]
 fn recorded_operations_are_real_and_closed_files_are_errors() {
     for name in [
         "contention",

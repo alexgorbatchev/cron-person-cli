@@ -84,7 +84,7 @@ def component(unit, evidence, selected=None):
     if unit in native.UNITS:
         if unit == 'bootstrap':
             run.prepare()
-        for mode in ('default', 'plain'):
+        for mode in native.feature_modes(unit):
             run.tests(unit, mode)
         return
     if unit == 'app':

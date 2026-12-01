@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+#[path = "support/probe_path.rs"]
+mod probe_path;
 #[test]
 #[cfg(target_os = "linux")]
 fn mixed_process_durability_and_locking() {
@@ -35,7 +38,7 @@ fn mixed_process_durability_and_locking() {
             "--go",
         ])
         .arg(probe)
-        .args(["--rust", env!("CARGO_BIN_EXE_store-probe"), "--report"])
+        .args(["--rust", probe_path::probe(), "--report"])
         .arg(report)
         .current_dir(root)
         .output()

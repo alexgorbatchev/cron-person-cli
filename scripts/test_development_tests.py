@@ -94,7 +94,8 @@ class DevelopmentContracts(unittest.TestCase):
                     self.command = mock.Mock()
                     instances.append(self)
 
-            native = SimpleNamespace(UNITS=('bootstrap', 'store'), Run=TestRun)
+            native = SimpleNamespace(UNITS=('bootstrap', 'store'), Run=TestRun,
+                                     feature_modes=lambda _unit: ('plain',))
             history = SimpleNamespace(capture=mock.Mock())
             with self.subTest(unit=unit), \
                     mock.patch.object(DEVELOPMENT, 'load', side_effect=[native, history]), \
@@ -106,7 +107,7 @@ class DevelopmentContracts(unittest.TestCase):
             run.identity.assert_called_once_with()
             history.capture.assert_called_once_with(run.command, run.env)
             self.assertEqual(run.tests.call_args_list,
-                             [mock.call(unit, 'default'), mock.call(unit, 'plain')])
+                             [mock.call(unit, 'plain')])
             self.assertEqual(run.prepare.call_count, int(unit == 'bootstrap'))
 
     def test_focused_app_test_keeps_oracles_and_selects_exactly_one_case(self):

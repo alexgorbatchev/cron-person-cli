@@ -1,5 +1,8 @@
+#[path = "support/probe_path.rs"]
+mod probe_path;
+#[path = "support/recorded.rs"]
+mod recorded;
 use std::{error::Error as _, fs, path::Path};
-#[cfg(feature = "bridge")]
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -246,11 +249,10 @@ fn approval_hashes_raw_bytes_and_scheduling_parses_the_approved_snapshot() {
 }
 
 #[test]
-#[cfg(feature = "bridge")]
 fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
     for line in include_str!("../cases.jsonl").lines() {
         let case: serde_json::Value = serde_json::from_str(line).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_store-probe"))
+        let mut child = Command::new(probe_path::probe())
             .arg("scenario")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -276,7 +278,7 @@ fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
         );
         let _: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
     }
-    assert!(store_rs::port::scenario("invalid".into()).is_err());
+    assert!(recorded::scenario("invalid".into()).is_err());
     let first: serde_json::Value = serde_json::from_str(
         include_str!("../../reference/store-inputs.jsonl")
             .lines()
@@ -284,7 +286,7 @@ fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
             .unwrap(),
     )
     .unwrap();
-    let result = store_rs::port::scenario(first["args"][0].as_str().unwrap().to_owned()).unwrap();
+    let result = recorded::scenario(first["args"][0].as_str().unwrap().to_owned()).unwrap();
     assert!(result.contains("default"));
     #[cfg(target_os = "linux")]
     {
@@ -296,7 +298,7 @@ fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
             {"op":"remove","path":"$ROOT/removed","data":"","mode":0},
             {"op":"all","path":"","data":"","mode":0}
         ]});
-        let mut child = Command::new(env!("CARGO_BIN_EXE_store-probe"))
+        let mut child = Command::new(probe_path::probe())
             .arg("scenario")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -329,7 +331,7 @@ fn data_scenarios_exercise_actual_core_without_changing_original_goldens() {
             {"op":"new","path":"","data":"","mode":0},
             {"op":"list","path":"","data":"","mode":0}
         ]});
-        let mut child = Command::new(env!("CARGO_BIN_EXE_store-probe"))
+        let mut child = Command::new(probe_path::probe())
             .arg("scenario")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

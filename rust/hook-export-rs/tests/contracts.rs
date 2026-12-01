@@ -1,3 +1,5 @@
+#[path = "support/recorded.rs"]
+mod recorded;
 use hook_export_rs::export::{Error, Options, handle_hook_export};
 #[cfg(unix)]
 use std::path::Path;
@@ -12,7 +14,7 @@ mod path_fixture;
 use store_rs::store::Store;
 
 // The stored filesystem diagnostics are a Linux recording, not cross-platform goldens.
-#[cfg(all(feature = "bridge", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn original_recordings() {
     let cases = include_str!("../cases.jsonl");
@@ -21,7 +23,7 @@ fn original_recordings() {
     for line in cases.lines() {
         let c: serde_json::Value = serde_json::from_str(line).unwrap();
         let input = c["args"][0].as_str().unwrap();
-        let result = hook_export_rs::port::scenario(input.into());
+        let result = recorded::scenario(input.into());
         if input.contains(r#""no_file":true"#)
             && let Err(error) = &result
             && error.starts_with("no-file fixture blocked by ancestor ")
@@ -44,7 +46,6 @@ fn original_recordings() {
     }
 }
 
-#[cfg(feature = "bridge")]
 #[test]
 fn reference_adapter_setup_failures() {
     for spec in [
@@ -57,10 +58,7 @@ fn reference_adapter_setup_failures() {
         r#"{"approve":true,"entry":"directory"}"#,
         r#"{"entry":"missing","mutation":"remove"}"#,
     ] {
-        assert!(
-            hook_export_rs::port::scenario(spec.into()).is_err(),
-            "{spec}"
-        );
+        assert!(recorded::scenario(spec.into()).is_err(), "{spec}");
     }
 }
 

@@ -4,7 +4,6 @@ use std::{
     process,
 };
 use store_rs::store::Store;
-#[cfg(feature = "bridge")]
 mod fixture;
 fn main() {
     if let Err(error) = run() {
@@ -14,7 +13,6 @@ fn main() {
 }
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args().collect();
-    #[cfg(feature = "bridge")]
     if args.get(1).is_some_and(|s| s == "scenario") {
         use std::io::Read;
         let mut input = String::new();

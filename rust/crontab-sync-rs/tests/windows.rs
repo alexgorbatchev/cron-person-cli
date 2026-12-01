@@ -1,4 +1,6 @@
 #![cfg(windows)]
+#[path = "support/recorded.rs"]
+mod recorded;
 use crontab_rs::native::SystemCrontab;
 use crontab_sync_rs::sync;
 use std::{fs, path::Path};
@@ -72,12 +74,10 @@ fn a_file_instead_of_the_state_directory_fails_before_spawning() {
     assert!(!state.join("crontab.lock").exists());
 }
 
-#[cfg(feature = "bridge")]
 #[test]
 fn fixture_current_directory_failure_keeps_operation_and_normalizes_only_the_root() {
-    let error =
-        crontab_sync_rs::port::scenario(r#"{"operation":"generate","cwd_gone":true}"#.into())
-            .expect_err("Windows cannot remove its current working directory");
+    let error = recorded::scenario(r#"{"operation":"generate","cwd_gone":true}"#.into())
+        .expect_err("Windows cannot remove its current working directory");
     assert!(error.starts_with("remove {ROOT}\\gone: "), "{error}");
     assert!(!error.contains("crontab-sync-rust-"), "{error}");
     assert!(!error.contains("(os error"), "{error}");

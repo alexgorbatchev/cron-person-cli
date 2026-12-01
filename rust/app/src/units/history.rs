@@ -12,7 +12,7 @@ use crate::{cli, output};
 use clap::ArgMatches;
 use history_rs::history::{self, Filter, Run, Time};
 
-#[path = "history_timezone/mod.rs"]
+#[path = "../../src/units/history_timezone/mod.rs"]
 mod timezone;
 
 fn append(out: &mut Vec<u8>, parts: &[&[u8]]) {
@@ -375,9 +375,6 @@ fn show(matches: &ArgMatches, log: &history::Log, agent: bool) -> Result<Vec<u8>
 }
 
 pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
-    if matches.get_count("help") != 0 {
-        return crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>());
-    }
     let result = cli::get_store(matches)
         .map_err(|e| e.error_bytes())
         .and_then(|store| {

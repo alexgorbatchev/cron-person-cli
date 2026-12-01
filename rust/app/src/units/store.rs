@@ -219,5 +219,5 @@ pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
             Err(error) => output::report_error(&error.error_bytes()),
         };
     }
-    crate::original::run(&std::env::args_os().skip(1).collect::<Vec<_>>())
+    output::report_error(b"internal error: validated directory command has no native route")
 }

@@ -19,12 +19,20 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 FOUNDATIONS = ("display", "filelock", "hook", "crontab", "bootstrap")
 ADDED = ("cronrc", "config", "history", "store", "runner", "hook-export", "crontab-sync")
 UNITS = (*FOUNDATIONS, *ADDED)
 SUFFIX = ".exe" if os.name == "nt" else ""
+PROBES = {"bootstrap": "BOOTSTRAP_RUST_PROBE", "history": "HISTORY_RUST_PROBE",
+          "runner": "RUNNER_PROBE", "store": "CRON_PERSON_STORE_PROBE"}
+
+
+def feature_modes(unit):
+    manifest = tomllib.loads((ROOT / f"rust/{unit}-rs/Cargo.toml").read_text())
+    return ("default", "plain") if "bridge" in manifest.get("features", {}) else ("plain",)
 
 
 def records(data):
@@ -73,7 +81,8 @@ class Run:
         self.target_dir = Path(self.env.get("CARGO_TARGET_DIR", ROOT / ".cache/native-ci-target")).resolve()
         self.env["CARGO_TARGET_DIR"] = str(self.target_dir)
         self.output = self.target_dir / "debug"
-        self.env["BOOTSTRAP_RUST_PROBE"] = str(self.output / ("bootstrap-probe" + SUFFIX))
+        for unit, variable in PROBES.items():
+            self.env[variable] = str(self.output / "examples" / (unit + "-probe" + SUFFIX))
 
     def binary(self, name):
         return self.state / (name + SUFFIX)
@@ -263,20 +272,13 @@ class Run:
 
     def tests(self, unit, mode):
         prefix = f"{unit}-{mode}"
-        if unit == "bootstrap" and mode == "default":
-            self.command(prefix + "-probes", self.cargo(unit, mode, "build", "--bins"))
+        if unit in PROBES:
+            self.command(prefix + "-probes", self.cargo(unit, mode, "build", "--bins", "--examples"))
         self.command(prefix + "-unit", self.cargo(unit, mode, "test", "--lib", "--bins"))
-        targets = {"filelock": ["contracts", "native"], "hook": ["contracts", "native_shells"],
-                   "crontab": ["process"] if os.name != "nt" else ["windows"],
-                   "bootstrap": ["native", "coverage_contracts"] if mode == "default" and os.name != "nt" else [],
-                   "cronrc": ["native"], "config": ["config"], "history": ["core"],
-                   "store": ["contracts", "decoding_and_io", "native"],
-                   "runner": ["native"] + (["coverage_contracts"] if mode == "default" and os.name != "nt" else []),
-                   "hook-export": ["contracts"],
-                   "crontab-sync": ["native", "preview_bytes"] + (["windows"] if os.name == "nt" else [])}
-        if unit == "store" and mode == "default" and os.name == "nt":
-            targets[unit].append("windows_fixture_modes")
-        for target in targets.get(unit, []):
+        # Source owns platform guards. Discover every integration target so adding
+        # a real contract cannot silently omit it from development or native CI.
+        for path in sorted((ROOT / f"rust/{unit}-rs/tests").glob("*.rs")):
+            target = path.stem
             environment = None
             if unit == "store" and target == "native":
                 environment = dict(self.env, CRON_PERSON_STORE_NATIVE_REPORT=str(
@@ -284,17 +286,12 @@ class Run:
             output = self.command(prefix + "-" + target,
                                   self.cargo(unit, mode, "test", "--test", target),
                                   env=environment)
-            if target == "windows_fixture_modes":
+            if target == "windows_fixture_modes" and os.name == "nt":
                 summaries = re.findall(
                     rb"^test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored;",
                     output, re.MULTILINE)
                 if summaries != [(b"3", b"0", b"0")]:
                     raise RuntimeError("Windows Store fixture regressions require three executed passes")
-        if unit == "crontab":
-            # Stored process goldens are Linux-specific. Fresh native Go below is the oracle.
-            self.command(prefix + "-text", self.cargo(unit, mode, "test", "--test", "contracts", "recorded_text_bytes_match_native"))
-        if unit == "bootstrap" and mode == "default" and os.name != "nt":
-            self.command(prefix + "-adapter", self.cargo(unit, mode, "test", "--test", "process", "actual_bridge_calls_native_implementation"))
         self.command(prefix + "-doc", self.cargo(unit, mode, "test", "--doc"))
 
     def original_tests(self):
@@ -358,12 +355,12 @@ class Run:
         prefix = f"{unit}-{mode}"
         self.command(prefix + "-build", self.cargo(unit, mode, "build", "--lib", "--bins", "--examples"))
         if unit == "bootstrap":
-            if mode == "default" and os.name != "nt":
+            if os.name != "nt":
                 self.bootstrap_corpus()
             self.bootstrap_contracts(mode)
             return
         jobs = []
-        if mode == "default":
+        if mode == "default" and "default" in feature_modes(unit):
             stem = unit.replace("-", "_") + "_rs"
             library = self.output / ((f"{stem}.dll") if os.name == "nt" else
                                     f"lib{stem}.{'dylib' if sys.platform == 'darwin' else 'so'}")
@@ -459,7 +456,7 @@ class Run:
                 is_main = False
             observations = []
             for language, target in (("go", self.binary("go-main" if is_main else "go-probe")),
-                                     ("rust", self.output / ("dev-bootstrap" if is_main else "bootstrap-probe"))):
+                                     ("rust", self.output / ("dev-bootstrap" + SUFFIX) if is_main else Path(self.env["BOOTSTRAP_RUST_PROBE"]))):
                 env = dict(self.env, BOOTSTRAP_FIXTURE_RUN="1", BOOTSTRAP_TARGET=str(target))
                 observations.append(json.loads(self.command(f"bootstrap-corpus-{index}-{language}",
                     [self.binary("fixture-driver")], raw.encode(), env)))
@@ -763,7 +760,7 @@ def main():
     if args.phase == "compile":
         jobs.append(("go-cli", run.compile_go))
     for unit in args.unit or UNITS:
-        for mode in args.feature or ("default", "plain"):
+        for mode in args.feature or feature_modes(unit):
             if args.phase == "test":
                 job = lambda unit=unit, mode=mode: run.tests(unit, mode)
             elif args.phase == "lint":

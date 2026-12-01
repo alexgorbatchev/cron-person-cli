@@ -1,6 +1,6 @@
-//! Native shell generation and export with explicit migration switches.
+//! Native shell generation and export.
 
-#[path = "hook_export.rs"]
+#[path = "../../src/units/hook_export.rs"]
 mod hook_export;
 
 use std::ffi::OsString;
@@ -17,9 +17,7 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         .flatten()
         .collect();
     if matches.get_count("help") == 0 && matches.get_flag("resolved-hook-export") {
-        if !std::env::var("RUST_ANYTHING_UNIT_HOOK_EXPORT").is_ok_and(|v| v == "original") {
-            return hook_export::run(matches);
-        }
+        return hook_export::run(matches);
     } else if matches.get_count("help") == 0
         && let [shell] = args.as_slice()
     {
@@ -28,8 +26,7 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
             Err(error) => return output::report_error(error.as_bytes()),
         }
     }
-    let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
-    crate::original::run(&argv)
+    output::report_error(b"internal error: validated hook command has no native route")
 }
 
 fn write_script(script: &[u8]) -> ExitCode {

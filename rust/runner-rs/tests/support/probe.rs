@@ -1,3 +1,5 @@
+#[path = "recorded.rs"]
+mod recorded;
 use history_rs::history::Log;
 use runner_rs::runner::{Context, ExecOptions, Runner};
 use std::{
@@ -11,7 +13,10 @@ fn main() {
     if args[0] != "native" {
         println!(
             "{}",
-            runner_rs::call_json("Scenario", &serde_json::json!([args[0]]).to_string())
+            match recorded::scenario(args[0].clone()) {
+                Ok(value) => serde_json::json!({"ok": value}),
+                Err(error) => serde_json::json!({"error": error}),
+            }
         );
         return;
     }
