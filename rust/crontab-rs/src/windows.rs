@@ -138,6 +138,9 @@ impl<H: AsRawHandle> Process<H> {
             running: true,
         }
     }
+    fn disarm(&mut self) {
+        self.running = false;
+    }
     fn stop(&mut self) {
         if self.running {
             // SAFETY: this owner holds a live process handle with terminate/synchronize access.
@@ -198,7 +201,9 @@ fn output(
             if let Some(mut file) = stderr {
                 file.read_to_end(&mut bytes)?;
             }
-            reader.running = false;
+            // Calling a method captures the complete guard in this closure.
+            // Capturing only its bool leaves Drop in the parent thread.
+            reader.disarm();
             Ok(bytes)
         })?;
         let copied = stdin.map_or(Ok(()), |mut file| {

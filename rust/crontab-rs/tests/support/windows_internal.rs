@@ -118,6 +118,16 @@ fn dropping_unwaited_process_terminates_and_reaps_owned_child() {
 }
 
 #[test]
+fn disarmed_reader_guard_leaves_the_owned_process_running() {
+    let mut fixture = Fixture::new();
+    thread::scope(|scope| {
+        let mut reader = Process::new(fixture.child.as_handle());
+        scope.spawn(move || reader.disarm()).join().expect("reader");
+    });
+    assert!(fixture.child.try_wait().expect("child state").is_none());
+}
+
+#[test]
 fn output_read_failure_terminates_and_reaps_live_child() {
     for stream in [1, 2] {
         let mut fixture = Fixture::new();
