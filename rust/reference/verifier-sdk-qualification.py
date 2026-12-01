@@ -396,7 +396,10 @@ class Qualification(MANAGED.Qualification):
             raw = self.run.state / "fixture-observations"
             raw.mkdir()
             self.run.env.update(VERIFIER_SDK_FIXTURE=str(ROOT / "rust/reference/verifier-sdk-fixture.py"),
-                                VERIFIER_SDK_EVIDENCE=str(raw), CGO_ENABLED="1")
+                                VERIFIER_SDK_EVIDENCE=str(raw), CGO_ENABLED="1",
+                                # The real TLS handshake fixture has a 12-second
+                                # deadline, above the SDK's 10-second default.
+                                RUST_ANYTHING_CASE_TIMEOUT="30")
             (ROOT / ".tmp").mkdir(exist_ok=True)
             with self.staging() as (stage, scratch):
                 inputs = self.prepare(stage, supplied)
