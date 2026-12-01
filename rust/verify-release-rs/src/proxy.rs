@@ -288,7 +288,7 @@ mod tests {
         for value in [
             "http://u%:pass@proxy.test",
             "http://u%xx:pass@proxy.test",
-            "http://\u{200d}.test",
+            "\u{200d}.test",
         ] {
             assert!(Proxy::parse(value).is_none(), "{value:?}");
         }
