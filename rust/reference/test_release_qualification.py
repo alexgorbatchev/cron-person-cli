@@ -170,7 +170,7 @@ class ControllerContracts(unittest.TestCase):
         encoded = lambda value: json.dumps(value).encode() + b"\n"
         proof = QUALIFY.archive_verifier_artifact(encoded(event), manifest)
         self.assertEqual(proof["sha256"], QUALIFY.digest(executable))
-        self.assertEqual(proof["path"], str(executable))
+        self.assertEqual(proof["path"], str(executable.resolve(strict=True)))
         variants = [b"", encoded(event) * 2]
         for field, value in (("manifest_path", str(self.root / "other.toml")),
                              ("executable", "relative"), ("executable", str(self.root / "missing")),
