@@ -502,9 +502,10 @@ def qualify(evidence, *, phase="full", target=None, run=None):
         run.check("fetch-locked-rust", cargo("fetch", "--locked"), 600, online)
         run.check("fetch-go-reference", ["go", "mod", "download"], 600, online)
         run.attempt("resolved-decoder-backend", lambda: retain_decoder_backend(run, cargo))
-        if phase == "network":
-            run.check("focused-network-tests", cargo("test", "--locked", "--offline", "--all-features",
-                      "--test", "network_contracts"), 900)
+        if phase in {"network", "contracts"}:
+            target = "network_contracts" if phase == "network" else "contracts"
+            run.check(f"focused-{phase}-tests", cargo("test", "--locked", "--offline", "--all-features",
+                      "--test", target), 900)
             return run.failures
         run.check("format", cargo("fmt", "--all", "--", "--check"))
         run.check("strict-clippy", cargo("clippy", "--locked", "--offline", "--all-targets",
@@ -572,7 +573,7 @@ def require_lock(expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--phase", choices=("focused", "network", "full"), default="full")
+    parser.add_argument("--phase", choices=("focused", "network", "contracts", "full"), default="full")
     parser.add_argument("--target", choices=TARGETS, default=None)
     options = parser.parse_args()
     def cancel(number, _frame):

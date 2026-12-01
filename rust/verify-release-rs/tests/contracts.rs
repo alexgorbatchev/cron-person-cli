@@ -430,6 +430,9 @@ fn assert_loopback_api_authorization_as(token: &[u8], base_path: &str, wire: &[u
             }
         };
         stream
+            .set_nonblocking(false)
+            .map_err(|error| format!("restoring blocking API reads: {error}"))?;
+        stream
             .set_read_timeout(Some(Duration::from_secs(2)))
             .map_err(|error| format!("setting API read timeout: {error}"))?;
         stream

@@ -43,6 +43,12 @@ def records(path, values):
 class ReplayContracts(unittest.TestCase):
     """Synthetic replies test evidence rejection, never application behavior."""
     def test_network_retry_selects_only_failed_native_target_and_is_not_full_acceptance(self):
+        self.assert_target_phase("network", "network_contracts")
+
+    def test_contract_retry_selects_only_failed_native_target_and_is_not_full_acceptance(self):
+        self.assert_target_phase("contracts", "contracts")
+
+    def assert_target_phase(self, phase, target):
         with tempfile.TemporaryDirectory(prefix="verifier-network-phase-test-") as temporary:
             directory = Path(temporary)
             run = mock.Mock(state=directory, failures=[], results=[], env={}, platform_target="linux/amd64")
@@ -58,14 +64,14 @@ class ReplayContracts(unittest.TestCase):
                     controller, "resolve_lock", return_value="1" * 64), mock.patch.object(
                     controller, "retain_decoder_backend"), mock.patch.object(
                     controller, "require_lock"), mock.patch.object(controller, "require_sources"):
-                self.assertEqual(controller.qualify(directory, phase="network"), [])
+                self.assertEqual(controller.qualify(directory, phase=phase), [])
             cargo_checks = [call for call in run.check.call_args_list if call.args[1][0] == "cargo"]
-            self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", "focused-network-tests"])
+            self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", f"focused-{phase}-tests"])
             self.assertEqual(cargo_checks[-1], mock.call(
-                "focused-network-tests", ["cargo", "test", "--manifest-path", str(controller.MANIFEST),
-                                          "--locked", "--offline", "--all-features", "--test", "network_contracts"], 900))
+                f"focused-{phase}-tests", ["cargo", "test", "--manifest-path", str(controller.MANIFEST),
+                                          "--locked", "--offline", "--all-features", "--test", target], 900))
             result = json.loads((directory / "result.json").read_text())
-            self.assertEqual(result["phase"], "network")
+            self.assertEqual(result["phase"], phase)
             self.assertFalse(result["full_replay"])
             self.assertFalse(any("replay" in call.args[0] for call in run.check.call_args_list))
 

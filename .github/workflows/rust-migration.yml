@@ -19,7 +19,7 @@ on:
       verifier_phase:
         description: Select verifier network regressions, focused checks, complete replay or Linux source coverage
         type: choice
-        options: [network, focused, full, coverage]
+        options: [network, contracts, focused, full, coverage]
         default: full
       application_coverage_only:
         description: Measure all assembled application production source with genuine Go and Rust consumers
