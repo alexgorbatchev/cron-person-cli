@@ -4,6 +4,7 @@ mod path_fixture;
 #[path = "support/probe_path.rs"]
 mod probe_path;
 #[path = "support/recorded.rs"]
+#[cfg(target_os = "linux")]
 mod recorded;
 use history_rs::history::{Filter, Log};
 use runner_rs::runner::{Cause, Context, ExecOptions, Runner};
