@@ -247,7 +247,7 @@ class Qualification(MANAGED.Qualification):
 
     def prepare(self, stage, supplied):
         self.command("generate-bridge", [self.tool, "bridge", ROOT, UNIT,
-                     "--kind", "ffi", "--out", stage, "--name", "verifier-sdk-rs"])
+                     "--out", stage, "--name", "verifier-sdk-rs"])
         self.write("generated-bridge.json", json.loads((stage / "rust-anything.json").read_text()))
         shutil.copyfile(ROOT / "rust/reference/verifier-sdk-port.rs.txt", stage / "src/port.rs")
         manifest = stage / "Cargo.toml"
