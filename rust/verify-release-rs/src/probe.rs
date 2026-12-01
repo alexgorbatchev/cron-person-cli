@@ -347,7 +347,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Input, observe};
+    use super::{Input, fixture_client, observe};
     use serde_json::json;
 
     #[test]
@@ -372,5 +372,21 @@ mod tests {
             .unwrap(),
             json!({"error": "malformed checksums.txt line \"malformed\"", "stdout": "", "value": null})
         );
+    }
+
+    #[test]
+    fn malformed_transport_bytes_and_addresses_return_errors_before_execution() {
+        for field in ["data", "raw_text", "raw_path", "raw_token"] {
+            let input = serde_json::from_value(json!({"op": "checksums", (field): "!"})).unwrap();
+            let error = observe(input).unwrap_err();
+            assert!(error.contains("Invalid symbol 33"), "{field}: {error}");
+        }
+        let error = fixture_client(&Input {
+            fixture_address: "invalid-address".into(),
+            ..Input::default()
+        })
+        .err()
+        .expect("malformed fixture address was accepted");
+        assert!(error.contains("invalid socket address syntax"), "{error}");
     }
 }
