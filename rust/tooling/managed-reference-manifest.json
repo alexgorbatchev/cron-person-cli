@@ -2,7 +2,7 @@
   "schema": "cron-person/replay-tool-patch@1",
   "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
   "basePatchSha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb",
-  "patchSha256": "17d36ba5a6b7a6da56e4456481121a36a4fad5f41fa44416b9f90014e10f927d",
+  "patchSha256": "990404a0e15ddba6cdebf0e2bb341a4969a1ce38a3a4a974487a18d5c31333e1",
   "files": [
     {
       "path": "Cargo.lock",
@@ -103,8 +103,8 @@
     {
       "path": "src/source_attribution.rs",
       "beforeSha256": "4fecb15a6c89cc58e80ee03a0d1bff7fd561f7ebb5dc743ec597ad2ea0950a80",
-      "afterSha256": "fffe63118d11eaf91e945cb8e43b21f7bf2b7e0acf854210e7fc61049174b32f",
-      "bytes": 46465
+      "afterSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
+      "bytes": 46515
     },
     {
       "path": "tests/support/go_managed_reference.rs",

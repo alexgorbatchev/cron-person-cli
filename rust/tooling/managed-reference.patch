@@ -4240,6 +4240,15 @@ diff --git a/src/source_attribution.rs b/src/source_attribution.rs
          adapter_files: adapter_files.into_iter().collect(),
          files,
          fingerprint: fingerprint(&snapshot),
+@@ -408,7 +526,7 @@
+             fixture
+         }
+         fn manifest(&self) -> Manifest {
+-            serde_json::from_value(json!({"schema":"rust-anything/bridge@1", "root":self.0, "unit":"adapter/", "language":"go", "kind":"ffi", "crate_name":"test-rs", "exports":[{"name":"Run", "file":"adapter/adapter.go", "line":3, "params":[], "returns":"string", "is_async":false, "is_generator":false, "type_params":[], "uses_instanceof":false}], "classes":[], "js_only":[]})).unwrap()
++            serde_json::from_value(json!({"schema":"rust-anything/bridge@1", "root":self.0, "unit":"adapter/", "language":"go", "kind":"ffi", "crate_name":"test-rs", "exports":[{"name":"Run", "file":"adapter/adapter.go", "line":3, "params":[], "returns":"string", "native_return":"string", "is_async":false, "is_generator":false, "type_params":[], "uses_instanceof":false}], "classes":[], "js_only":[]})).unwrap()
+         }
+         fn inventory(&self) -> Value {
+             json!({"schema":"rust-anything/source-attribution@1", "adapter_unit":"adapter/", "targets":[{"goos":"linux","goarch":"amd64"}], "files":[{"path":"original/value.go", "fingerprint":fingerprint(&fs::read(self.0.join("original/value.go")).unwrap()), "adapter_exports":["Run"], "rationale":"Run calls original.Value"}]})
 @@ -420,6 +538,30 @@
              )
              .unwrap();
@@ -4573,7 +4582,7 @@ diff --git a/src/source_attribution.rs b/src/source_attribution.rs
 +        .unwrap();
 +        let observation: Value =
 +            serde_json::from_str(fs::read_to_string(recording).unwrap().trim()).unwrap();
-+        assert_eq!(observation["ok"], json!("7\n"));
++        assert_eq!(observation, json!({"fn":"Run", "args":[], "ok":"7\n"}));
 +        for (field, wrong) in [
 +            ("path", "example.invalid/other"),
 +            ("version", "v0.0.0"),

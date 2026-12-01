@@ -8,7 +8,7 @@
     },
     {
       "path": "rust/tooling/managed-reference.patch",
-      "sha256": "17d36ba5a6b7a6da56e4456481121a36a4fad5f41fa44416b9f90014e10f927d"
+      "sha256": "990404a0e15ddba6cdebf0e2bb341a4969a1ce38a3a4a974487a18d5c31333e1"
     },
     {
       "path": "rust/tooling/application-lift.patch",
@@ -136,7 +136,7 @@
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
     "src/process_child.rs": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
     "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
-    "src/source_attribution.rs": "fffe63118d11eaf91e945cb8e43b21f7bf2b7e0acf854210e7fc61049174b32f",
+    "src/source_attribution.rs": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
     "tests/app.rs": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
     "tests/support/go_managed_reference.rs": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
