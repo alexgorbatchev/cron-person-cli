@@ -17,9 +17,9 @@ on:
         type: boolean
         default: false
       verifier_phase:
-        description: Select verifier network regressions, focused checks, complete replay or Linux source coverage
+        description: Select verifier regressions, complete replay, Linux coverage or genuine SDK gate
         type: choice
-        options: [network, contracts, focused, boundaries, full, coverage]
+        options: [network, contracts, focused, boundaries, full, coverage, sdk]
         default: full
       application_coverage_only:
         description: Measure all assembled application production source with genuine Go and Rust consumers
@@ -65,10 +65,13 @@ jobs:
     if: ${{ !inputs.application_lift_qualification_only && inputs.managed_reference_qualification_only }}
     uses: ./.github/workflows/rust-managed-reference-qualification.yml
   verifier-qualification:
-    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only && inputs.verifier_phase != 'coverage' }}
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only && inputs.verifier_phase != 'coverage' && inputs.verifier_phase != 'sdk' }}
     uses: ./.github/workflows/rust-verifier-qualification.yml
     with:
       phase: ${{ inputs.verifier_phase || 'full' }}
+  verifier-sdk:
+    if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only && inputs.verifier_phase == 'sdk' }}
+    uses: ./.github/workflows/rust-verifier-sdk-qualification.yml
   verifier-coverage:
     if: ${{ !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only && inputs.verifier_phase == 'coverage' }}
     uses: ./.github/workflows/rust-verifier-coverage.yml

@@ -806,8 +806,9 @@ def equivalent(case: dict, first: dict, second: dict) -> bool:
     return a == b and Counter(left.split(b'\n')) == Counter(right.split(b'\n')) == expected
 
 
-def build_go(destination: Path, *, evidence: Path | None = None) -> dict:
-    run = NATIVE.Run(argparse.Namespace(evidence=evidence or destination / "build-evidence"))
+def build_go(destination: Path, *, evidence: Path | None = None, run=None, fresh=False) -> dict:
+    if run is None:
+        run = NATIVE.Run(argparse.Namespace(evidence=evidence or destination / "build-evidence"))
     timezone_build = HISTORY.capture(run.command, run.env)
     (run.state / "timezone-build.json").write_text(json.dumps(timezone_build, indent=2) + "\n", encoding="utf-8")
     sources = {}
@@ -825,7 +826,7 @@ def build_go(destination: Path, *, evidence: Path | None = None) -> dict:
     sources[adapter.relative_to(ROOT).as_posix()] = sha(adapter)
     binary = destination / ("reference.exe" if os.name == "nt" else "reference")
     started = time.monotonic()
-    run.command("build-go-reference", ["go", "build", "-o", str(binary), str(destination / "main.go"), str(destination / "native.go"), str(destination / "adapter.go")], timeout=900)
+    run.command("build-go-reference", ["go", "build", *(["-a"] if fresh else []), "-o", str(binary), str(destination / "main.go"), str(destination / "native.go"), str(destination / "adapter.go")], timeout=900)
     receipt = {"sources": sources, "binary_sha256": sha(binary), "seconds": time.monotonic() - started,
                "timezone_build": timezone_build,
                "go_version": run.command("go-reference-version", ["go", "version"]).decode().strip(),

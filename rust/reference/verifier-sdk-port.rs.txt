@@ -1,0 +1,71 @@
+//! Test-only process boundary over the actual native verifier example.
+use std::io::{Seek, SeekFrom, Write};
+use std::process::{Command, Stdio};
+
+fn observe(input: &str) -> std::io::Result<String> {
+    if input.is_empty() {
+        return Err(std::io::Error::other("verifier input is required"));
+    }
+    let helper = std::env::var_os("VERIFIER_SDK_FIXTURE")
+        .ok_or(std::io::Error::other("verifier fixture is required"))?;
+    let mut source = tempfile::tempfile()?;
+    source.write_all(input.as_bytes())?;
+    source.seek(SeekFrom::Start(0))?;
+    let output = Command::new("uv")
+        .args([
+            "run",
+            "--offline",
+            "--no-project",
+            "--no-python-downloads",
+            "python",
+            "-B",
+        ])
+        .arg(helper)
+        .args(["--kind", "rust"])
+        .stdin(Stdio::from(source))
+        .output()?;
+    if !output.status.success() {
+        return Err(std::io::Error::other(format!(
+            "verifier fixture: {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    String::from_utf8(output.stdout).map_err(std::io::Error::other)
+}
+
+pub fn scenario(input: String) -> Result<String, String> {
+    observe(&input).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scenario;
+
+    #[test]
+    fn empty_input_returns_the_recorded_adapter_error() {
+        assert_eq!(
+            scenario(String::new()),
+            Err("verifier input is required".into())
+        );
+    }
+
+    #[test]
+    fn malformed_envelope_retains_the_fixture_failure() {
+        let error = scenario("{}".into()).expect_err("unnamed input must fail");
+        assert!(error.starts_with("verifier fixture: "));
+        assert!(error.contains("expected a complete named verifier input envelope"));
+    }
+
+    #[test]
+    fn real_native_fixture_preserves_quote_bytes_and_diagnostic()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let result =
+            scenario(r#"{"id":"sdk-unit-quote","input":{"op":"quote","data":"YQ=="}}"#.into())?;
+        let observed: serde_json::Value = serde_json::from_str(&result)?;
+        assert_eq!(observed["id"], "sdk-unit-quote");
+        assert_eq!(observed["reply"]["value"], "\"a\"");
+        assert_eq!(observed["reply"]["error"], "");
+        Ok(())
+    }
+}
