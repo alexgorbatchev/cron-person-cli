@@ -10,7 +10,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
   "format": "cron-person-rust-notices/1",
   "root": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
   "selection": "resolved normal/build dependencies, all target edges, no default root features",
-  "cargo_lock_sha256": "5e6f84b9d050e5a5e47b8d9c35e1004313aaf933725d3d39f420beba2775bc8d",
+  "cargo_lock_sha256": "fe7735536595b794d0460169c318dbb0f39a97663b4a13b09af36ede39f8dd42",
   "bridge_enabled": false,
   "local_packages": [
     {

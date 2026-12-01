@@ -1,6 +1,6 @@
 ---
 created_on: 2026-09-24 17:53
-last_modified: 2026-12-01 04:08
+last_modified: 2026-12-01 04:30
 status: current
 ---
 
@@ -25,7 +25,7 @@ Higher-order per-directory crontab manager with direnv-style shell integration
 
 ## Setup & Environment
 - **Prerequisites:** Rust 1.100.0 with Cargo, `just`, and Python 3.14 through `uv`. Go's `go.mod` toolchain pin is required for original-oracle tests; Bun 1.4.5 is required only for frontend development. `just setup` fetches locked dependencies. The built application needs neither Go nor Bun.
-- **Temporary Files:** Temporary file operations use an invocation-owned child of `.tmp/` within the project root. `scripts/check-coverage.sh` passes its unique profile to the native coverage tool, stops consumer process groups, and removes owned scratch on success, failure, and cancellation. Preserve scratch if shutdown cannot be verified; never remove another invocation's directory. Local checks, CI, and release verification use this recipe.
+- **Temporary Files:** Build and coverage scratch uses an invocation-owned child of `.tmp/` within the project root. Keep test suites on the system temporary directory; do not export project-local `TMPDIR`, `TMP`, `TEMP`, or `GOTMPDIR` into tests. `scripts/check-coverage.sh` passes its unique profile to the native coverage tool, stops consumer process groups, and removes owned scratch on success, failure, and cancellation. Preserve scratch if shutdown cannot be verified; never remove another invocation's directory. Local checks, CI, and release verification use this recipe.
 
 ## Conventions
 - **Output Formatting & No Decorative Headers:** All CLI output must be plain text without emojis across all modes.
