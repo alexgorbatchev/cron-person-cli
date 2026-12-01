@@ -3382,7 +3382,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -927,89 +1172,902 @@
+@@ -927,89 +1172,911 @@
                  ),
              },
          ));
@@ -4299,11 +4299,20 @@ diff --git a/src/lift.rs b/src/lift.rs
 +            "// Native contract remains byte-identical.\npub fn run() {}\n",
 +        );
 +        fixture.write("src/windows.rs", "pub fn platform() {}\n");
-+        fixture.write("src/probe.rs", "fn main() { native::call_json(); }\n");
++        fixture.write("src/probe.rs", "fn main() { native::port::run(); }\n");
++        fixture.write("examples/native.rs", "include!(\"../src/probe.rs\");\n");
 +        fixture.write("tests/contracts.rs", "#[cfg(feature=\"bridge\")] #[test] fn binding() { native::call_json(); }\n#[test] fn native_contract() { native::port::run(); }\n");
 +        let removed = super::strip_unit(&fixture.0).unwrap();
 +        assert!(removed.contains(&fixture.0.join("src/lib.rs")));
-+        assert!(removed.contains(&fixture.0.join("src/probe.rs")));
++        assert!(!removed.contains(&fixture.0.join("src/probe.rs")));
++        assert_eq!(
++            std::fs::read_to_string(fixture.0.join("src/probe.rs")).unwrap(),
++            "fn main() { native::port::run(); }\n"
++        );
++        assert_eq!(
++            std::fs::read_to_string(fixture.0.join("examples/native.rs")).unwrap(),
++            "include!(\"../src/probe.rs\");\n"
++        );
 +        let doc: toml_edit::DocumentMut = std::fs::read_to_string(fixture.0.join("Cargo.toml"))
 +            .unwrap()
 +            .parse()
@@ -4355,7 +4364,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1020,8 +2078,8 @@
+@@ -1020,8 +2087,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -4366,7 +4375,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1031,16 +2089,14 @@
+@@ -1031,16 +2098,14 @@
              )
              .unwrap();
          };
@@ -5480,7 +5489,7 @@ diff --git a/src/lift/native.rs b/src/lift/native.rs
 new file mode 100644
 --- /dev/null
 +++ b/src/lift/native.rs
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,366 @@
 +//! Remove migration-only syntax without rewriting a native crate's module graph.
 +
 +use std::ops::Range;
@@ -5741,7 +5750,8 @@ new file mode 100644
 +            if value.path.is_ident("path") && matches!(&value.value, Expr::Lit(value)
 +                if matches!(&value.lit, syn::Lit::Str(value) if value.value() == "lib.rs")))))),
 +        "custom library root must explicitly isolate the generated lib.rs behind the bridge feature");
-+    // Explicit targets that only expose the removed bridge have no native entry point.
++    // Retire bridge-only targets, not their source files: a native example may
++    // include a shared process consumer from the same path.
 +    for kind in ["bin", "example", "test", "bench"] {
 +        if let Some(targets) = doc.get_mut(kind).and_then(TomlItem::as_array_of_tables_mut) {
 +            for index in (0..targets.len()).rev() {
@@ -5764,10 +5774,6 @@ new file mode 100644
 +                                    .any(|component| component == std::path::Component::ParentDir),
 +                            "bridge target escapes its crate"
 +                        );
-+                        if path.is_file() {
-+                            std::fs::remove_file(&path)?;
-+                            removed.push(path);
-+                        }
 +                    }
 +                    targets.remove(index);
 +                }
