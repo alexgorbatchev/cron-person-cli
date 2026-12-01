@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "a78ff541eacf8099639deb1730e7d0417e5dfc21fa54e7984fc5bd7cfda30377"
+      "sha256": "ee68f7f8c3f4a264f3f803647baf9891e6dcd6c4e4387bc4167fb2bb6816d4db"
     }
   ],
   "files": [
@@ -39,6 +39,12 @@
       "beforeSha256": null,
       "afterSha256": "2bc94ed266da659ca5fa2f36386208b186144a1a2e1bcbaaece87b50e9ec5456",
       "bytes": 13028
+    },
+    {
+      "path": "docs/source-attribution.md",
+      "beforeSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
+      "afterSha256": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
+      "bytes": 18362
     },
     {
       "path": "plugin/skills/rust-anything/whole-app.md",
@@ -89,6 +95,12 @@
       "bytes": 34482
     },
     {
+      "path": "src/harness_go.rs",
+      "beforeSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
+      "afterSha256": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
+      "bytes": 10578
+    },
+    {
       "path": "src/harness_py.rs",
       "beforeSha256": "8b27a2d3dffc715de0dda4ef34e5b3da74b8dcfd01e06c53b2dd098dea593ef7",
       "afterSha256": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
@@ -131,6 +143,24 @@
       "bytes": 66135
     },
     {
+      "path": "src/main.rs",
+      "beforeSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
+      "afterSha256": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
+      "bytes": 75147
+    },
+    {
+      "path": "src/managed_go_reference.rs",
+      "beforeSha256": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
+      "afterSha256": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
+      "bytes": 37348
+    },
+    {
+      "path": "src/managed_go_reference/extended.rs",
+      "beforeSha256": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
+      "afterSha256": "f12b33f5341ed08ae213b4eb24f18ed0379cc6be9662f2a986cb43a9ef181c7d",
+      "bytes": 15208
+    },
+    {
       "path": "src/mime.rs",
       "beforeSha256": "6978758cbdb91f4a76f17456cfdb109f0825ee758f072f3653c5d6333515d953",
       "afterSha256": "6c90dc815e8ab52b09b72103989abe9cb513da1a63a9a31dba463ba9eb908f79",
@@ -141,6 +171,18 @@
       "beforeSha256": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
       "afterSha256": "5e448f5079b6b29d2048cc5e6141905416acd3171bb292143ad4c59e7def0d23",
       "bytes": 7663
+    },
+    {
+      "path": "src/recording.rs",
+      "beforeSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
+      "afterSha256": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
+      "bytes": 27661
+    },
+    {
+      "path": "src/source_attribution.rs",
+      "beforeSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
+      "afterSha256": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
+      "bytes": 48158
     },
     {
       "path": "tests/app.rs",
@@ -161,58 +203,16 @@
       "bytes": 10899
     },
     {
-      "path": "tests/support/process_owned.rs",
-      "beforeSha256": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de",
-      "afterSha256": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5",
-      "bytes": 7644
-    },
-    {
-      "path": "src/recording.rs",
-      "beforeSha256": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
-      "afterSha256": "2ad25f8bfdbfb2022c9920afd055f508dbc300e5e98139863bfa5c3c897515db",
-      "bytes": 27661
-    },
-    {
-      "path": "src/managed_go_reference/extended.rs",
-      "beforeSha256": "3a96d5233ffd4a40bf49d3016a4963c9ea6b6772f8854fe66b43d3d611bb2ee3",
-      "afterSha256": "342db2f02ab5d82dce3ceb2febcbea7009d7c3e2a8ad90cc7f3471927f2a7a50",
-      "bytes": 15208
-    },
-    {
-      "path": "src/source_attribution.rs",
-      "beforeSha256": "5ecb222c36b98023c1a77ba970541bf9d388b2cb033a511461eb325c19002b98",
-      "afterSha256": "5424d07622c3160b4df441b2eb4b2d33d5952670394099dd589500ea7509bbfa",
-      "bytes": 48158
-    },
-    {
-      "path": "docs/source-attribution.md",
-      "beforeSha256": "a5861c2f1518458689faa51a841f826283a087dd813d2838c42901aa488c685f",
-      "afterSha256": "a4c529af54f5d88fdf61683fa0fe9a960bd90e315fbd8b7c09803a4317db313e",
-      "bytes": 18362
-    },
-    {
       "path": "tests/support/go_managed_reference.rs",
       "beforeSha256": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
       "afterSha256": "05593e573dab40b299e1c6a758b15cc4942296d4d443be2338e11addcf9f3fd1",
       "bytes": 33163
     },
     {
-      "path": "src/main.rs",
-      "beforeSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
-      "afterSha256": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
-      "bytes": 75147
-    },
-    {
-      "path": "src/managed_go_reference.rs",
-      "beforeSha256": "702579f92ccb38a87429751d643e12a0b94d09e9617f1d044b0c11d012ab0245",
-      "afterSha256": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
-      "bytes": 37348
-    },
-    {
-      "path": "src/harness_go.rs",
-      "beforeSha256": "d1e2dcafb583104ad2344e27315d7e73373112e9bbffd82828bfd04dcac5c101",
-      "afterSha256": "66593ce9bb65b39552fedb49429da3034e39afeb58fc5464b0fd971a19b6ea87",
-      "bytes": 10578
+      "path": "tests/support/process_owned.rs",
+      "beforeSha256": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de",
+      "afterSha256": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5",
+      "bytes": 7644
     }
   ],
   "combinedSourceSha256": {
@@ -242,7 +242,7 @@
     "src/lift/sources.rs": "e8b5b3c6e527aebf19373a5493be675efc382d55bda15aa081fafa6a7611afc5",
     "src/main.rs": "391dcfc1991c7cb3b5a50618379eb17004223b65eeba9512cecd2090e1ecc0d2",
     "src/managed_go_reference.rs": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
-    "src/managed_go_reference/extended.rs": "342db2f02ab5d82dce3ceb2febcbea7009d7c3e2a8ad90cc7f3471927f2a7a50",
+    "src/managed_go_reference/extended.rs": "f12b33f5341ed08ae213b4eb24f18ed0379cc6be9662f2a986cb43a9ef181c7d",
     "src/mime.rs": "6c90dc815e8ab52b09b72103989abe9cb513da1a63a9a31dba463ba9eb908f79",
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
     "src/process_child.rs": "5e448f5079b6b29d2048cc5e6141905416acd3171bb292143ad4c59e7def0d23",

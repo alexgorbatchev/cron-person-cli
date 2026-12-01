@@ -6200,11 +6200,10 @@ diff --git a/src/managed_go_reference/extended.rs b/src/managed_go_reference/ext
      }
      Ok(())
  }
-@@ -129,6 +137,65 @@
-         "dependency target selection is incomplete"
-     );
-     Ok(())
-+}
+@@ -363,3 +371,62 @@
+         Ok(stage)
+     }
+ }
 +
 +#[cfg(test)]
 +mod dependency_identity_tests {
@@ -6263,9 +6262,7 @@ diff --git a/src/managed_go_reference/extended.rs b/src/managed_go_reference/ext
 +        assert_eq!(identities[0], identities[1]);
 +        assert!(!identities[0].contains("installation"));
 +    }
- }
- 
- /// Count whole local crates, including entry points, literal module inputs and tests.
++}
 diff --git a/src/mime.rs b/src/mime.rs
 --- a/src/mime.rs
 +++ b/src/mime.rs

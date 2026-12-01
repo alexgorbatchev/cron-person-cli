@@ -92,6 +92,10 @@ jobs:
         if: ${{ inputs.managed_reference }}
         run: go mod download gopkg.in/yaml.v3 gopkg.in/check.v1@v0.0.0-20161208181325-20d25e280405
 
+      - name: Check all tool targets with strict Clippy
+        working-directory: .tmp/replay-tool-source
+        run: cargo clippy --locked --all-targets -- -D warnings
+
       - name: Check source inspection and custom dispatch before the full suites
         if: ${{ inputs.application_lift }}
         working-directory: .tmp/replay-tool-source
@@ -121,7 +125,6 @@ jobs:
         working-directory: .tmp/replay-tool-source
         run: |
           cargo test --locked --lib
-          cargo clippy --locked --all-targets -- -D warnings
           cargo build --locked --bin rust-anything
           mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool"
           cp "$CARGO_TARGET_DIR/debug/rust-anything" "$GITHUB_WORKSPACE/.tmp/replay-tool/rust-anything"
