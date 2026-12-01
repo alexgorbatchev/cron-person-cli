@@ -262,22 +262,6 @@ Descriptive output, warnings, and errors display paths under your home directory
 
 Run `cron-person crontab sync` after moving the configuration file so scheduled entries use the new path.
 
-# Development
-
-- `just test` runs the unit tests. They are hermetic: crontab access goes through a file-backed fake `crontab` in `testdata/`, and no test reads or changes your crontab.
-- `just test-daemon` is the opt-in integration check. It cross-compiles cron-person, installs its generated entries into a real Debian cron inside a disposable container, and waits for actual fires to verify the working directory, `.cronrc` environment, literal percent signs, refusal of changed and revoked directories, in-place binary upgrades, re-syncing after moving the binary, and uninstall. It needs Docker and takes about five minutes.
-
-## Release Acceptance
-
-Pushing a `v*` tag runs `.github/workflows/release.yml`: a `verify` job (module hygiene, build, vet, race-enabled tests with the per-package coverage gate, and a `govulncheck` scan), then GoReleaser in a `release` job that only starts once `verify` succeeds. After it finishes, run `just verify-release <tag>`, which only reads from GitHub. It checks that:
-
-- the tag's newest release run succeeded, and its `release` job started after `verify` completed;
-- the tag has a published release (drafts are not published, so they fail here) holding exactly the versioned and unversioned archives `.goreleaser.yml` describes, plus `checksums.txt`;
-- every archive matches its SHA-256 in `checksums.txt`;
-- every archive contains the binary built for its OS and architecture with the release version, read from Go build information without running it; the binary for the current machine must also print that version for `--version`.
-
-It reports each passed check and exits nonzero with every failure. `GITHUB_TOKEN` (taken from `gh auth token` by the recipe) avoids API rate limits.
-
 # Name Rationale
 
 Originally conceived as `cron-man` (short for *cron manager*). However, "cron man" felt out of touch with the times, so it became `cron-person` instead.

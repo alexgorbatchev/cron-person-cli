@@ -23,7 +23,15 @@ EXTERNAL = {
     '.goreleaser.yml': {'rust/verify-release-rs', 'scripts'},
     'README.md': {'scripts'},
     'LICENSE': {'scripts'},
+    '.github/go-reference.Dockerfile': {'go-reference'},
 }
+EXECUTION_INPUTS = {
+    'scripts/development.py', 'scripts/development_tests.py', 'scripts/rust_release.py',
+    'scripts/prove_native_build.py', 'scripts/coverage.py', 'scripts/affected.py',
+    'scripts/justfile',
+}
+LIBRARIES = ('display', 'filelock', 'hook', 'crontab', 'bootstrap', 'cronrc',
+             'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync')
 
 
 def external_inputs(root, graph):
@@ -122,12 +130,20 @@ def selection(root, changed, scope=None):
             add('web', f'{name}: frontend source/configuration')
         elif name.startswith('scripts/'):
             add('scripts', f'{name}: build/release tooling')
+            if name in EXECUTION_INPUTS:
+                for package in graph:
+                    add(package, f'{name}: shared native execution controller')
         elif name.startswith(('cmd/cron-person/dashboard-assets/', 'rust/app-cases/')):
             add('rust/app', f'{name}: embedded content or frozen CLI fixture')
             if name.startswith('cmd/'):
                 add('rust/dashboard-rs', f'{name}: embedded dashboard content')
         elif name.startswith('rust/reference/'):
             add('rust/reference', f'{name}: migration controller/reference input')
+            if path.suffix == '.py' and not path.name.startswith('test_'):
+                # These controllers dynamically load sibling modules. Their
+                # execution graph is separate from the Cargo dependency graph.
+                for package in graph:
+                    add(package, f'{name}: native qualification controller')
         elif name in ('go.mod', 'go.sum', '.testcoverage.yml') or name.endswith('.go'):
             add('go-reference', f'{name}: original Go implementation or test input')
         elif name == 'skills/cron-person/SKILL.md':
@@ -173,18 +189,41 @@ def command(package):
             'go-reference': ['just', 'test-go-reference']}[package]
 
 
+def ci_outputs(chosen):
+    units = [MODULES.get(package, package.removeprefix('rust/').removesuffix('-rs'))
+             for package in chosen if package.startswith('rust/') and package != 'rust/reference']
+    libraries = [unit for unit in units if unit in LIBRARIES]
+    return {
+        'units': json.dumps(units, separators=(',', ':')),
+        'libraries': json.dumps(libraries, separators=(',', ':')),
+        'native': bool(units), 'library_coverage': bool(libraries),
+        'app': 'app' in units, 'dashboard': 'dashboard' in units,
+        'verifier': bool({'verifier', 'go-timezone'} & set(units)),
+        'scripts': 'scripts' in chosen, 'reference': 'rust/reference' in chosen,
+        'web': 'web' in chosen, 'go_reference': 'go-reference' in chosen,
+        'security': bool(units) or 'go-reference' in chosen,
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', default='')
     parser.add_argument('--scope')
     parser.add_argument('--list', action='store_true')
+    parser.add_argument('--all', action='store_true', help='select every package and reference layer')
+    parser.add_argument('--github-output', type=Path)
     args = parser.parse_args(argv)
-    chosen = selection(ROOT, changed_paths(ROOT, args.base), args.scope)
+    changed = ['justfile'] if args.all else changed_paths(ROOT, args.base)
+    chosen = selection(ROOT, changed, args.scope)
     print(json.dumps({'selection': chosen}, indent=2), flush=True)
-    if not chosen:
-        print('No tests affected by changed transitive inputs.')
+    if args.github_output:
+        with args.github_output.open('a') as stream:
+            for key, value in ci_outputs(chosen).items():
+                stream.write(f'{key}={str(value).lower() if isinstance(value, bool) else value}\n')
     if args.list:
         return 0
+    if not chosen:
+        print('No tests affected by changed transitive inputs.')
     spec = importlib.util.spec_from_file_location('rust_release', ROOT / 'scripts/rust_release.py')
     release = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = release

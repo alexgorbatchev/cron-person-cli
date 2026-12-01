@@ -2,62 +2,54 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      full: true
+
+  packages:
+    uses: ./.github/workflows/rust-release-qualification.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+
   verify:
-    runs-on: ubuntu-latest
+    needs: [checks, packages]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Check module hygiene
-        run: go mod tidy -diff
-
-      - uses: extractions/setup-just@v4
-
-      - name: Build
-        run: go build ./...
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test with the race detector and coverage
-        run: just coverage
-
-      # Known vulnerabilities reachable from cron-person, in dependencies or
-      # the standard library of the toolchain go.mod selects, fail the job.
-      # govulncheck analyzes one operating system, so scan each released one.
-      - name: Scan for known vulnerabilities
-        run: |
-          # Build the scanner for this machine, then point its analysis at each OS.
-          vc="$(go tool -n govulncheck)" && for goos in linux darwin windows; do echo "GOOS=$goos"; GOOS=$goos "$vc" -show version ./... || exit 1; done
+      - name: Require native checks and all twelve qualified archives
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          PACKAGES: ${{ needs.packages.result }}
+        run: test "$CHECKS" = success && test "$PACKAGES" = success
 
   release:
-    needs: verify
-    runs-on: ubuntu-latest
+    needs: [verify, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-go@v7
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
         with:
-          go-version-file: 'go.mod'
-
-      - uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          version: ~> v2
-          args: release --clean
+          name: rust-release-candidate-assets-${{ github.run_attempt }}
+          path: .tmp/release-assets
+      - name: Publish the qualified native archives from the existing tag
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          notes=".github/release-notes/$RELEASE_TAG.md"
+          test -s "$notes"
+          gh release create "$RELEASE_TAG" .tmp/release-assets/* --verify-tag --title "$RELEASE_TAG" --notes-file "$notes"

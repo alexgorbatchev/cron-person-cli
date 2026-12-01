@@ -4,6 +4,10 @@ name: Rust native dashboard qualification
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      tool_ready:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +23,7 @@ env:
 
 jobs:
   replay-tool:
+    if: ${{ !inputs.tool_ready }}
     uses: ./.github/workflows/rust-replay-tool.yml
 
   dashboard:
@@ -63,13 +68,13 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --no-self-update
 
       - uses: actions/download-artifact@v8
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ inputs.tool_ready || needs.replay-tool.result == 'success' }}
         with:
           name: rust-replay-tool-${{ github.run_attempt }}
           path: .tmp/dashboard-replay-tool
 
       - name: Restore replay tool executable permission
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ inputs.tool_ready || needs.replay-tool.result == 'success' }}
         run: chmod +x .tmp/dashboard-replay-tool/rust-anything
 
       - name: Fetch locked dashboard and genuine Go dependencies

@@ -70,7 +70,7 @@ jobs:
 
       - name: Check changed workflow syntax
         if: ${{ !cancelled() }}
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/rust-security.yml .github/workflows/rust-migration.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml
 
       - name: Retain actual scanner reports and failures
         if: ${{ always() }}

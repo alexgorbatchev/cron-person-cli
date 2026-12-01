@@ -1,0 +1,97 @@
+set dotenv-load := false
+
+mod app "app/justfile"
+mod verifier "verify-release-rs/justfile"
+mod bootstrap "bootstrap-rs/justfile"
+mod display "display-rs/justfile"
+mod filelock "filelock-rs/justfile"
+mod hook "hook-rs/justfile"
+mod crontab "crontab-rs/justfile"
+mod cronrc "cronrc-rs/justfile"
+mod config "config-rs/justfile"
+mod history "history-rs/justfile"
+mod store "store-rs/justfile"
+mod runner "runner-rs/justfile"
+mod hook-export "hook-export-rs/justfile"
+mod crontab-sync "crontab-sync-rs/justfile"
+mod dashboard "dashboard-rs/justfile"
+mod go-timezone "go-timezone-rs/justfile"
+mod reference "reference/justfile"
+
+[default]
+check: fmt-check lint test
+
+test:
+    just app test
+    just verifier test
+    just bootstrap test
+    just display test
+    just filelock test
+    just hook test
+    just crontab test
+    just cronrc test
+    just config test
+    just history test
+    just store test
+    just runner test
+    just hook-export test
+    just crontab-sync test
+    just dashboard test
+    just go-timezone test
+
+fmt:
+    just app fmt
+    just verifier fmt
+    just bootstrap fmt
+    just display fmt
+    just filelock fmt
+    just hook fmt
+    just crontab fmt
+    just cronrc fmt
+    just config fmt
+    just history fmt
+    just store fmt
+    just runner fmt
+    just hook-export fmt
+    just crontab-sync fmt
+    just dashboard fmt
+    just go-timezone fmt
+
+fmt-check:
+    just app fmt-check
+    just verifier fmt-check
+    just bootstrap fmt-check
+    just display fmt-check
+    just filelock fmt-check
+    just hook fmt-check
+    just crontab fmt-check
+    just cronrc fmt-check
+    just config fmt-check
+    just history fmt-check
+    just store fmt-check
+    just runner fmt-check
+    just hook-export fmt-check
+    just crontab-sync fmt-check
+    just dashboard fmt-check
+    just go-timezone fmt-check
+
+lint:
+    just app lint
+    just verifier lint
+    just bootstrap lint
+    just display lint
+    just filelock lint
+    just hook lint
+    just crontab lint
+    just cronrc lint
+    just config lint
+    just history lint
+    just store lint
+    just runner lint
+    just hook-export lint
+    just crontab-sync lint
+    just dashboard lint
+    just go-timezone lint
+
+test-affected base="":
+    just --justfile {{ quote(source_directory() / "../justfile") }} scripts test-affected {{ quote(base) }}

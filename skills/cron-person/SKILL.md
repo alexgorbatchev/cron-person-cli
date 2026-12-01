@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-12-01 03:22
+  last_modified: 2026-12-01 04:08
   status: current
 ---
 
@@ -206,9 +206,9 @@ Errors go to stderr as `[ERROR] <message>`, or `ERR: <message>` in agent mode. M
 
 ### Rust implementation and reference checks
 
-The Rust application is standalone: `cargo build --manifest-path rust/app/Cargo.toml --locked` produces `rust/app/target/debug/cron-person`. It embeds the dashboard assets and handles every application command without a Go reference executable or migration fallback switches. Default development recipes remain Go until their separate integration checks pass.
+The Rust application is standalone. `just build` produces `bin/cron-person` (`bin/cron-person.exe` on Windows); `just run [args...]` builds and runs it, and `just run-ai [args...]` enables agent output. It embeds the dashboard assets and handles every application command without a Go reference executable or migration fallback switches. Build prerequisites and scoped checks are documented in `AGENTS.md`.
 
-The original Go application remains a test oracle. Native development tests select it explicitly through `CRON_PERSON_TEST_GO_REFERENCE`; the Rust application does not consult that variable. Run `uv run --no-project python -B scripts/development_tests.py app` for the complete native application suite and fresh Go help/completion comparisons. The persistent Cargo replay exercises all 556 recorded application scenarios with their filesystem observations; its exact approved differences remain in the committed policy. Library tests retain their original scenarios through direct native calls and test-only process examples. Hosted qualification covers Linux, macOS and Windows on x64 and ARM64; Linux coverage requires at least 90% of production lines and functions per package. Ordinary Go reference checks retain their race detector and per-package 90% statement threshold.
+The original Go application remains a test oracle. Native development tests select it explicitly through `CRON_PERSON_TEST_GO_REFERENCE`; the Rust application does not consult that variable. Run `just rust app test` for the complete native application suite and fresh Go help/completion comparisons, or `just test-affected [base]` for changed packages and their consumers. The persistent Cargo replay exercises all 556 recorded application scenarios with their filesystem observations; its exact approved differences remain in the committed policy. Library tests retain their original scenarios through direct native calls and test-only process examples. Hosted qualification covers Linux, macOS and Windows on x64 and ARM64; Linux coverage requires at least 90% of production lines and functions per package. Ordinary Go reference checks retain their race detector and per-package 90% statement threshold.
 
 Human history timestamps preserve Go's local timezone behavior, including custom Unix timezone files and Windows local settings; agent timestamps remain RFC 3339 in UTC. Task output flushes partial stdout/stderr lines while the task runs. Dashboard Ctrl-C and Windows Ctrl-Break shutdown remains bounded while mutations wait for another process's authorization-store lock. Static dashboard responses preserve byte ranges for every HTTP method; only GET and HEAD apply `If-Range`.
 

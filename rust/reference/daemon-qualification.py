@@ -212,7 +212,8 @@ def qualify(evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path,
+                        default=ROOT / ".state" / ("daemon-" + uuid.uuid4().hex))
     parser.add_argument("--cleanup", action="store_true",
                         help="remove only containers belonging to a retained invocation identity")
     args = parser.parse_args()

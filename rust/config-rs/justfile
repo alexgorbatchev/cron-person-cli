@@ -1,0 +1,22 @@
+set dotenv-load := false
+
+root := source_directory() / "../.."
+export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", root / ".cache/rust-development")
+
+[default]
+check: fmt-check lint test
+
+test:
+    just --justfile {{ quote(root / "justfile") }} scripts test-native config
+
+test-affected base="":
+    just --justfile {{ quote(root / "justfile") }} scripts test-affected {{ quote(base) }} --scope rust/config-rs
+
+fmt:
+    cargo fmt --all
+
+fmt-check:
+    cargo fmt --all -- --check
+
+lint:
+    just --justfile {{ quote(root / "justfile") }} scripts test-native config --lint

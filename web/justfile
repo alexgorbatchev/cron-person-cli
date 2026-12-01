@@ -1,0 +1,19 @@
+set dotenv-load := false
+
+[default]
+check: typecheck
+
+setup:
+    bun install --frozen-lockfile
+
+build:
+    bun build.ts
+
+typecheck:
+    bun run tsc --noEmit
+
+# The asset package has no independent test harness; preserve its typecheck.
+test: typecheck
+
+test-affected base="":
+    just --justfile {{ quote(source_directory() / "../justfile") }} scripts test-affected {{ quote(base) }} --scope web

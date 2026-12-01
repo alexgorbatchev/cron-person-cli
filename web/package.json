@@ -1,10 +1,6 @@
 {
   "private": true,
   "type": "module",
-  "scripts": {
-    "build": "bun build.ts",
-    "check": "tsc --noEmit"
-  },
   "dependencies": {
     "@alexgorbatchev/shadcn": "0.0.138",
     "@base-ui/react": "1.9.0",

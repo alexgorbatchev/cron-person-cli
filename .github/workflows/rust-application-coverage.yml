@@ -9,6 +9,9 @@ on:
         default: true
   workflow_call:
     inputs:
+      tool_ready:
+        type: boolean
+        default: false
       go_reference:
         type: boolean
         default: true
@@ -69,6 +72,7 @@ jobs:
           retention-days: 14
 
   replay-tool:
+    if: ${{ !inputs.tool_ready }}
     uses: ./.github/workflows/rust-replay-tool.yml
   coverage:
     name: Linux application source coverage and genuine consumers
@@ -120,13 +124,13 @@ jobs:
           cargo fetch --locked --manifest-path rust/app/Cargo.toml
 
       - uses: actions/download-artifact@v8
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ inputs.tool_ready || needs.replay-tool.result == 'success' }}
         with:
           name: rust-replay-tool-${{ github.run_attempt }}
           path: .tmp/application-coverage-replay-tool
 
       - name: Restore reviewed replay tool executable permission
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ inputs.tool_ready || needs.replay-tool.result == 'success' }}
         run: chmod +x .tmp/application-coverage-replay-tool/rust-anything
 
       - name: Check accounting, failure retention and real signal cleanup

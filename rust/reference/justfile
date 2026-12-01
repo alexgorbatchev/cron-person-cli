@@ -1,0 +1,32 @@
+set dotenv-load := false
+set working-directory := "../.."
+
+[default]
+check: test
+
+test:
+    uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s rust/reference -p 'test_*.py'
+
+test-affected base="":
+    just --justfile {{ quote(source_directory() / "../../justfile") }} scripts test-affected {{ quote(base) }} --scope rust/reference
+
+test-go:
+    go test -v ./...
+
+vet-go:
+    go vet ./...
+
+coverage-go:
+    bash scripts/check-coverage.sh
+
+vuln-go:
+    for goos in linux darwin windows; do echo "GOOS=$goos"; go run -exec "env GOOS=$goos" golang.org/x/vuln/cmd/govulncheck -show version ./... || exit 1; done
+
+daemon *args:
+    uv run --no-project python -B rust/reference/daemon-qualification.py {{ args }}
+
+capacity:
+    uv run --no-project python -B scripts/capacity.py
+
+application-qualification evidence tool:
+    uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence {{ quote(evidence) }} --tool {{ quote(tool) }}

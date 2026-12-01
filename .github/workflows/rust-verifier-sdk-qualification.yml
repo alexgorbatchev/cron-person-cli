@@ -39,13 +39,13 @@ jobs:
       - name: Create invocation evidence
         run: mkdir -p "$GO_REFERENCE_EVIDENCE"
       - name: Test the original and fixture packages
-        run: just test 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
+        run: go test -v ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
       - name: Vet the original and fixture packages
         if: ${{ !cancelled() }}
-        run: just vet 2>&1 | tee "$GO_REFERENCE_EVIDENCE/vet.log"
+        run: go vet ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/vet.log"
       - name: Require normal race and package coverage gates
         if: ${{ !cancelled() }}
-        run: just coverage 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
+        run: bash scripts/check-coverage.sh 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
       - name: Retain original validation results
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

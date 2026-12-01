@@ -1,0 +1,50 @@
+set dotenv-load := false
+set working-directory := ".."
+
+[default]
+check: test
+
+build:
+    uv run --no-project python -B scripts/rust_release.py build-native
+
+run-built *args:
+    uv run --no-project python -B scripts/development.py run --built app {{ args }}
+
+run-built-ai *args:
+    uv run --no-project python -B scripts/development.py run --built --agent app {{ args }}
+
+run-native unit *args:
+    uv run --no-project python -B scripts/development.py run {{ quote(unit) }} {{ args }}
+
+run-native-ai unit *args:
+    uv run --no-project python -B scripts/development.py run --agent {{ quote(unit) }} {{ args }}
+
+install:
+    uv run --no-project python -B scripts/development.py install
+
+dev-bootstrap dotfiles_dir:
+    uv run --no-project python -B scripts/development.py bootstrap {{ quote(dotfiles_dir) }}
+
+verify-release tag:
+    uv run --no-project python -B scripts/development.py run verifier {{ quote(tag) }}
+
+setup:
+    uv run --no-project python -B -c 'import subprocess; from pathlib import Path; [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path)], check=True) for path in sorted(Path("rust").glob("*/Cargo.toml"))]'
+
+test:
+    uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s scripts -p 'test_*.py'
+
+test-native unit *args:
+    uv run --no-project python -B scripts/development_tests.py {{ quote(unit) }} {{ args }}
+
+coverage unit="all" *args:
+    uv run --no-project python -B -W error::ResourceWarning scripts/coverage.py --unit {{ quote(unit) }} {{ args }}
+
+vuln:
+    uv run --no-project python -B scripts/security.py
+
+setup-security:
+    cargo install --locked --version 0.23.0 cargo-audit
+
+test-affected base="" *args:
+    uv run --no-project python -B scripts/affected.py --base {{ quote(base) }} {{ args }}

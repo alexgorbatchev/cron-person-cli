@@ -5,6 +5,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
+import contextlib
+import io
 
 SPEC = importlib.util.spec_from_file_location('affected', Path(__file__).with_name('affected.py'))
 AFFECTED = importlib.util.module_from_spec(SPEC)
@@ -71,10 +74,37 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.chosen('web/index.html', scope='unknown')
 
+    def test_execution_controllers_select_native_consumers_but_their_tests_do_not(self):
+        native = set(AFFECTED.cargo_graph(self.root))
+        self.assertEqual(self.chosen('scripts/development_tests.py'), native | {'scripts'})
+        self.assertEqual(self.chosen('scripts/test_development_tests.py'), {'scripts'})
+        self.assertEqual(self.chosen('rust/reference/history-build.py'), native | {'rust/reference'})
+
+    def test_ci_outputs_keep_frontend_and_backend_separate_and_map_library_consumers(self):
+        frontend = AFFECTED.ci_outputs(AFFECTED.selection(self.root, ['web/src/main.tsx']))
+        self.assertTrue(frontend['web'])
+        self.assertFalse(frontend['native'])
+        backend = AFFECTED.ci_outputs(AFFECTED.selection(self.root, ['rust/core-rs/src/lib.rs']))
+        self.assertEqual(json.loads(backend['units']), ['app', 'core', 'dashboard'])
+        self.assertTrue(backend['app'])
+        self.assertTrue(backend['dashboard'])
+        self.assertFalse(backend['web'])
+
+    def test_empty_machine_selection_is_valid_json_and_emits_false_flags(self):
+        output = self.root / 'github-output'
+        with mock.patch.object(AFFECTED, 'ROOT', self.root), \
+                mock.patch.object(AFFECTED, 'changed_paths', return_value=['docs/design.md']), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(AFFECTED.main(['--list', '--github-output', str(output)]), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {'selection': {}})
+        self.assertIn('native=false\n', output.read_text())
+        self.assertIn('units=[]\n', output.read_text())
+
     def test_docs_only_are_empty_but_packaging_documents_are_inputs(self):
         self.assertEqual(self.chosen('docs/design.md'), set())
         self.assertEqual(self.chosen('README.md'), {'scripts'})
         self.assertEqual(self.chosen('skills/cron-person/SKILL.md'), {'go-reference', 'rust/app'})
+        self.assertEqual(self.chosen('.github/go-reference.Dockerfile'), {'go-reference'})
 
     def test_outside_paths_and_missing_local_packages_fail(self):
         for name in ('../web/main.tsx', '/outside/src.rs'):

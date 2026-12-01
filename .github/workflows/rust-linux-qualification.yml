@@ -11,6 +11,9 @@ on:
         default: all
   workflow_call:
     inputs:
+      units:
+        type: string
+        default: ''
       unit:
         type: string
         default: all
@@ -36,7 +39,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        unit: ${{ fromJSON(inputs.unit != 'all' && format('["{0}"]', inputs.unit) || '["display","filelock","hook","crontab","bootstrap","cronrc","config","history","store","runner","hook-export","crontab-sync"]') }}
+        unit: ${{ fromJSON(inputs.units || (inputs.unit != 'all' && format('["{0}"]', inputs.unit) || '["display","filelock","hook","crontab","bootstrap","cronrc","config","history","store","runner","hook-export","crontab-sync"]')) }}
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-linux-qualification
       QUALIFICATION_EVIDENCE: .state/linux-qualification-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.unit }}
@@ -83,13 +86,8 @@ jobs:
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/rust-linux-qualification.yml .github/workflows/rust-migration.yml
           uv run --no-project python -B -W error::ResourceWarning rust/reference/test_linux_qualification.py
 
-      - name: Prove host identity and prepare actual Go subprocess fixtures
-        id: prepare
-        run: uv run --no-project python rust/reference/linux-qualification.py --phase prepare --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE"
-
-      - name: Measure first-party implementation and native contract coverage
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-project python rust/reference/linux-qualification.py --phase coverage --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE"
+      - name: Exercise the coverage entrypoint with actual Go and native consumers
+        run: uv run --no-project python -B scripts/coverage.py --unit "$QUALIFICATION_UNIT" --evidence "$QUALIFICATION_EVIDENCE"
 
       - name: Retain native subprocess and coverage evidence
         if: ${{ always() && hashFiles(format('{0}/*', env.QUALIFICATION_EVIDENCE)) != '' }}
@@ -97,12 +95,12 @@ jobs:
         with:
           name: linux-qualification-${{ matrix.unit }}-${{ github.run_attempt }}
           path: |
-            ${{ env.QUALIFICATION_EVIDENCE }}/*.json
-            ${{ env.QUALIFICATION_EVIDENCE }}/*.jsonl
-            ${{ env.QUALIFICATION_EVIDENCE }}/*.go
-            ${{ env.QUALIFICATION_EVIDENCE }}/*.log
-            ${{ env.QUALIFICATION_EVIDENCE }}/coverage.json.gz
-            ${{ env.QUALIFICATION_EVIDENCE }}/coverage-failed-profiles.zip
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/*.json
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/*.jsonl
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/*.go
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/*.log
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/coverage.json.gz
+            ${{ env.QUALIFICATION_EVIDENCE }}/**/coverage-failed-profiles.zip
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

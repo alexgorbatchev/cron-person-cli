@@ -2,52 +2,166 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        type: boolean
+        default: true
+        description: Check every native package and reference layer
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      units: ${{ steps.selection.outputs.units }}
+      libraries: ${{ steps.selection.outputs.libraries }}
+      native: ${{ steps.selection.outputs.native }}
+      library_coverage: ${{ steps.selection.outputs.library_coverage }}
+      app: ${{ steps.selection.outputs.app }}
+      dashboard: ${{ steps.selection.outputs.dashboard }}
+      verifier: ${{ steps.selection.outputs.verifier }}
+      scripts: ${{ steps.selection.outputs.scripts }}
+      reference: ${{ steps.selection.outputs.reference }}
+      web: ${{ steps.selection.outputs.web }}
+      go_reference: ${{ steps.selection.outputs.go_reference }}
+      security: ${{ steps.selection.outputs.security }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
         with:
-          go-version-file: 'go.mod'
-
-      - uses: extractions/setup-just@v4
-
-      # The generated-hook tests skip shells that are not installed; the
-      # runner image lacks Fish and Zsh.
-      - name: Install hook shells
-        run: sudo apt-get update && sudo apt-get install -y fish zsh
-
-      - name: Check module hygiene
-        run: go mod tidy -diff
-
-      - name: Build
-        run: go build ./...
-
-      - name: Vet
-        run: go vet ./...
-
-      # The cron daemon test needs Docker and real cron minutes, so CI only
-      # keeps it compiling.
-      - name: Vet daemon integration test
-        run: go vet -tags daemon ./cmd/cron-person
-
-      - name: Test with the race detector and coverage
-        run: just coverage
-
-      # Known vulnerabilities reachable from cron-person, in dependencies or
-      # the standard library of the toolchain go.mod selects, fail the job.
-      # govulncheck analyzes one operating system, so scan each released one.
-      - name: Scan for known vulnerabilities
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+      - name: Select changed packages and transitive consumers
+        id: selection
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FULL: ${{ inputs.full }}
         run: |
-          # Build the scanner for this machine, then point its analysis at each OS.
-          vc="$(go tool -n govulncheck)" && for goos in linux darwin windows; do echo "GOOS=$goos"; GOOS=$goos "$vc" -show version ./... || exit 1; done
+          args=()
+          if [[ "$FULL" == true || -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            args+=(--all)
+          else
+            args+=(--base "$BASE")
+          fi
+          uv run --no-project python -B scripts/affected.py --list --github-output "$GITHUB_OUTPUT" "${args[@]}"
+
+  controllers:
+    needs: plan
+    if: ${{ needs.plan.outputs.scripts == 'true' || needs.plan.outputs.reference == 'true' || needs.plan.outputs.web == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: extractions/setup-just@v4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: ${{ needs.plan.outputs.web == 'true' }}
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v6
+        if: ${{ needs.plan.outputs.web == 'true' }}
+        with:
+          path: ~/.bun/install/cache
+          key: frontend-bun-1.4.5-${{ hashFiles('web/bun.lock') }}
+      - name: Check build and development controllers
+        if: ${{ needs.plan.outputs.scripts == 'true' }}
+        run: |
+          just scripts test
+          while IFS= read -r path; do just --justfile "$path" --fmt --check; done < <(git ls-files -- '*justfile' justfile)
+      - name: Check original-oracle and qualification controllers
+        if: ${{ needs.plan.outputs.reference == 'true' }}
+        run: just rust reference test
+      - name: Check frontend types and reproducible embedded assets
+        if: ${{ needs.plan.outputs.web == 'true' }}
+        run: |
+          just web setup
+          just web check
+          just web build
+          git diff --exit-code -- cmd/cron-person/dashboard-assets
+
+  native:
+    needs: plan
+    if: ${{ needs.plan.outputs.native == 'true' }}
+    uses: ./.github/workflows/rust-development.yml
+    with:
+      units: ${{ needs.plan.outputs.units }}
+
+  libraries:
+    needs: plan
+    if: ${{ needs.plan.outputs.library_coverage == 'true' }}
+    uses: ./.github/workflows/rust-linux-qualification.yml
+    with:
+      units: ${{ needs.plan.outputs.libraries }}
+
+  replay-tool:
+    needs: plan
+    if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.dashboard == 'true' }}
+    uses: ./.github/workflows/rust-replay-tool.yml
+
+  application:
+    needs: [plan, replay-tool]
+    if: ${{ !cancelled() && needs.plan.outputs.app == 'true' }}
+    uses: ./.github/workflows/rust-application-coverage.yml
+    with:
+      tool_ready: true
+      go_reference: false
+
+  dashboard:
+    needs: [plan, replay-tool]
+    if: ${{ !cancelled() && needs.plan.outputs.dashboard == 'true' }}
+    uses: ./.github/workflows/rust-dashboard-qualification.yml
+    with:
+      tool_ready: true
+
+  verifier:
+    needs: plan
+    if: ${{ needs.plan.outputs.verifier == 'true' }}
+    uses: ./.github/workflows/rust-verifier-coverage.yml
+
+  original:
+    needs: plan
+    if: ${{ needs.plan.outputs.go_reference == 'true' }}
+    uses: ./.github/workflows/go-reference.yml
+
+  security:
+    needs: plan
+    if: ${{ needs.plan.outputs.security == 'true' }}
+    uses: ./.github/workflows/rust-security.yml
+
+  build:
+    needs: [plan, controllers, native, libraries, replay-tool, application, dashboard, verifier, original, security]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected check
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'all(.[]; .result == "success" or .result == "skipped") and .plan.result == "success"' <<< "$RESULTS"
