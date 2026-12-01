@@ -20,6 +20,17 @@ WRAPPER = module("replay_tool_coverage_wrapper_tested", "replay-tool-coverage-ru
 
 
 class ReplayToolCoverageContracts(unittest.TestCase):
+    def test_coverage_uses_a_separate_artifact_identity_without_relocating_shared_dependencies(self):
+        baseline = {"RUSTC_WRAPPER": "/ordinary/wrapper", "CARGO_TARGET_DIR": "/warm/target",
+                    "CARGO_HOME": "/shared/downloads", "LLVM_PROFILE_FILE": "/old/profile"}
+        environment = COVERAGE.instrumented_environment(baseline, Path("/source/tool"), Path("/owned/profiles"))
+        self.assertNotIn("RUSTC_WRAPPER", environment)
+        self.assertTrue(environment["RUSTC_WORKSPACE_WRAPPER"].endswith("/replay-tool-coverage-rustc.py"))
+        self.assertEqual(environment["CARGO_TARGET_DIR"], baseline["CARGO_TARGET_DIR"])
+        self.assertEqual(environment["CARGO_HOME"], baseline["CARGO_HOME"])
+        self.assertEqual(environment["LLVM_PROFILE_FILE"], "/owned/profiles/%p-%m.profraw")
+        self.assertEqual(baseline["LLVM_PROFILE_FILE"], "/old/profile")
+
     def test_compiler_wrapper_selects_only_actual_tool_sources_and_never_queries_or_build_scripts(self):
         args = ["/toolchain/rustc", "--crate-name", "rust_anything", "src/lib.rs"]
         env = {"CARGO_MANIFEST_DIR": "/source/tool", "REPLAY_TOOL_COVERAGE_SOURCE": "/source/tool"}

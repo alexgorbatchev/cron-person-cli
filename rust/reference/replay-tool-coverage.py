@@ -60,6 +60,17 @@ def executable_objects(output, manifest):
     return objects
 
 
+def instrumented_environment(environment, source, scratch):
+    result = dict(environment)
+    result.pop("RUSTC_WRAPPER", None)
+    # Cargo hashes the workspace wrapper into artifact identities. A general
+    # RUSTC_WRAPPER can otherwise reuse an uninstrumented, already-fresh crate.
+    result.update(REPLAY_TOOL_COVERAGE_SOURCE=str(source),
+        RUSTC_WORKSPACE_WRAPPER=str(ROOT / "rust/reference/replay-tool-coverage-rustc.py"),
+        CARGO_INCREMENTAL="0", LLVM_PROFILE_FILE=str(scratch / "%p-%m.profraw"))
+    return result
+
+
 class Exporter(ACCOUNTING.CoverageExporter):
     coverage_scope = LIMITS["scope"]
     coverage_attribution = "Every selected source must reconstruct against the unfiltered LLVM export. Test and foreign macro origins remain retained outside the production denominator."
@@ -93,10 +104,7 @@ def qualify(source, evidence):
             raise ValueError("replay tool coverage requires native Linux x64")
         result["revision"] = run.command("revision", ["git", "rev-parse", "HEAD"]).decode().strip()
         with LINUX.coverage_profile_directory(run.state, ROOT / ".tmp") as scratch:
-            run.env.pop("RUSTC_WORKSPACE_WRAPPER", None)
-            run.env.update(REPLAY_TOOL_COVERAGE_SOURCE=str(source),
-                RUSTC_WRAPPER=str(ROOT / "rust/reference/replay-tool-coverage-rustc.py"),
-                CARGO_INCREMENTAL="0", LLVM_PROFILE_FILE=str(scratch / "%p-%m.profraw"))
+            run.env = instrumented_environment(run.env, source, scratch)
             try:
                 run.attempt("instrumented-tool-tests", lambda: run.command("instrumented-tool-tests",
                     ["cargo", "test", "--manifest-path", source / "Cargo.toml", "--locked", "--offline",
