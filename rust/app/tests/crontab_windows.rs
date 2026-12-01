@@ -154,6 +154,7 @@ mod windows {
             fs::write(project.join(".cronrc"), "@daily echo portable\n")?;
             Store::new(&self.store)
                 .and_then(|store| store.allow(&project))
+                .map(|_| ())
                 .map_err(io::Error::other)
         }
     }

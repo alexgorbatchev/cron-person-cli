@@ -24,17 +24,16 @@ fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
     while let Some(current) = source {
         if let Some(error) = current.downcast_ref::<crontab_rs::native::Error>() {
             if let Some(status) = error.status {
-                code = status
-                    .code()
-                    .map(|value| value as u32)
-                    .filter(|value| *value > 0)
-                    .unwrap_or_else(|| {
+                code = match status.code().map(|value| value as u32) {
+                    Some(value) if value > 0 => value,
+                    _ => {
                         #[cfg(unix)]
-                        if let Some(signal) = status.signal() {
-                            return 128 + signal as u32;
-                        }
-                        1
-                    });
+                        let fallback = status.signal().map(|signal| 128 + signal as u32);
+                        #[cfg(windows)]
+                        let fallback: Option<u32> = None;
+                        fallback.unwrap_or(1)
+                    }
+                };
             }
             break;
         }
