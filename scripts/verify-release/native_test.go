@@ -381,6 +381,7 @@ func TestNativeReleaseAssets(t *testing.T) {
 			t.Errorf("missing actual verifier receipt %q in %s", want, &output)
 		}
 	}
+	testNativeRustReleaseAssets(t, cfg, version, assets, output.String())
 	if data, err := os.ReadFile(fallback); err != nil && !os.IsNotExist(err) || len(data) != 0 {
 		t.Errorf("native archive startup reached Go or could not audit fallback: %q (%v)", data, err)
 	}

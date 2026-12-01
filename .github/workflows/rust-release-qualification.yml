@@ -106,7 +106,7 @@ jobs:
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py native --target '${{ matrix.target }}' --evidence "$env:RELEASE_EVIDENCE"
 
       - name: Retain every independent check and source identity
-        if: ${{ !cancelled() }}
+        if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_EVIDENCE)) != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: rust-release-reports-${{ matrix.artifact }}-${{ github.run_attempt }}
@@ -137,9 +137,12 @@ jobs:
     needs: native
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     env:
       RELEASE_AGGREGATE: .state/release-aggregate-${{ github.run_id }}-${{ github.run_attempt }}
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-verifier-qualification
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7
         with:
@@ -156,6 +159,33 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+            .cache/rust-verifier-qualification
+          key: release-verifier-v1-1.100.0-${{ hashFiles('rust/verify-release-rs/Cargo.lock') }}
+
+      - name: Install pinned native Rust compiler
+        run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+
+      - name: Fetch locked verifier dependencies before offline acceptance
+        run: cargo fetch --locked --manifest-path rust/verify-release-rs/Cargo.toml
+
+      - name: Check aggregate attribution contracts and Go transport
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_release_qualification.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --no-project python -B -W error::ResourceWarning scripts/test_rust_release.py OwnedCommandContracts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $unformatted = gofmt -l scripts/verify-release/native_rust_test.go
+          if ($LASTEXITCODE -ne 0 -or $unformatted) { throw "Go transport formatting failed: $unformatted" }
+          go test -v -count=1 -run '^TestNativeRustReply$' ./scripts/verify-release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./scripts/verify-release
+
       - uses: actions/download-artifact@v8
         with:
           pattern: rust-release-archives-*-${{ github.run_attempt }}
@@ -168,12 +198,12 @@ jobs:
           pattern: rust-release-reports-*-${{ github.run_attempt }}
           path: .tmp/release-native-reports
 
-      - name: Require six native proofs, create checksums and verify every archive
+      - name: Require six native proofs and exact Go and Rust verification of every archive
         if: ${{ !cancelled() }}
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py aggregate --assets .tmp/release-candidate-archives --reports .tmp/release-native-reports --evidence "$env:RELEASE_AGGREGATE"
 
       - name: Retain aggregate provenance and independent failures
-        if: ${{ !cancelled() }}
+        if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_AGGREGATE)) != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: rust-release-aggregate-reports-${{ github.run_attempt }}

@@ -321,6 +321,14 @@ class OwnedCommandContracts(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"),
                          "Linux subreaper proves redirected descendant cleanup")
     def test_sigterm_to_helper_kills_and_reaps_redirected_term_ignoring_descendants(self):
+        self.check_redirected_descendant_cleanup("cancel")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"),
+                         "Linux subreaper proves redirected descendant cleanup")
+    def test_successful_transport_kills_and_reaps_redirected_term_ignoring_descendants(self):
+        self.check_redirected_descendant_cleanup("success")
+
+    def check_redirected_descendant_cleanup(self, mode):
         uv = shutil.which("uv")
         self.assertIsNotNone(uv, "Python subprocess contracts use the existing uv installation")
         libc = ctypes.CDLL(None, use_errno=True)
@@ -391,9 +399,11 @@ class OwnedCommandContracts(unittest.TestCase):
                     "def cleanup_then_fail(process):\n"
                     "    original_stop(process)\n"
                     "    raise PermissionError('injected cleanup permission failure')\n"
-                    "rust_release.stop_owned = cleanup_then_fail\n"
+                    "if sys.argv[5] == 'cancel': rust_release.stop_owned = cleanup_then_fail\n"
                     "try:\n"
-                    "    rust_release.run_owned([sys.argv[1], 'run', '--no-project', 'python', '-B', sys.argv[2], sys.argv[3], sys.argv[1], sys.argv[4]], env=dict(os.environ, RELEASE_TEST_HELPER_PID=str(os.getpid())), timeout=30, capture=True)\n"
+                    "    result = rust_release.run_owned([sys.argv[1], 'run', '--no-project', 'python', '-B', sys.argv[2], sys.argv[3], sys.argv[1], sys.argv[4]], env=dict(os.environ, RELEASE_TEST_HELPER_PID=str(os.getpid())), timeout=30, capture=True, cleanup_success=sys.argv[5] == 'success')\n"
+                    "    os.write(1, result.stdout)\n"
+                    "    os.write(2, result.stderr)\n"
                     "except rust_release.CommandCancelled as error:\n"
                     "    Path(sys.argv[3] + '.stdout').write_bytes(error.stdout)\n"
                     "    Path(sys.argv[3] + '.stderr').write_bytes(error.stderr)\n"
@@ -404,7 +414,7 @@ class OwnedCommandContracts(unittest.TestCase):
                     server.bind(address)
                     server.listen(1)
                     process = subprocess.Popen([uv, "run", "--no-project", "python", "-B", str(driver),
-                                                uv, str(worker), address, str(child)],
+                                                uv, str(worker), address, str(child), mode],
                                                start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     try:
                         channel, _ = server.accept()
@@ -412,13 +422,21 @@ class OwnedCommandContracts(unittest.TestCase):
                             channel.settimeout(10)
                             manifest = json.loads(channel.recv(4096))
                             descendants.update(manifest["descendants"])
-                            os.kill(manifest["helper"], signal.SIGTERM)
+                            if mode == "cancel":
+                                os.kill(manifest["helper"], signal.SIGTERM)
+                            else:
+                                channel.sendall(b"X")
                             stdout, stderr = process.communicate(timeout=10)
-                            self.assertEqual(process.returncode, 128 + signal.SIGTERM, (stdout, stderr, manifest))
-                            self.assertEqual(Path(address + '.stdout').read_bytes(), b"partial\xff\n")
-                            self.assertEqual(Path(address + '.stderr').read_bytes(), b"diagnostic\xfe\n")
-                            self.assertIn(b"owned command cancelled by signal 15", stderr)
-                            self.assertIn(b"owned command cleanup failed: PermissionError: injected cleanup permission failure", stderr)
+                            self.assertEqual(process.returncode, 128 + signal.SIGTERM if mode == "cancel" else 0,
+                                             (stdout, stderr, manifest))
+                            if mode == "cancel":
+                                self.assertEqual(Path(address + '.stdout').read_bytes(), b"partial\xff\n")
+                                self.assertEqual(Path(address + '.stderr').read_bytes(), b"diagnostic\xfe\n")
+                                self.assertIn(b"owned command cancelled by signal 15", stderr)
+                                self.assertIn(b"owned command cleanup failed: PermissionError: injected cleanup permission failure", stderr)
+                            else:
+                                self.assertEqual(stdout, b"partial\xff\n")
+                                self.assertEqual(stderr, b"diagnostic\xfe\n")
                             for pid in descendants:
                                 reap(pid)
                                 with self.assertRaises(ProcessLookupError):

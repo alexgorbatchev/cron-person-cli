@@ -273,7 +273,7 @@ def stop_owned(process: subprocess.Popen) -> None:
 
 
 def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
-              capture: bool = False) -> subprocess.CompletedProcess:
+              capture: bool = False, cleanup_success: bool = False) -> subprocess.CompletedProcess:
     """Bound an owned command, including catchable helper cancellation."""
     process = None
     requested = None
@@ -299,6 +299,11 @@ def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
         stdout, stderr = process.communicate(timeout=timeout)
         result = subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
         result.check_returncode()
+        if cleanup_success:
+            cleaning = True
+            stop_owned(process)
+            if requested is not None:
+                raise CommandCancelled(requested)
         return result
     except BaseException as error:
         cleaning = True

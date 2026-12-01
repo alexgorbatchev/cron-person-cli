@@ -37,7 +37,7 @@ HOSTS = {
 }
 LIMITS = ("Candidate build identity, notices, native version and packaging only; "
           "application parity, timezone/SDK semantics, system crontab, signing and "
-          "the existing Go release verifier require separate acceptance.")
+          "published GitHub release discovery require separate acceptance.")
 REQUIRED_COMMANDS = frozenset(("controller-tests", "notice-tests", "notice-freshness",
     "normal-build-metadata", "release-build", "release-helper-tests", "native-release-version",
     "package-aliases", "source-clean", HISTORY.CAPTURE_NAME))
@@ -86,7 +86,8 @@ class Run:
         stdout, stderr, status = b"", b"", None
         try:
             result = RELEASE.run_owned(argv, env=self.env if env is None else env,
-                                       timeout=timeout, capture=True)
+                                       timeout=timeout, capture=True,
+                                       cleanup_success=name == "existing-go-release-verifier")
             stdout, stderr, status = result.stdout, result.stderr, result.returncode
             return stdout
         except BaseException as error:
@@ -108,6 +109,7 @@ def source_snapshot(run):
     names = sorted(path.decode("utf-8") for path in paths if path and (
         path.startswith((b"rust/", b"cmd/cron-person/dashboard-assets/"))
         or path.startswith(b"scripts/") and b"rust" in path
+        or path.startswith(b"scripts/verify-release/")
         or path in (b"README.md", b"LICENSE", b".github/workflows/rust-release-qualification.yml")))
     return {name: digest(ROOT / name) for name in names}
 
@@ -295,13 +297,67 @@ def host_reports(directory, revision, version):
     return reports
 
 
+def archive_verifier_artifact(output, manifest):
+    """Use the actual native compiler artifact, never a guessed target path."""
+    matches = []
+    for line in output.split(b"\n"):
+        if not line.startswith(b"{"):
+            continue
+        event = json.loads(line)
+        target = event.get("target", {})
+        if (event.get("reason") != "compiler-artifact" or not event.get("executable")
+                or target.get("name") != "verify-release-probe"):
+            continue
+        path = Path(event["executable"])
+        if (Path(event["manifest_path"]).resolve() != manifest.resolve()
+                or target.get("kind") != ["bin"]
+                or Path(target["src_path"]).resolve() != manifest.parent.resolve() / "src/probe.rs"
+                or "characterization" not in event.get("features", [])
+                or not path.is_absolute() or path.is_symlink() or not path.is_file()):
+            raise RELEASE.ReleaseError("untrusted native release verifier Cargo attribution")
+        matches.append({"path": str(path.resolve()), "sha256": digest(path),
+                        "manifest": str(manifest.resolve()), "target": target,
+                        "package_id": event["package_id"], "features": event["features"]})
+    if len(matches) != 1:
+        raise RELEASE.ReleaseError("Cargo must report exactly one actual native release verifier")
+    return matches[0]
+
+
+def build_archive_verifier(run):
+    native = identity(run, RELEASE.target_for("linux/amd64"))
+    host = native["host_triple"]
+    compiler = Path(run.command("native-rustc-path", ["rustup", "which", "rustc",
+                    "--toolchain", f"{TOOLCHAIN}-{host}"]).decode().strip())
+    if not compiler.is_absolute() or compiler.is_symlink() or not compiler.is_file():
+        raise RELEASE.ReleaseError("pinned native Rust compiler path is not an actual regular file")
+    actual = run.command("native-rustc-identity", [compiler, "-vV"]).decode()
+    if actual != native["rustc"]:
+        raise RELEASE.ReleaseError("Cargo Rust compiler differs from the verified native compiler")
+    run.env.update(RUSTC=str(compiler), RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="")
+    run.env["GOTOOLCHAIN"] = "local"
+    timezone = HISTORY.capture(run.command, run.env)
+    write_json(run.reports / "verifier-timezone-build.json", timezone)
+    manifest = ROOT / "rust/verify-release-rs/Cargo.toml"
+    output = run.command("build-native-release-verifier", [
+        "cargo", "build", "--manifest-path", manifest, "--locked", "--offline",
+        "--target", host,
+        "--no-default-features", "--features", "characterization", "--bin", "verify-release-probe",
+        "--message-format=json"], 1200)
+    proof = archive_verifier_artifact(output, manifest)
+    if RELEASE.object_target(RELEASE.read_binary(Path(proof["path"]))) != ("linux", "amd64"):
+        raise RELEASE.ReleaseError("Cargo-attributed release verifier is not a native Linux x64 executable")
+    proof["native_identity"] = dict(native, compiler_path=str(compiler), compiler_sha256=digest(compiler))
+    write_json(run.reports / "rust-verifier-artifact.json", proof)
+    return proof
+
+
 def aggregate(evidence, assets, reports):
     run = Run(evidence)
     result = {"complete": False, "limits": LIMITS, "foreign_execution": False}
     try:
         revision = run.command("source-revision", ["git", "rev-parse", "HEAD"]).decode().strip()
         version = qualification_version(revision)
-        result.update(revision=revision, version=version)
+        result.update(revision=revision, version=version, sources=source_snapshot(run))
         hosts = run.attempt("native-host-proofs", lambda: host_reports(reports, revision, version))
         helper = [sys.executable, "-B", "scripts/rust_release.py"]
         # Inventory checks preserve each individual missing/malformed asset error.
@@ -309,14 +365,21 @@ def aggregate(evidence, assets, reports):
                   "--directory", assets])
         inspected = run.check("all-target-verify-assets", [*helper, "verify-assets", "--version", version,
                               "--directory", assets])
-        # Exercise the existing published-release verifier, including its actual
-        # downloader, checksums, extraction and native inspection. The required
-        # flag turns absent inputs into failure rather than an optional skip.
+        # The same actual HTTP archive fixture calls both production verifiers.
+        # A failed Rust build must not suppress the independent Go control.
+        proof = run.attempt("native-release-verifier", lambda: build_archive_verifier(run))
         verifier_env = dict(run.env, CRON_PERSON_REQUIRE_NATIVE_RELEASE_ASSETS="1",
                             CRON_PERSON_NATIVE_RELEASE_ASSETS=str(assets.resolve()),
-                            CRON_PERSON_NATIVE_RELEASE_VERSION=version)
+                            CRON_PERSON_NATIVE_RELEASE_VERSION=version,
+                            CRON_PERSON_REQUIRE_RUST_RELEASE_VERIFIER="1",
+                            CRON_PERSON_RUST_RELEASE_EVIDENCE=str(run.reports),
+                            CRON_PERSON_RUST_RELEASE_VERIFIER=proof["path"] if proof else "")
         run.check("existing-go-release-verifier", ["go", "test", "-v", "-count=1", "-timeout=180s",
                   "-run", "^TestNativeReleaseAssets$", "./scripts/verify-release"], 600, verifier_env)
+        if proof is not None:
+            if digest(Path(proof["path"])) != proof["sha256"]:
+                raise RELEASE.ReleaseError("native release verifier changed during archive acceptance")
+            result["rust_verifier"] = proof
         if inspected is not None:
             result["assets"] = json.loads(inspected)
         if hosts is not None:
@@ -325,7 +388,14 @@ def aggregate(evidence, assets, reports):
                 for name, expected in proof["archives"].items():
                     if not (assets / name).is_file() or digest(assets / name) != expected:
                         run.failures.append({"name": "archive-provenance", "error": f"{target}: {name} differs from native host bytes"})
-        result["complete"] = True
+        run.check("source-clean", ["git", "diff", "--exit-code"])
+        if result["sources"] != source_snapshot(run):
+            raise RELEASE.ReleaseError("archive qualification input bytes changed during execution")
+        result["complete"] = not run.failures
+    except RELEASE.CommandCancelled as error:
+        result["cancelled_signal"] = error.number
+        run.failures.append({"name": "aggregate-cancelled", "error": RELEASE.failure_message(error)})
+        raise
     except Exception as error:  # noqa: BLE001 -- retain aggregate evidence before cleanup on any failed qualification.
         run.failures.append({"name": "aggregate-qualification", "error": RELEASE.failure_message(error)})
     finally:

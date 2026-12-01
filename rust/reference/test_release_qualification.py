@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import signal
 from pathlib import Path
 import sys
 import tarfile
@@ -138,17 +139,144 @@ class ControllerContracts(unittest.TestCase):
         run.check = mock.Mock(return_value=None)
         assets = self.root / "downloaded-assets"
         with mock.patch.object(QUALIFY, "Run", return_value=run), mock.patch.object(
-                QUALIFY, "host_reports", side_effect=QUALIFY.RELEASE.ReleaseError("missing host proof")):
+                QUALIFY, "host_reports", side_effect=QUALIFY.RELEASE.ReleaseError("missing host proof")), \
+                mock.patch.object(QUALIFY, "source_snapshot", return_value={"input": "bytes"}), \
+                mock.patch.object(QUALIFY, "build_archive_verifier", side_effect=ValueError("actual Rust build failed")):
             failures = QUALIFY.aggregate(run.state, assets, self.root / "reports")
         self.assertEqual(failures[0]["name"], "native-host-proofs")
+        self.assertEqual(failures[1]["name"], "native-release-verifier")
         self.assertEqual([call.args[0] for call in run.check.call_args_list], [
-            "all-target-checksums", "all-target-verify-assets", "existing-go-release-verifier"])
-        call = run.check.call_args_list[-1]
+            "all-target-checksums", "all-target-verify-assets", "existing-go-release-verifier", "source-clean"])
+        call = run.check.call_args_list[-2]
         self.assertEqual(call.args[1], ["go", "test", "-v", "-count=1", "-timeout=180s",
                                       "-run", "^TestNativeReleaseAssets$", "./scripts/verify-release"])
         self.assertEqual(call.args[3]["CRON_PERSON_REQUIRE_NATIVE_RELEASE_ASSETS"], "1")
         self.assertEqual(call.args[3]["CRON_PERSON_NATIVE_RELEASE_ASSETS"], str(assets.resolve()))
         self.assertEqual(call.args[3]["CRON_PERSON_NATIVE_RELEASE_VERSION"], VERSION)
+        self.assertEqual(call.args[3]["CRON_PERSON_REQUIRE_RUST_RELEASE_VERIFIER"], "1")
+        self.assertEqual(call.args[3]["CRON_PERSON_RUST_RELEASE_VERIFIER"], "")
+        self.assertEqual(call.args[3]["CRON_PERSON_RUST_RELEASE_EVIDENCE"], str(run.reports))
+        self.assertFalse(json.loads((run.reports / "aggregate-result.json").read_text())["complete"])
+
+    def test_archive_verifier_uses_unique_exact_actual_cargo_attribution(self):
+        manifest = QUALIFY.ROOT / "rust/verify-release-rs/Cargo.toml"
+        executable = self.root / "compiler-reported-verifier"
+        executable.write_bytes(b"test attribution bytes; never executed")
+        event = {"reason": "compiler-artifact", "manifest_path": str(manifest),
+                 "package_id": "actual-local-package", "executable": str(executable),
+                 "features": ["characterization"],
+                 "target": {"name": "verify-release-probe", "kind": ["bin"],
+                            "src_path": str(manifest.parent / "src/probe.rs")}}
+        encoded = lambda value: json.dumps(value).encode() + b"\n"
+        proof = QUALIFY.archive_verifier_artifact(encoded(event), manifest)
+        self.assertEqual(proof["sha256"], QUALIFY.digest(executable))
+        self.assertEqual(proof["path"], str(executable))
+        variants = [b"", encoded(event) * 2]
+        for field, value in (("manifest_path", str(self.root / "other.toml")),
+                             ("executable", "relative"), ("executable", str(self.root / "missing")),
+                             ("features", [])):
+            variants.append(encoded(dict(event, **{field: value})))
+        for field, value in (("kind", ["example"]), ("src_path", str(self.root / "other.rs"))):
+            variants.append(encoded(dict(event, target=dict(event["target"], **{field: value}))))
+        for output in variants:
+            with self.subTest(output=output), self.assertRaises((ValueError, KeyError)):
+                QUALIFY.archive_verifier_artifact(output, manifest)
+
+    def test_archive_verifier_build_requires_pinned_timezone_and_locked_offline_production(self):
+        run = QUALIFY.Run(self.root / "native-verifier")
+        run.env["GOTOOLCHAIN"] = "auto"
+        compiler = self.root / "rustc"
+        compiler.write_bytes(b"compiler identity fixture; never executed")
+        native = {"host_triple": "x86_64-unknown-linux-gnu", "rustc": "pinned compiler identity"}
+        run.command = mock.Mock(side_effect=[str(compiler).encode(), native["rustc"].encode(), b"actual compiler JSON"])
+        proof = {"path": "/compiler/reported/probe", "sha256": "sha256"}
+        with mock.patch.object(QUALIFY, "identity", return_value=native) as native_check, \
+                mock.patch.object(QUALIFY.RELEASE, "read_binary", return_value=b"actual object bytes"), \
+                mock.patch.object(QUALIFY.RELEASE, "object_target", return_value=("linux", "amd64")), \
+                mock.patch.object(QUALIFY.HISTORY, "capture", return_value={"identity": "pinned"}) as capture, \
+                mock.patch.object(QUALIFY, "archive_verifier_artifact", return_value=proof) as attributed:
+            self.assertEqual(QUALIFY.build_archive_verifier(run), proof)
+        native_check.assert_called_once_with(run, QUALIFY.RELEASE.target_for("linux/amd64"))
+        capture.assert_called_once_with(run.command, run.env)
+        self.assertEqual(run.env["GOTOOLCHAIN"], "local")
+        self.assertEqual(run.env["RUSTC"], str(compiler))
+        self.assertEqual(run.env["RUSTC_WRAPPER"], "")
+        self.assertEqual(run.env["RUSTC_WORKSPACE_WRAPPER"], "")
+        argv = run.command.call_args.args[1]
+        self.assertEqual(argv[:2], ["cargo", "build"])
+        self.assertTrue({"--locked", "--offline", "--no-default-features", "characterization",
+                         "verify-release-probe", "--message-format=json"}.issubset(argv))
+        self.assertEqual(argv[argv.index("--target") + 1], native["host_triple"])
+        attributed.assert_called_once_with(b"actual compiler JSON", QUALIFY.ROOT / "rust/verify-release-rs/Cargo.toml")
+        self.assertEqual(json.loads((run.reports / "rust-verifier-artifact.json").read_text()), proof)
+
+    def test_foreign_compiler_identity_prevents_build_and_execution(self):
+        run = QUALIFY.Run(self.root / "foreign-compiler")
+        run.command = mock.Mock()
+        with mock.patch.object(QUALIFY, "identity", side_effect=QUALIFY.RELEASE.ReleaseError("foreign host")):
+            with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "foreign host"):
+                QUALIFY.build_archive_verifier(run)
+        run.command.assert_not_called()
+
+    def test_attributed_foreign_object_is_rejected_before_execution(self):
+        run = QUALIFY.Run(self.root / "foreign-object")
+        compiler = self.root / "rustc-object-fixture"
+        compiler.write_bytes(b"never executed")
+        native = {"host_triple": "x86_64-unknown-linux-gnu", "rustc": "pinned identity"}
+        run.command = mock.Mock(side_effect=[str(compiler).encode(), b"pinned identity", b"Cargo JSON"])
+        proof = {"path": "/actual/foreign/probe", "sha256": "sha256"}
+        with mock.patch.object(QUALIFY, "identity", return_value=native), \
+                mock.patch.object(QUALIFY.HISTORY, "capture", return_value={}), \
+                mock.patch.object(QUALIFY, "archive_verifier_artifact", return_value=proof), \
+                mock.patch.object(QUALIFY.RELEASE, "read_binary", return_value=b"object bytes"), \
+                mock.patch.object(QUALIFY.RELEASE, "object_target", return_value=("windows", "amd64")):
+            with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "not a native Linux x64"):
+                QUALIFY.build_archive_verifier(run)
+        self.assertFalse((run.reports / "rust-verifier-artifact.json").exists())
+
+    def test_native_compiler_receipt_rejects_wrong_version_or_host(self):
+        target = QUALIFY.RELEASE.target_for("linux/amd64")
+        for output in (b"rustc 1.99.1 (fixture)\nhost: x86_64-unknown-linux-gnu\n",
+                       b"rustc 1.100.0 (fixture)\nhost: aarch64-unknown-linux-gnu\n"):
+            run = SimpleNamespace(command=mock.Mock(return_value=output))
+            with mock.patch.object(QUALIFY.platform, "system", return_value="Linux"), \
+                    mock.patch.object(QUALIFY.platform, "machine", return_value="x86_64"), \
+                    mock.patch.dict(os.environ, {"RUNNER_ARCH": "X64"}), \
+                    self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "version or host"):
+                QUALIFY.identity(run, target)
+            self.assertEqual(run.command.call_count, 1)
+
+    def test_aggregate_cancellation_retains_incomplete_disposition_and_raw_output(self):
+        run = QUALIFY.Run(self.root / "aggregate-cancel")
+        error = QUALIFY.RELEASE.CommandCancelled(15)
+        error.stdout, error.stderr = b"partial\xff", b"diagnostic\xfe"
+        with mock.patch.object(QUALIFY, "Run", return_value=run), \
+                mock.patch.object(QUALIFY.RELEASE, "run_owned", side_effect=error):
+            with self.assertRaises(QUALIFY.RELEASE.CommandCancelled):
+                QUALIFY.aggregate(run.state, self.root / "assets", self.root / "reports")
+        result = json.loads((run.reports / "aggregate-result.json").read_text())
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["cancelled_signal"], 15)
+        self.assertEqual(result["failures"][0]["name"], "aggregate-cancelled")
+        self.assertEqual((run.reports / "source-revision.stdout.log").read_bytes(), error.stdout)
+        self.assertEqual((run.reports / "source-revision.stderr.log").read_bytes(), error.stderr)
+
+    def test_cancellation_during_success_cleanup_cannot_be_accepted(self):
+        process = mock.Mock()
+        process.returncode = 0
+        process.communicate.return_value = (b"completed output", b"diagnostic")
+
+        def cancel_during_cleanup(_process):
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+        with mock.patch.object(QUALIFY.RELEASE.subprocess, "Popen", return_value=process), \
+                mock.patch.object(QUALIFY.RELEASE, "stop_owned", side_effect=cancel_during_cleanup):
+            with self.assertRaises(QUALIFY.RELEASE.CommandCancelled) as raised:
+                QUALIFY.RELEASE.run_owned(["not executed"], env={}, timeout=1,
+                                         capture=True, cleanup_success=True)
+        self.assertEqual(raised.exception.number, signal.SIGTERM)
+        self.assertEqual(raised.exception.stdout, b"completed output")
+        self.assertEqual(raised.exception.stderr, b"diagnostic")
 
     def test_host_inventory_requires_all_six_independent_proofs(self):
         paths = self.write_proofs()

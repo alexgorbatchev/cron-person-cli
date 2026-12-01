@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-29 13:36
-last_modified: 2026-11-29 14:12
+last_modified: 2026-11-30 18:14
 status: current
 ---
 
@@ -100,8 +100,27 @@ input. It restores pinned toolchains and dependencies, requires native host
 identity, builds stripped/thin-LTO candidates, executes each on its own host,
 checks linked-release regressions and packages both aliases. Its aggregate
 requires all six proofs from identical source bytes, twelve archives and
-`checksums.txt`. Both the Python inspector and the existing Go release verifier
-must pass. Failures remain visible independently; no tag or release is published.
+`checksums.txt`. The Python inspector, existing Go release verifier and standalone
+Rust verifier must pass. The Go test serves the actual thirteen assets over one
+loopback HTTP fixture and invokes both production verifiers with the same
+configuration, version and URLs. Rust must return the complete successful Go
+output exactly. A missing Rust artifact fails after the independent Go control.
+Failures remain visible independently; no tag or release is published.
+
+The aggregate builds the Rust verifier offline with the locked dependencies and
+an explicit native target. It checks Python and runner architecture, pinned Rust
+compiler identity, the actual compiler path and hash, Cargo artifact attribution,
+and the executable's object target before execution. Pinned Go source/timezone
+identity is captured before that build. The verifier's hash is checked again
+after archive acceptance; foreign archive executables are inspected only.
+
+The aggregate owns the complete Go-test process group, including the Rust probe
+and native version children. Its cleanup runs on success, failure and catchable
+cancellation. Request bytes are retained before probe startup; stdout and stderr
+stream directly to owned evidence files. Cancellation records an incomplete
+result with its signal, and report upload remains enabled when reports exist.
+These transport checks supplement the verifier SDK parity, coverage and native
+platform gates; they do not replace them.
 
 Run from the repository root on each of the six native hosts, using the existing
 pinned toolchain, restored dependency caches and invocation-owned output paths.
