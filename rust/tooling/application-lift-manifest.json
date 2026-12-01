@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "4c7eefe157e094e91d2d48e4234e90719501d870189bf5258dd2aef602fca46d"
+      "sha256": "47cb731af9f120396ecaeceb780210a4b3f8d4101283e3f3956020cc00e8f3b6"
     }
   ],
   "files": [
@@ -139,8 +139,8 @@
     {
       "path": "src/lift/native.rs",
       "beforeSha256": null,
-      "afterSha256": "57695e1664b4f56a3561247587416e291740653421bf2e590d904bd782cdeeb9",
-      "bytes": 14347
+      "afterSha256": "233b93ea7c77c6528006dfe05215973c3c81f7414c7d3e4d681c3d9582f8e11f",
+      "bytes": 14490
     },
     {
       "path": "src/lift/sources.rs",
@@ -245,7 +245,7 @@
     "src/lift.rs": "73130716b8fafb2070d6a662b2bee88f1535ce32175cec410e9e9bcdc18a9e89",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
-    "src/lift/native.rs": "57695e1664b4f56a3561247587416e291740653421bf2e590d904bd782cdeeb9",
+    "src/lift/native.rs": "233b93ea7c77c6528006dfe05215973c3c81f7414c7d3e4d681c3d9582f8e11f",
     "src/lift/sources.rs": "e8b5b3c6e527aebf19373a5493be675efc382d55bda15aa081fafa6a7611afc5",
     "src/main.rs": "1970c65ab8ed249bad39a6ec0924fc8ee1890bf61fd550b4affd862a56f65364",
     "src/managed_go_reference.rs": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",

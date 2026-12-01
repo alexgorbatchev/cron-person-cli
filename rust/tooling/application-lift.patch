@@ -5480,7 +5480,7 @@ diff --git a/src/lift/native.rs b/src/lift/native.rs
 new file mode 100644
 --- /dev/null
 +++ b/src/lift/native.rs
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,369 @@
 +//! Remove migration-only syntax without rewriting a native crate's module graph.
 +
 +use std::ops::Range;
@@ -5498,7 +5498,7 @@ new file mode 100644
 +
 +enum Predicate {
 +    Fixed(bool),
-+    Remaining(Meta),
++    Remaining(Box<Meta>),
 +}
 +
 +/// Resolve only the removed feature. OS, target and unrelated feature gates stay intact.
@@ -5512,10 +5512,10 @@ new file mode 100644
 +        return Ok(Predicate::Fixed(false));
 +    }
 +    let Meta::List(list) = meta else {
-+        return Ok(Predicate::Remaining(meta.clone()));
++        return Ok(Predicate::Remaining(Box::new(meta.clone())));
 +    };
 +    if !list.path.is_ident("all") && !list.path.is_ident("any") && !list.path.is_ident("not") {
-+        return Ok(Predicate::Remaining(meta.clone()));
++        return Ok(Predicate::Remaining(Box::new(meta.clone())));
 +    }
 +    let children = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(list.tokens.clone())?;
 +    if list.path.is_ident("not") {
@@ -5527,7 +5527,9 @@ new file mode 100644
 +        }
 +        return match predicate(&children[0])? {
 +            Predicate::Fixed(value) => Ok(Predicate::Fixed(!value)),
-+            Predicate::Remaining(child) => Ok(Predicate::Remaining(syn::parse_quote!(not(#child)))),
++            Predicate::Remaining(child) => Ok(Predicate::Remaining(Box::new(
++                syn::parse_quote!(not(#child)),
++            ))),
 +        };
 +    }
 +    let all = list.path.is_ident("all");
@@ -5536,17 +5538,21 @@ new file mode 100644
 +        match predicate(child)? {
 +            Predicate::Fixed(value) if value != all => return Ok(Predicate::Fixed(value)),
 +            Predicate::Fixed(_) => {}
-+            Predicate::Remaining(child) => remaining.push(child),
++            Predicate::Remaining(child) => remaining.push(*child),
 +        }
 +    }
 +    if remaining.is_empty() {
 +        Ok(Predicate::Fixed(all))
 +    } else if remaining.len() == 1 {
-+        Ok(Predicate::Remaining(remaining[0].clone()))
++        Ok(Predicate::Remaining(Box::new(remaining[0].clone())))
 +    } else if all {
-+        Ok(Predicate::Remaining(syn::parse_quote!(all(#remaining))))
++        Ok(Predicate::Remaining(Box::new(
++            syn::parse_quote!(all(#remaining)),
++        )))
 +    } else {
-+        Ok(Predicate::Remaining(syn::parse_quote!(any(#remaining))))
++        Ok(Predicate::Remaining(Box::new(
++            syn::parse_quote!(any(#remaining)),
++        )))
 +    }
 +}
 +
