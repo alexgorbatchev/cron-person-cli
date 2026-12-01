@@ -1,4 +1,4 @@
-name: Focused native execution cancellation
+name: macOS native application development tests
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   cancellation:
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-apple-darwin
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-development
@@ -42,8 +42,8 @@ jobs:
         run: |
           go mod download
           cargo fetch --locked --manifest-path rust/app/Cargo.toml --target x86_64-apple-darwin
-      - name: Exercise only descendant cancellation
-        run: uv run --no-project python -B scripts/development_tests.py app --app-test execution --app-test-name unix::signals_cancel_and_finalize_the_recording_after_descendant_escalation
+      - name: Exercise the native application suite after focused cancellation passes
+        run: uv run --no-project python -B scripts/development_tests.py app --retain-success
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

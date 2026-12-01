@@ -110,6 +110,8 @@ def main(argv=None):
         'crontab-sync', 'dashboard', 'go-timezone'))
     parser.add_argument('--app-test', metavar='SUITE')
     parser.add_argument('--app-test-name', metavar='NAME')
+    parser.add_argument('--retain-success', action='store_true',
+                        help='retain successful command logs and identity for hosted evidence')
     args = parser.parse_args(argv)
     if (args.app_test is None) != (args.app_test_name is None):
         parser.error('--app-test and --app-test-name must be supplied together')
@@ -135,6 +137,13 @@ def main(argv=None):
             component(args.unit, evidence)
         else:
             component(args.unit, evidence, (args.app_test, args.app_test_name))
+        if args.retain_success:
+            retained = ROOT / '.state' / evidence.name
+            retained.mkdir(parents=True, exist_ok=False)
+            for path in evidence.iterdir():
+                if path.is_file() and path.suffix in ('.log', '.json', '.jsonl'):
+                    shutil.copyfile(path, retained / path.name)
+            print(json.dumps({'passed': args.unit, 'evidence': str(retained)}))
     except (Exception, rust_release.CommandCancelled) as error:
         retained = ROOT / '.state' / evidence.name
         retained.mkdir(parents=True, exist_ok=False)

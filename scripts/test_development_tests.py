@@ -158,6 +158,33 @@ class DevelopmentContracts(unittest.TestCase):
                          {'partial.log', 'commands.jsonl', 'identity.json'})
         self.assertEqual(list((self.root / '.tmp').iterdir()), [])
 
+    def test_success_retains_requested_text_evidence_and_removes_executables(self):
+        def succeed(_unit, evidence):
+            (evidence / 'native.log').write_bytes(b'passed\xff')
+            (evidence / 'commands.jsonl').write_text('{"exit":0,"seconds":0.25}\n')
+            (evidence / 'identity.json').write_text('{"identity":"test"}')
+            (evidence / 'compiled-reference').write_bytes(b'not retained')
+
+        output = io.StringIO()
+        with mock.patch.object(DEVELOPMENT, 'ROOT', self.root), \
+                mock.patch.object(DEVELOPMENT, 'component', side_effect=succeed), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(DEVELOPMENT.main(['app', '--retain-success']), 0)
+        receipt = json.loads(output.getvalue())
+        self.assertEqual(receipt['passed'], 'app')
+        retained = Path(receipt['evidence'])
+        self.assertEqual((retained / 'native.log').read_bytes(), b'passed\xff')
+        self.assertEqual(set(path.name for path in retained.iterdir()),
+                         {'native.log', 'commands.jsonl', 'identity.json'})
+        self.assertEqual(list((self.root / '.tmp').iterdir()), [])
+
+    def test_success_removes_scratch_without_retention_by_default(self):
+        with mock.patch.object(DEVELOPMENT, 'ROOT', self.root), \
+                mock.patch.object(DEVELOPMENT, 'component'):
+            self.assertEqual(DEVELOPMENT.main(['app']), 0)
+        self.assertEqual(list((self.root / '.tmp').iterdir()), [])
+        self.assertFalse((self.root / '.state').exists())
+
     def test_term_returns_signal_status_and_restores_callers_handlers(self):
         previous = {number: signal.getsignal(number)
                     for number in (signal.SIGTERM, signal.SIGINT)}
