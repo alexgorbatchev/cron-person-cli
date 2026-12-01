@@ -4,6 +4,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import unittest
 
@@ -99,6 +101,34 @@ class SourceIdentityTests(unittest.TestCase):
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "incomplete composed source inventory"):
             MODULE.verify(self.repo, self.source, "final")
+
+
+class PackagedPatchTests(unittest.TestCase):
+    def test_packaged_new_sources_apply_with_git(self):
+        repo = Path(__file__).resolve().parents[2]
+        manifest = json.loads((repo / "rust/tooling/application-lift-manifest.json").read_bytes())
+        expected = {item["path"]: item["afterSha256"] for item in manifest["files"]
+                    if item["beforeSha256"] is None}
+        patch = (repo / "rust/tooling/application-lift.patch").read_bytes()
+        sections = re.split(rb"(?m)(?=^diff --git )", patch)
+        applied = set()
+        with tempfile.TemporaryDirectory(prefix="lift-patch-") as directory:
+            for section in sections:
+                if b"\n--- /dev/null\n" not in section:
+                    continue
+                result = subprocess.run(
+                    ["git", "apply", "-"], input=section, cwd=directory,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+            for path, wanted in expected.items():
+                target = Path(directory) / path
+                self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), wanted, path)
+                applied.add(path)
+            actual = {str(path.relative_to(directory)) for path in Path(directory).rglob("*")
+                      if path.is_file()}
+            self.assertEqual(actual, applied)
+            self.assertTrue(expected)
 
 
 if __name__ == "__main__":

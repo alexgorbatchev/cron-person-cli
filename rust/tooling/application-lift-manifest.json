@@ -12,7 +12,7 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "32fec2f87a592dbba7a40fa96d8e07889677df28cef5ad4a8cb8c4fe67cf09f0"
+      "sha256": "502c766bfd49c41a369af65ea6db2d2562210d03bee7b60bfe40b3900e068746"
     }
   ],
   "files": [

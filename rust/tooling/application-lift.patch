@@ -101,6 +101,7 @@ diff --git a/directory/skills/rust-anything/whole-app.md b/directory/skills/rust
  
  `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
 diff --git a/docs/application-dispatch.md b/docs/application-dispatch.md
+new file mode 100644
 --- /dev/null
 +++ b/docs/application-dispatch.md
 @@ -0,0 +1,183 @@
@@ -869,6 +870,7 @@ diff --git a/src/app.rs b/src/app.rs
  
      #[test]
 diff --git a/src/app_replay.rs b/src/app_replay.rs
+new file mode 100644
 --- /dev/null
 +++ b/src/app_replay.rs
 @@ -0,0 +1,388 @@
@@ -4118,6 +4120,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      }
  
 diff --git a/src/lift/artifacts.rs b/src/lift/artifacts.rs
+new file mode 100644
 --- /dev/null
 +++ b/src/lift/artifacts.rs
 @@ -0,0 +1,199 @@
@@ -4321,6 +4324,7 @@ diff --git a/src/lift/artifacts.rs b/src/lift/artifacts.rs
 +    }
 +}
 diff --git a/src/lift/cargo.rs b/src/lift/cargo.rs
+new file mode 100644
 --- /dev/null
 +++ b/src/lift/cargo.rs
 @@ -0,0 +1,882 @@
@@ -6713,6 +6717,7 @@ diff --git a/tests/library.rs b/tests/library.rs
 +    std::fs::remove_dir_all(repo).unwrap();
 +}
 diff --git a/tests/support/app_replay.rs b/tests/support/app_replay.rs
+new file mode 100644
 --- /dev/null
 +++ b/tests/support/app_replay.rs
 @@ -0,0 +1,319 @@
