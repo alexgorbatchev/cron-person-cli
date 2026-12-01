@@ -104,6 +104,8 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
           set -o pipefail
+          cargo test --locked --lib lift::native::tests -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/native-source-pruning.log"
+          cargo test --locked --lib stripping_bridged_native_libraries_preserves_entry_graph_and_native_tests -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/native-entry-conversion.log"
           cargo test --locked --lib unsafe_gate_uses_keyword_tokens_and_preserves_real_operation_lines -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/unsafe-keywords.log"
           cargo test --locked --lib dependency_source_identity_survives_relocation_and_checks_actual_bytes -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/dependency-relocation.log"
           cargo test --locked --lib go_replay_environment_is_driver_only_and_recording_bound -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/driver-environment.log"

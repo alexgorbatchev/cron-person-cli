@@ -14,15 +14,23 @@ diff --git a/Cargo.lock b/Cargo.lock
  
  [[package]]
  name = "litemap"
-@@ -902,6 +908,7 @@
+@@ -900,11 +906,15 @@
+  "oxc_span",
+  "oxc_syntax",
   "percent-encoding",
++ "proc-macro2",
   "process-wrap",
++ "quote",
   "regex",
 + "rustix",
   "serde",
   "serde_json",
   "signal-hook",
-@@ -925,6 +932,19 @@
++ "syn 2.0.119",
+  "toml_edit",
+  "tree-sitter",
+  "tree-sitter-c",
+@@ -925,6 +935,19 @@
  checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
  
  [[package]]
@@ -45,7 +53,21 @@ diff --git a/Cargo.lock b/Cargo.lock
 diff --git a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -46,6 +46,10 @@
+@@ -23,10 +23,13 @@
+ oxc_span = "0.158"
+ oxc_syntax = "0.158"
+ percent-encoding = "2"
++proc-macro2 = { version = "1", features = ["span-locations"] }
++quote = "1"
+ regex = "1"
+ serde = { version = "1", features = ["derive"] }
+ # float_roundtrip: recorded floats must survive parsing bit for bit.
+ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "unbounded_depth"] }
++syn = { version = "2", features = ["full", "visit"] }
+ toml_edit = "0.25"
+ tree-sitter = "0.27.2"
+ tree-sitter-c = "0.24.2"
+@@ -46,6 +49,10 @@
  nix = { version = "0.31.4", features = ["signal", "process"] }
  signal-hook = "0.4.5"
  
@@ -2506,16 +2528,17 @@ diff --git a/src/library.rs b/src/library.rs
 diff --git a/src/lift.rs b/src/lift.rs
 --- a/src/lift.rs
 +++ b/src/lift.rs
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  //! The lift is made on a copy of `rust/` and only copied back when every check passes, so a lift
  //! that fails leaves the repository as it was.
  
 +pub(crate) mod artifacts;
 +pub(crate) mod cargo;
++mod native;
  pub(crate) mod sources;
  
  use crate::walk::Canonical;
-@@ -114,6 +116,10 @@
+@@ -114,6 +117,10 @@
      pub binary: Option<PathBuf>,
      /// The recorded cases against the lifted binary.
      pub replay: Option<ReplayOutcome>,
@@ -2526,7 +2549,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      /// The copy the lift was checked in, kept when a check failed.
      pub stage: Option<PathBuf>,
  }
-@@ -128,6 +134,9 @@
+@@ -128,6 +135,9 @@
              removed: Vec::new(),
              binary: None,
              replay: None,
@@ -2536,7 +2559,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              stage,
          }
      }
-@@ -135,12 +144,18 @@
+@@ -135,12 +145,18 @@
  
  fn copy_tree(from: &Path, to: &Path) -> Result<()> {
      std::fs::create_dir_all(to)?;
@@ -2557,7 +2580,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          if kind.is_dir() {
              copy_tree(&entry.path(), &to.join(&name))?;
          } else if kind.is_file() {
-@@ -159,7 +174,10 @@
+@@ -159,7 +175,10 @@
          };
          for entry in entries.flatten() {
              let path = entry.path();
@@ -2569,7 +2592,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                  continue;
              }
              match entry.file_type() {
-@@ -178,7 +196,11 @@
+@@ -178,7 +197,11 @@
          return;
      };
      for entry in entries.flatten() {
@@ -2582,7 +2605,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              remove_empty_dirs(&entry.path());
              let _ = std::fs::remove_dir(entry.path());
          }
-@@ -240,41 +262,99 @@
+@@ -240,41 +263,99 @@
      keep
  }
  
@@ -2705,7 +2728,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  }
  
  /// `lib.rs` of a stripped unit: `port` and the generated modules it uses, in the order rustfmt
-@@ -287,6 +367,8 @@
+@@ -287,6 +368,8 @@
      modules.iter().map(|m| format!("pub mod {m};\n")).collect()
  }
  
@@ -2714,7 +2737,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  pub fn strip_unit(dir: &Path) -> Result<Vec<PathBuf>> {
      let cargo = dir.join("Cargo.toml");
      let mut doc: DocumentMut = std::fs::read_to_string(&cargo)
-@@ -299,6 +381,11 @@
+@@ -299,6 +382,11 @@
              doc.remove("lib");
          }
      }
@@ -2726,17 +2749,47 @@ diff --git a/src/lift.rs b/src/lift.rs
      for table in ["dependencies", "build-dependencies"] {
          if let Some(deps) = doc.get_mut(table).and_then(TomlItem::as_table_like_mut) {
              for dep in BINDING_DEPS {
-@@ -319,9 +406,6 @@
+@@ -316,16 +404,23 @@
+     if let Some(package) = doc.get_mut("package").and_then(TomlItem::as_table_mut) {
+         package.remove("build");
+     }
++    let custom_root = native::custom_root(&doc);
++    let mut removed = if custom_root {
++        native::strip(dir, &mut doc)?
++    } else {
++        Vec::new()
++    };
      std::fs::write(&cargo, doc.to_string())?;
- 
-     let mut removed = Vec::new();
+-
+-    let mut removed = Vec::new();
 -    if !dir.join(crate::bridge::MANIFEST).exists() {
 -        return Ok(removed);
 -    }
      let src = dir.join("src");
-     let keep = port_modules(&src);
+-    let keep = port_modules(&src);
++    let keep = if custom_root {
++        BTreeSet::new()
++    } else {
++        port_modules(&src)
++    };
      let kept: Vec<String> = keep.iter().cloned().collect();
-@@ -434,7 +518,10 @@
+-    std::fs::write(src.join("lib.rs"), stripped_lib_rs(&kept))?;
++    if !custom_root {
++        std::fs::write(src.join("lib.rs"), stripped_lib_rs(&kept))?;
++    }
+     for file in GENERATED_FILES {
+         let path = dir.join(file);
+         if path.is_file() {
+@@ -342,7 +437,7 @@
+     }
+     for module in GENERATED_MODULES {
+         let path = src.join(format!("{module}.rs"));
+-        if !keep.contains(module) && path.is_file() {
++        if !custom_root && !keep.contains(module) && path.is_file() {
+             std::fs::remove_file(&path)?;
+             removed.push(path);
+         }
+@@ -434,7 +529,10 @@
  
  fn lift_library(stage_app: &Path, state: &mut State) -> Result<()> {
      state.lifted = true;
@@ -2748,7 +2801,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      let lib = stage_app.join("src/lib.rs");
      std::fs::write(&lib, crate::library::lib_rs(state, true))?;
      front_door::rustfmt(&lib);
-@@ -464,7 +551,10 @@
+@@ -464,7 +562,10 @@
      }
      let http = state.kind == AppKind::Http;
      let main = stage_app.join("src/main.rs");
@@ -2760,7 +2813,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let lifted = if http {
              http_door::lifted_main_rs()
          } else {
-@@ -485,13 +575,15 @@
+@@ -485,13 +586,15 @@
      }
      state.lifted = true;
      let units = stage_app.join("src/units/mod.rs");
@@ -2783,7 +2836,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      std::fs::write(
          stage_app.join(STATE_FILE),
          serde_json::to_string_pretty(state)? + "\n",
-@@ -523,14 +615,75 @@
+@@ -523,14 +626,75 @@
          front_door::rustfmt(&main);
          return Ok(());
      }
@@ -2860,7 +2913,7 @@ diff --git a/src/lift.rs b/src/lift.rs
  }
  
  fn command_output(program: &str, args: &[&str]) -> Option<String> {
-@@ -579,7 +732,11 @@
+@@ -579,7 +743,11 @@
                      format!("not installed here: `rustup target add {target}` to check it"),
                  );
              }
@@ -2873,7 +2926,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                  .args(["check", "--quiet", "--target", target, "--manifest-path"])
                  .arg(stage_app.join("Cargo.toml"))
                  .env("CARGO_TARGET_DIR", target_dir)
-@@ -607,23 +764,20 @@
+@@ -607,23 +775,20 @@
          .collect()
  }
  
@@ -2906,7 +2959,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                      "assets",
                      Mark::Warn,
                      format!(
-@@ -632,7 +786,6 @@
+@@ -632,7 +797,6 @@
                          &c[1]
                      ),
                  ));
@@ -2914,7 +2967,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          }
      }
      for dir in ASSET_DIRS {
-@@ -683,6 +836,7 @@
+@@ -683,6 +847,7 @@
          .unwrap_or_default();
      let app_dir = repo.join(APP_DIR);
      let rust_dir = repo.join("rust");
@@ -2922,7 +2975,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      let mut blockers = Vec::new();
      if state.units.is_empty() {
          blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
-@@ -710,7 +864,7 @@
+@@ -710,7 +875,7 @@
                  unit.name,
                  glue.display()
              ));
@@ -2931,7 +2984,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              blockers.push(format!(
                  "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                  unit.name,
-@@ -720,54 +874,164 @@
+@@ -720,54 +885,164 @@
          units.push((unit.clone(), dir));
      }
      let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
@@ -3135,7 +3188,7 @@ diff --git a/src/lift.rs b/src/lift.rs
                          format!(
                              "{} of {} exports are still only in the original ({}): wire their units",
                              f.cases,
-@@ -782,97 +1046,69 @@
+@@ -782,97 +1057,69 @@
                              names.join(", ")
                          )
                      });
@@ -3287,7 +3340,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "the recorded cases ran through the units' bindings, which the lift removes: `cargo test` on the crates is what CI keeps; turn the cases that matter into Rust tests"
          } else if state.kind == AppKind::Http {
              "trycmd runs command lines only: run `rust-anything app replay <repo> --build <the binary>` in CI for the HTTP cases"
-@@ -884,14 +1120,12 @@
+@@ -884,14 +1131,12 @@
              "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
          },
      ));
@@ -3308,7 +3361,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              Item::new(
                  "original package",
                  Mark::Pass,
-@@ -907,13 +1141,13 @@
+@@ -907,13 +1152,13 @@
                  ),
              )
          });
@@ -3329,7 +3382,7 @@ diff --git a/src/lift.rs b/src/lift.rs
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -927,89 +1161,864 @@
+@@ -927,89 +1172,902 @@
                  ),
              },
          ));
@@ -4235,6 +4288,44 @@ diff --git a/src/lift.rs b/src/lift.rs
 +    }
 +
 +    #[test]
++    fn stripping_bridged_native_libraries_preserves_entry_graph_and_native_tests() {
++        let fixture = Fixture::new();
++        fixture.write("Cargo.toml", "[package]\nname='native'\nversion='0.1.0'\n[lib]\npath='src/entry.rs'\ncrate-type=['cdylib','rlib']\n[features]\ndefault=['bridge','native']\nbridge=[]\nnative=[]\n[[bin]]\nname='bridge-probe'\npath='src/probe.rs'\nrequired-features=['bridge']\n");
++        fixture.write("rust-anything.json", "{}");
++        fixture.write("src/entry.rs", "#[cfg(feature=\"bridge\")] #[path=\"lib.rs\"] mod bridge;\n#[cfg(feature=\"bridge\")] pub use bridge::*;\n#[cfg(not(feature=\"bridge\"))] pub mod port;\n#[cfg(windows)] mod windows;\n");
++        fixture.write("src/lib.rs", "pub mod port; pub fn call_json() {}\n");
++        fixture.write(
++            "src/port.rs",
++            "// Native contract remains byte-identical.\npub fn run() {}\n",
++        );
++        fixture.write("src/windows.rs", "pub fn platform() {}\n");
++        fixture.write("src/probe.rs", "fn main() { native::call_json(); }\n");
++        fixture.write("tests/contracts.rs", "#[cfg(feature=\"bridge\")] #[test] fn binding() { native::call_json(); }\n#[test] fn native_contract() { native::port::run(); }\n");
++        let removed = super::strip_unit(&fixture.0).unwrap();
++        assert!(removed.contains(&fixture.0.join("src/lib.rs")));
++        assert!(removed.contains(&fixture.0.join("src/probe.rs")));
++        let doc: toml_edit::DocumentMut = std::fs::read_to_string(fixture.0.join("Cargo.toml"))
++            .unwrap()
++            .parse()
++            .unwrap();
++        assert_eq!(doc["lib"]["path"].as_str(), Some("src/entry.rs"));
++        assert!(doc["features"].get("bridge").is_none());
++        assert_eq!(doc["features"]["default"].as_array().unwrap().len(), 1);
++        assert!(doc["bin"].as_array_of_tables().unwrap().is_empty());
++        let root = std::fs::read_to_string(fixture.0.join("src/entry.rs")).unwrap();
++        assert!(root.contains("pub mod port;"));
++        assert!(root.contains("#[cfg(windows)]\nmod windows;"));
++        assert!(!root.contains("bridge"));
++        assert_eq!(
++            std::fs::read_to_string(fixture.0.join("src/port.rs")).unwrap(),
++            "// Native contract remains byte-identical.\npub fn run() {}\n"
++        );
++        let tests = std::fs::read_to_string(fixture.0.join("tests/contracts.rs")).unwrap();
++        assert!(tests.contains("native_contract"));
++        assert!(!tests.contains("call_json"));
++    }
++
++    #[test]
 +    fn staged_manifest_retains_the_resolved_reference_identity() {
 +        let fixture = Fixture::new();
 +        let relative = "original/rust/unit/rust-anything.json";
@@ -4264,7 +4355,7 @@ diff --git a/src/lift.rs b/src/lift.rs
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1020,8 +2029,8 @@
+@@ -1020,8 +2078,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -4275,7 +4366,7 @@ diff --git a/src/lift.rs b/src/lift.rs
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1031,16 +2040,14 @@
+@@ -1031,16 +2089,14 @@
              )
              .unwrap();
          };
@@ -5383,6 +5474,374 @@ new file mode 100644
 +            "[patch.crates-io]\nleaf={path='../../../../repo/rust/leaf'}\n",
 +        );
 +        assert!(command(&f.0.join("stage/rust/app")).is_err());
++    }
++}
+diff --git a/src/lift/native.rs b/src/lift/native.rs
+new file mode 100644
+--- /dev/null
++++ b/src/lift/native.rs
+@@ -0,0 +1,363 @@
++//! Remove migration-only syntax without rewriting a native crate's module graph.
++
++use std::ops::Range;
++use std::path::{Path, PathBuf};
++
++use anyhow::{Context, Result, bail, ensure};
++use proc_macro2::Span;
++use quote::ToTokens;
++use syn::parse::Parser;
++use syn::punctuated::Punctuated;
++use syn::spanned::Spanned;
++use syn::visit::{self, Visit};
++use syn::{Attribute, Expr, Item, Meta, Token};
++use toml_edit::{DocumentMut, Item as TomlItem};
++
++enum Predicate {
++    Fixed(bool),
++    Remaining(Meta),
++}
++
++/// Resolve only the removed feature. OS, target and unrelated feature gates stay intact.
++fn predicate(meta: &Meta) -> syn::Result<Predicate> {
++    if let Meta::NameValue(value) = meta
++        && value.path.is_ident("feature")
++        && let Expr::Lit(value) = &value.value
++        && let syn::Lit::Str(value) = &value.lit
++        && value.value() == "bridge"
++    {
++        return Ok(Predicate::Fixed(false));
++    }
++    let Meta::List(list) = meta else {
++        return Ok(Predicate::Remaining(meta.clone()));
++    };
++    if !list.path.is_ident("all") && !list.path.is_ident("any") && !list.path.is_ident("not") {
++        return Ok(Predicate::Remaining(meta.clone()));
++    }
++    let children = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(list.tokens.clone())?;
++    if list.path.is_ident("not") {
++        if children.len() != 1 {
++            return Err(syn::Error::new_spanned(
++                meta,
++                "cfg not requires one predicate",
++            ));
++        }
++        return match predicate(&children[0])? {
++            Predicate::Fixed(value) => Ok(Predicate::Fixed(!value)),
++            Predicate::Remaining(child) => Ok(Predicate::Remaining(syn::parse_quote!(not(#child)))),
++        };
++    }
++    let all = list.path.is_ident("all");
++    let mut remaining = Punctuated::<Meta, Token![,]>::new();
++    for child in &children {
++        match predicate(child)? {
++            Predicate::Fixed(value) if value != all => return Ok(Predicate::Fixed(value)),
++            Predicate::Fixed(_) => {}
++            Predicate::Remaining(child) => remaining.push(child),
++        }
++    }
++    if remaining.is_empty() {
++        Ok(Predicate::Fixed(all))
++    } else if remaining.len() == 1 {
++        Ok(Predicate::Remaining(remaining[0].clone()))
++    } else if all {
++        Ok(Predicate::Remaining(syn::parse_quote!(all(#remaining))))
++    } else {
++        Ok(Predicate::Remaining(syn::parse_quote!(any(#remaining))))
++    }
++}
++
++fn cfg(attribute: &Attribute) -> syn::Result<Option<Predicate>> {
++    if attribute.path().is_ident("cfg") {
++        Ok(Some(predicate(&attribute.parse_args::<Meta>()?)?))
++    } else {
++        Ok(None)
++    }
++}
++
++fn item_attributes(item: &Item) -> &[Attribute] {
++    match item {
++        Item::Const(item) => &item.attrs,
++        Item::Enum(item) => &item.attrs,
++        Item::ExternCrate(item) => &item.attrs,
++        Item::Fn(item) => &item.attrs,
++        Item::ForeignMod(item) => &item.attrs,
++        Item::Impl(item) => &item.attrs,
++        Item::Macro(item) => &item.attrs,
++        Item::Mod(item) => &item.attrs,
++        Item::Static(item) => &item.attrs,
++        Item::Struct(item) => &item.attrs,
++        Item::Trait(item) => &item.attrs,
++        Item::TraitAlias(item) => &item.attrs,
++        Item::Type(item) => &item.attrs,
++        Item::Union(item) => &item.attrs,
++        Item::Use(item) => &item.attrs,
++        _ => &[],
++    }
++}
++
++struct Edit {
++    range: Range<usize>,
++    replacement: String,
++}
++
++#[derive(Default)]
++struct Prune {
++    edits: Vec<Edit>,
++    error: Option<syn::Error>,
++}
++
++impl Prune {
++    fn edit(&mut self, span: Span, replacement: String) {
++        self.edits.push(Edit {
++            range: span.byte_range(),
++            replacement,
++        });
++    }
++
++    fn disabled(&mut self, attributes: &[Attribute], span: Span, replacement: &str) -> bool {
++        for attribute in attributes {
++            match cfg(attribute) {
++                Ok(Some(Predicate::Fixed(false))) => {
++                    let start = attributes
++                        .first()
++                        .map_or(span.byte_range().start, |a| a.span().byte_range().start);
++                    self.edits.push(Edit {
++                        range: start..span.byte_range().end,
++                        replacement: replacement.into(),
++                    });
++                    return true;
++                }
++                Err(error) => self.error = Some(error),
++                _ => {}
++            }
++        }
++        false
++    }
++}
++
++impl<'ast> Visit<'ast> for Prune {
++    fn visit_item(&mut self, item: &'ast Item) {
++        if !self.disabled(item_attributes(item), item.span(), "") {
++            visit::visit_item(self, item);
++        }
++    }
++
++    fn visit_expr_block(&mut self, expression: &'ast syn::ExprBlock) {
++        if !self.disabled(&expression.attrs, expression.span(), "{}") {
++            visit::visit_expr_block(self, expression);
++        }
++    }
++
++    fn visit_expr_if(&mut self, expression: &'ast syn::ExprIf) {
++        if !self.disabled(&expression.attrs, expression.span(), "{}") {
++            visit::visit_expr_if(self, expression);
++        }
++    }
++
++    fn visit_attribute(&mut self, attribute: &'ast Attribute) {
++        match cfg(attribute) {
++            Ok(Some(Predicate::Fixed(true))) => self.edit(attribute.span(), String::new()),
++            Ok(Some(Predicate::Fixed(false))) => {
++                self.error = Some(syn::Error::new_spanned(
++                    attribute,
++                    "bridge-only syntax at unsupported position",
++                ));
++            }
++            Ok(Some(Predicate::Remaining(meta))) => {
++                let original = attribute.parse_args::<Meta>();
++                if original.is_ok_and(|original| {
++                    original.to_token_stream().to_string() != meta.to_token_stream().to_string()
++                }) {
++                    let replacement = match attribute.style {
++                        syn::AttrStyle::Outer => quote::quote!(#[cfg(#meta)]),
++                        syn::AttrStyle::Inner(_) => quote::quote!(#![cfg(#meta)]),
++                    };
++                    self.edit(attribute.span(), replacement.to_string());
++                }
++            }
++            Err(error) => self.error = Some(error),
++            _ => {
++                // Attribute macros can change source selection. Refuse unresolved bridge
++                // conditions instead of silently compiling a different module graph.
++                if attribute.path().is_ident("cfg_attr")
++                    && attribute
++                        .to_token_stream()
++                        .to_string()
++                        .contains("\"bridge\"")
++                {
++                    self.error = Some(syn::Error::new_spanned(
++                        attribute,
++                        "bridge cfg_attr requires explicit native source selection",
++                    ));
++                }
++            }
++        }
++    }
++}
++
++fn source(text: &str) -> Result<String> {
++    let file = syn::parse_file(text).context("parsing native Rust source")?;
++    let mut prune = Prune::default();
++    if prune.disabled(&file.attrs, file.span(), "") {
++        return Ok(String::new());
++    }
++    prune.visit_file(&file);
++    if let Some(error) = prune.error {
++        bail!("{error}");
++    }
++    ensure!(
++        (file.shebang.is_none() && !text.starts_with('\u{feff}')) || prune.edits.is_empty(),
++        "bridge edits in shebang/BOM-bearing Rust source require explicit source selection"
++    );
++    prune.edits.sort_by_key(|edit| edit.range.start);
++    let mut result = text.to_string();
++    let mut end = text.len();
++    for edit in prune.edits.into_iter().rev() {
++        ensure!(
++            edit.range.end <= end
++                && text.is_char_boundary(edit.range.start)
++                && text.is_char_boundary(edit.range.end),
++            "overlapping or invalid native source edit"
++        );
++        end = edit.range.start;
++        result.replace_range(edit.range, &edit.replacement);
++    }
++    // Verify syntax after byte-preserving edits; comments outside removed nodes survive.
++    syn::parse_file(&result).context("parsing lifted native Rust source")?;
++    Ok(result)
++}
++
++/// A custom root is an explicit native API, not the generated FFI dispatcher.
++pub(super) fn custom_root(doc: &DocumentMut) -> bool {
++    doc.get("lib")
++        .and_then(|lib| lib.get("path"))
++        .and_then(TomlItem::as_str)
++        .is_some_and(|path| path != "src/lib.rs")
++        && doc
++            .get("features")
++            .and_then(|features| features.get("bridge"))
++            .is_some()
++}
++
++pub(super) fn strip(dir: &Path, doc: &mut DocumentMut) -> Result<Vec<PathBuf>> {
++    let mut removed = Vec::new();
++    let root = doc["lib"]["path"]
++        .as_str()
++        .context("native library has no entry path")?;
++    let root_source = syn::parse_file(&std::fs::read_to_string(dir.join(root))?)?;
++    ensure!(root_source.items.iter().any(|item| matches!(item, Item::Mod(module)
++        if module.attrs.iter().any(|attribute| matches!(cfg(attribute), Ok(Some(Predicate::Fixed(false)))))
++        && module.attrs.iter().any(|attribute| matches!(&attribute.meta, Meta::NameValue(value)
++            if value.path.is_ident("path") && matches!(&value.value, Expr::Lit(value)
++                if matches!(&value.lit, syn::Lit::Str(value) if value.value() == "lib.rs")))))),
++        "custom library root must explicitly isolate the generated lib.rs behind the bridge feature");
++    // Explicit targets that only expose the removed bridge have no native entry point.
++    for kind in ["bin", "example", "test", "bench"] {
++        if let Some(targets) = doc.get_mut(kind).and_then(TomlItem::as_array_of_tables_mut) {
++            for index in (0..targets.len()).rev() {
++                let target = targets.get(index).context("missing Cargo target table")?;
++                if target
++                    .get("required-features")
++                    .and_then(TomlItem::as_array)
++                    .is_some_and(|features| {
++                        features
++                            .iter()
++                            .any(|feature| feature.as_str() == Some("bridge"))
++                    })
++                {
++                    if let Some(path) = target.get("path").and_then(TomlItem::as_str) {
++                        let path = dir.join(path);
++                        ensure!(
++                            path.starts_with(dir)
++                                && !path
++                                    .components()
++                                    .any(|component| component == std::path::Component::ParentDir),
++                            "bridge target escapes its crate"
++                        );
++                        if path.is_file() {
++                            std::fs::remove_file(&path)?;
++                            removed.push(path);
++                        }
++                    }
++                    targets.remove(index);
++                }
++            }
++        }
++    }
++    if let Some(features) = doc.get_mut("features").and_then(TomlItem::as_table_mut) {
++        features.remove("bridge");
++        for (_, feature) in features.iter_mut() {
++            if let Some(values) = feature.as_array_mut() {
++                values.retain(|value| value.as_str() != Some("bridge"));
++            }
++        }
++    }
++    // Remove generated dispatchers, retaining every native module and platform attribute.
++    let generated_root = dir.join("src/lib.rs");
++    if generated_root.is_file() {
++        std::fs::remove_file(&generated_root)?;
++        removed.push(generated_root);
++    }
++    for path in super::files_under(dir) {
++        if path.extension().is_some_and(|extension| extension == "rs")
++            && !path
++                .strip_prefix(dir)?
++                .components()
++                .any(|component| component.as_os_str() == "target")
++        {
++            let text = std::fs::read_to_string(&path)?;
++            let native = source(&text)
++                .with_context(|| format!("removing bridge syntax in {}", path.display()))?;
++            if native != text {
++                std::fs::write(&path, native)?;
++                crate::front_door::rustfmt(&path);
++            }
++        }
++    }
++    Ok(removed)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::source;
++
++    #[test]
++    fn preserves_native_root_platforms_comments_and_nested_checks() {
++        let before = "//! Native API.\n#[cfg(feature=\"bridge\")] #[path=\"lib.rs\"] mod bridge;\n#[cfg(feature=\"bridge\")] pub use bridge::*;\n#[cfg(not(feature=\"bridge\"))] pub mod port;\n#[cfg(windows)] mod windows;\npub fn native() {\n// SAFETY: retained native operation.\n#[cfg(feature=\"bridge\")] { bridge::call_json(); }\n}\n#[cfg(feature=\"bridge\")] #[test] fn binding() { bridge::call_json(); }\n#[test] fn contract() { native(); }\n";
++        let after = source(before).unwrap();
++        assert!(after.contains("pub mod port;"));
++        assert!(after.contains("#[cfg(windows)] mod windows;"));
++        assert!(after.contains("// SAFETY: retained native operation."));
++        assert!(after.contains("fn contract()"));
++        assert!(!after.contains("bridge"));
++        assert!(!after.contains("fn binding()"));
++    }
++
++    #[test]
++    fn resolves_only_bridge_predicates_and_preserves_unknown_targets() {
++        let after = source("#[cfg(any(feature=\"bridge\",windows))] pub fn windows() {}\n#[cfg(all(feature=\"bridge\",unix))] fn binding() {}\n#[cfg(all(not(feature=\"bridge\"),unix))] pub fn unix() {}\n").unwrap();
++        assert!(after.contains("cfg (windows)"));
++        assert!(after.contains("cfg (unix)"));
++        assert!(!after.contains("bridge"));
++        assert!(!after.contains("binding"));
++        assert_eq!(
++            source("#![cfg(all(unix,feature=\"bridge\"))]\nfn binding() {}\n").unwrap(),
++            ""
++        );
++    }
++
++    #[test]
++    fn rejects_unresolved_bridge_attribute_macros() {
++        assert!(source("#[cfg_attr(feature=\"bridge\",path=\"bridge.rs\")] mod native;").is_err());
++    }
++
++    #[test]
++    fn byte_spans_preserve_unicode_before_removed_items() {
++        let after = source("// 雪 is retained byte for byte.\n#[cfg(feature=\"bridge\")] fn binding() {}\npub fn native() { let _ = \"雪\"; }\n").unwrap();
++        assert_eq!(
++            after,
++            "// 雪 is retained byte for byte.\n\npub fn native() { let _ = \"雪\"; }\n"
++        );
 +    }
 +}
 diff --git a/src/lift/sources.rs b/src/lift/sources.rs

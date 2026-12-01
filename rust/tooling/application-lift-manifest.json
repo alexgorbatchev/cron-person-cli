@@ -12,21 +12,21 @@
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "44f98453fc85f4877adef44108596c59eb315c680ce34365fdc6cb5f80be4c2e"
+      "sha256": "4c7eefe157e094e91d2d48e4234e90719501d870189bf5258dd2aef602fca46d"
     }
   ],
   "files": [
     {
       "path": "Cargo.lock",
       "beforeSha256": "3382d3409df744896598908292c22624d279a388bb21e80bdbde0074758b1556",
-      "afterSha256": "02b1ef447c679b94b900263fd7446dc1ba48215535984ffc9db7cf983ecbb5b2",
-      "bytes": 39677
+      "afterSha256": "2980c2e90777972adff1835a9865f727fdf268684037fead8bb6c52f094ba073",
+      "bytes": 39719
     },
     {
       "path": "Cargo.toml",
       "beforeSha256": "72fe642a23efd456171868bf12bdf5367d92fef2777f6a17ce08341e7bd91780",
-      "afterSha256": "01c9f1d970aa55310b347029f47a7632064f40aa7891a6fcfa5a7809bffb2762",
-      "bytes": 1924
+      "afterSha256": "5f12be0bedcd0762d08428cb75829ed9c6a57af9c24b1b20281322888109148a",
+      "bytes": 2053
     },
     {
       "path": "directory/skills/rust-anything/whole-app.md",
@@ -121,8 +121,8 @@
     {
       "path": "src/lift.rs",
       "beforeSha256": "2610d83694202937c12116667af5678c5218c2704a9ccce43ae3ea35862ced31",
-      "afterSha256": "aa23c891f4570524afa54715aa72a17dc382ac921077fa412247825f281e6201",
-      "bytes": 86045
+      "afterSha256": "73130716b8fafb2070d6a662b2bee88f1535ce32175cec410e9e9bcdc18a9e89",
+      "bytes": 88799
     },
     {
       "path": "src/lift/artifacts.rs",
@@ -135,6 +135,12 @@
       "beforeSha256": null,
       "afterSha256": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
       "bytes": 31391
+    },
+    {
+      "path": "src/lift/native.rs",
+      "beforeSha256": null,
+      "afterSha256": "57695e1664b4f56a3561247587416e291740653421bf2e590d904bd782cdeeb9",
+      "bytes": 14347
     },
     {
       "path": "src/lift/sources.rs",
@@ -216,8 +222,8 @@
     }
   ],
   "combinedSourceSha256": {
-    "Cargo.lock": "02b1ef447c679b94b900263fd7446dc1ba48215535984ffc9db7cf983ecbb5b2",
-    "Cargo.toml": "01c9f1d970aa55310b347029f47a7632064f40aa7891a6fcfa5a7809bffb2762",
+    "Cargo.lock": "2980c2e90777972adff1835a9865f727fdf268684037fead8bb6c52f094ba073",
+    "Cargo.toml": "5f12be0bedcd0762d08428cb75829ed9c6a57af9c24b1b20281322888109148a",
     "README.md": "36401c344bc109fa779f7b9bab97715b60ee03f5128ec103035d5fc9faef2868",
     "directory/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "docs/application-dispatch.md": "2bc94ed266da659ca5fa2f36386208b186144a1a2e1bcbaaece87b50e9ec5456",
@@ -236,9 +242,10 @@
     "src/harness_py.rs": "d9abee5ca9a5db93374986f598f16b31af8899bbe680445221d4e73d28e0f214",
     "src/lib.rs": "f73117ed37bc994856ce4480366e7643b474944fc79a2bb6fef69fe3837f8058",
     "src/library.rs": "c6c1ecba8db98d93fa6f29961bb319633768239f74c974561f71b7fe2d325439",
-    "src/lift.rs": "aa23c891f4570524afa54715aa72a17dc382ac921077fa412247825f281e6201",
+    "src/lift.rs": "73130716b8fafb2070d6a662b2bee88f1535ce32175cec410e9e9bcdc18a9e89",
     "src/lift/artifacts.rs": "f037ee5cbc9466ea275ed59b997c58eeae9dd6a1ef397d8c12e01fc9e3ca1273",
     "src/lift/cargo.rs": "952fd2f8f8135d1b08d2b37c2689e94dc1a9f12bfceca1a58ff15380388bb0d7",
+    "src/lift/native.rs": "57695e1664b4f56a3561247587416e291740653421bf2e590d904bd782cdeeb9",
     "src/lift/sources.rs": "e8b5b3c6e527aebf19373a5493be675efc382d55bda15aa081fafa6a7611afc5",
     "src/main.rs": "1970c65ab8ed249bad39a6ec0924fc8ee1890bf61fd550b4affd862a56f65364",
     "src/managed_go_reference.rs": "b9ef6f355bddc739f96d27ff0b4eba440adb2b5663d2aaedea020ed16e96da7e",
@@ -254,5 +261,5 @@
     "tests/support/go_managed_reference.rs": "05593e573dab40b299e1c6a758b15cc4942296d4d443be2338e11addcf9f3fd1",
     "tests/support/process_owned.rs": "31f0ca49a9a2f7923ef5f85ccaf5f70d28d50519fe98965b7daefe55f2e398c5"
   },
-  "qualification": "Exact three-patch composition and cached formatting checks pass. Staged Rust source boundaries, lexical unsafe inspection, relocatable dependency source identity and recording-bound Go replay environments require fresh hosted compilation, focused regressions, full existing tool suites, and actual project lift acceptance. Original behavior corpora and the 3x+50 size allowance remain unchanged."
+  "qualification": "Native entry roots and platform gates are preserved; bridge-only syntax is removed using parsed source spans. Exact three-patch composition and cached formatting pass. Fresh hosted strict Clippy, full tool suites and actual application lift acceptance remain required. Original corpora and all gate thresholds are unchanged."
 }

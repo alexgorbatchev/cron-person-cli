@@ -855,9 +855,9 @@ mod owned {
             CANCELLED.store(0, Ordering::SeqCst);
             let mut previous = [libc::SIG_DFL; 2];
             for (index, signal) in [libc::SIGTERM, libc::SIGINT].into_iter().enumerate() {
-                // SAFETY: this executable installs one process-wide handler before starting
-                // its owned child; the handler only records a process-lifetime atomic.
                 previous[index] =
+                    // SAFETY: this executable installs one process-wide handler before starting
+                    // its owned child; the handler only records a process-lifetime atomic.
                     unsafe { libc::signal(signal, interrupted as *const () as libc::sighandler_t) };
                 if previous[index] == libc::SIG_ERR {
                     let error = io::Error::last_os_error();
@@ -893,9 +893,9 @@ mod owned {
     fn group_has_live_members(group: i32) -> Result<bool> {
         let mut members = [0_i32; 1024];
         let capacity = std::mem::size_of_val(&members) as i32;
-        // SAFETY: libproc writes at most capacity bytes into this initialized PID array.
-        // The owned unreaped leader keeps the process-group ID reserved throughout.
         let count =
+            // SAFETY: libproc writes at most capacity bytes into this initialized PID array.
+            // The owned unreaped leader keeps the process-group ID reserved throughout.
             unsafe { libc::proc_listpgrppids(group, members.as_mut_ptr().cast(), capacity) };
         if count < 0 {
             return Err(io::Error::last_os_error());

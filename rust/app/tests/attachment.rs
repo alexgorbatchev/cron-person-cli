@@ -901,8 +901,8 @@ mod windows {
             let mut found = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
             while found != 0 {
                 if entry.th32OwnerProcessID == child.id() {
-                    // SAFETY: this thread belongs to the owned suspended child.
                     let thread =
+                        // SAFETY: this thread belongs to the owned suspended child.
                         owned(unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) })?;
                     // SAFETY: assignment succeeded before allowing execution.
                     let count = unsafe { ResumeThread(thread.as_raw_handle()) };
@@ -1701,7 +1701,9 @@ mod terminal {
                 return Err(io::Error::last_os_error());
             }
             let pty = Self {
+                // SAFETY: successful openpty transferred this fresh master descriptor.
                 master: File::from(unsafe { OwnedFd::from_raw_fd(master) }),
+                // SAFETY: successful openpty transferred this fresh slave descriptor.
                 slave: File::from(unsafe { OwnedFd::from_raw_fd(slave) }),
             };
             for file in [&pty.master, &pty.slave] {
@@ -1729,6 +1731,7 @@ mod terminal {
             // nonblocking. The slave retains canonical input and echo behavior.
             let flags = unsafe { libc::fcntl(pty.master.as_raw_fd(), libc::F_GETFL) };
             if flags == -1
+                // SAFETY: the owned master is live; set its previously read flags.
                 || unsafe {
                     libc::fcntl(
                         pty.master.as_raw_fd(),
@@ -1973,6 +1976,7 @@ mod terminal {
                 let foreground = process.child.as_ref().expect("owned child").id() as i32;
                 // SAFETY: these are this fixture's live process IDs.
                 assert_eq!(unsafe { libc::getsid(recorder) }, recorder);
+                // SAFETY: foreground is this fixture's live process ID.
                 assert_ne!(unsafe { libc::getsid(foreground) }, recorder);
                 pty.send(&mut process, b"\x03")?;
                 process.wait_bytes(true, b"\nAlso terminate the task? [y/N] ")?;
@@ -2148,6 +2152,7 @@ mod terminal {
             if unsafe { libc::kill(recorder, libc::SIGKILL) } != 0 {
                 return Err(io::Error::last_os_error());
             }
+            // SAFETY: task is this fixture's validated task process-group leader.
             unsafe {
                 libc::kill(-task, libc::SIGKILL);
             }

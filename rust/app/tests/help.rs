@@ -495,6 +495,7 @@ fn terminal_help(binary: &Path, width: u16, agent: &str, log: &Path) -> io::Resu
     // the retrieved flags combined with O_NONBLOCK.
     let flags = unsafe { libc::fcntl(master.as_raw_fd(), libc::F_GETFL) };
     if flags == -1
+        // SAFETY: master remains live; set the previously read flags and O_NONBLOCK.
         || unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) } == -1
     {
         return Err(io::Error::last_os_error());

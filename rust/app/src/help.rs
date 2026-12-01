@@ -98,9 +98,9 @@ fn platform_east_asian() -> bool {
     if std::env::var_os("WT_SESSION").is_some_and(|value| !value.is_empty()) {
         return false;
     }
-    // SAFETY: GetConsoleOutputCP takes no pointers or handles and has no caller
-    // preconditions; zero indicates that no console code page is available.
     matches!(
+        // SAFETY: GetConsoleOutputCP takes no pointers or handles and has no caller
+        // preconditions; zero indicates that no console code page is available.
         unsafe { windows_sys::Win32::System::Console::GetConsoleOutputCP() },
         932 | 51932 | 936 | 949 | 950
     )

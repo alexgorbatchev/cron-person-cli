@@ -674,6 +674,7 @@ mod unix {
                         libc::kill(pid, libc::SIGKILL);
                     }
                     #[cfg(target_os = "linux")]
+                    // SAFETY: pid identifies only this fixture's adopted child.
                     unsafe {
                         libc::waitpid(pid, std::ptr::null_mut(), 0);
                     }
@@ -881,6 +882,7 @@ mod unix {
                             libc::kill(descendant_pid, libc::SIGKILL);
                         }
                         #[cfg(target_os = "linux")]
+                        // SAFETY: wait only for this fixture's adopted descendant.
                         unsafe {
                             libc::waitpid(descendant_pid, std::ptr::null_mut(), 0);
                         }
@@ -923,6 +925,7 @@ mod unix {
             use std::os::fd::FromRawFd;
             // SAFETY: each fresh descriptor is adopted exactly once.
             let reader = unsafe { fs::File::from_raw_fd(descriptors[0]) };
+            // SAFETY: the fresh pipe writer descriptor is adopted exactly once.
             let writer = unsafe { fs::File::from_raw_fd(descriptors[1]) };
             drop(reader);
             let output = f
