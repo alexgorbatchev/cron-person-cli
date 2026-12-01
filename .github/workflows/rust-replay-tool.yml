@@ -45,7 +45,14 @@ jobs:
           key: qualification-tool-1.100.0-93fb0f1d-${{ inputs.application_lift && 'lift' || inputs.managed_reference && 'managed' || 'base' }}-${{ hashFiles('rust/tooling/source-attribution.patch', 'rust/tooling/managed-reference.patch', 'rust/tooling/application-lift.patch') }}
 
       - name: Install pinned native toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --no-self-update
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
 
       - name: Apply only the reviewed source-attribution patch
         working-directory: .tmp/replay-tool-source
@@ -59,7 +66,7 @@ jobs:
         if: ${{ inputs.managed_reference }}
         working-directory: .tmp/replay-tool-source
         run: |
-          echo '742a44e6fb6b6d1e274f9a097e2222e4a7496885081c1decfa8e5a631f2e8473  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
+          echo '57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
           git apply --check "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
           git apply "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
 
@@ -94,6 +101,13 @@ jobs:
           env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test library a_python_library_keeps_what_cannot_move -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-library.log"
           env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app application_owned_nested_dispatch_lifts_with_native_dependency_features -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/custom-dispatch.log"
 
+      - name: Check private probe collisions and dependency ownership before the full suite
+        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        working-directory: .tmp/replay-tool-source
+        run: |
+          cargo test --locked --lib private_probe_refuses_ambiguous_main_inputs_before_building
+          cargo test --locked --lib module_dependency_credit_requires_each_selected_owner_identity_field
+
       - name: Test and build the reviewed tool without installation
         working-directory: .tmp/replay-tool-source
         run: |
@@ -107,6 +121,22 @@ jobs:
           sha256sum rust-anything > SHA256SUMS
           cp "$GITHUB_WORKSPACE/rust/tooling/source-attribution.patch" applied.patch
           printf '%s\n' 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b > upstream-revision.txt
+
+      - name: Measure complete managed reference source coverage
+        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        run: |
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_replay_tool_coverage.py
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/replay-tool-coverage.py --source .tmp/replay-tool-source --evidence .tmp/replay-tool/coverage
+
+      - name: Retain managed reference coverage including failed exports
+        if: ${{ inputs.managed_reference && !inputs.application_lift && always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-managed-reference-coverage-${{ github.run_attempt }}
+          path: .tmp/replay-tool/coverage/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain the managed extension's exact source identity
         if: ${{ inputs.managed_reference }}

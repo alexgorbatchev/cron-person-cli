@@ -747,7 +747,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  
  use anyhow::Result;
  use serde::Serialize;
-@@ -428,7 +427,7 @@
+@@ -415,7 +414,7 @@
              detail: "warning: no Cargo.lock yet; keep the one the build writes, so builds are reproducible".into(),
          });
      }
@@ -756,7 +756,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      cmd.args([
          "metadata",
          "--locked",
-@@ -479,7 +478,7 @@
+@@ -466,7 +465,7 @@
          if !crate::setup::on_path(tool) {
              continue;
          }
@@ -765,7 +765,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          cmd.args(&args);
          let out = crate::process::output(&mut cmd, crate::process::BUILD).ok()?;
          let text = format!(
-@@ -508,7 +507,10 @@
+@@ -495,7 +494,10 @@
  /// cargo test, and `unsafe` only with a `// SAFETY:` comment.
  pub fn rust_checks(crate_dir: &Path, target_dir: &Path) -> Vec<Check> {
      let cargo = |args: &[&str]| -> (bool, String) {
@@ -777,7 +777,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          cmd.args(args)
              .arg("--manifest-path")
              .arg(crate_dir.join("Cargo.toml"))
-@@ -536,7 +538,17 @@
+@@ -523,7 +525,17 @@
          },
      });
  
@@ -796,7 +796,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      clippy
          .args(["clippy", "--all-targets", "--manifest-path"])
          .arg(crate_dir.join("Cargo.toml"))
-@@ -564,8 +576,24 @@
+@@ -551,8 +563,24 @@
          detail: if ok { "passed".into() } else { out },
      });
  
@@ -823,7 +823,7 @@ diff --git a/src/gate.rs b/src/gate.rs
          fix: None,
          name: "unsafe",
          passed: unexplained.is_empty(),
-@@ -577,9 +605,7 @@
+@@ -564,9 +592,7 @@
                  unexplained.join(", ")
              )
          },
@@ -834,7 +834,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  }
  
  /// No function in `src/port.rs` is still `unimplemented!`.
-@@ -626,47 +652,33 @@
+@@ -613,47 +639,33 @@
  }
  
  /// `unsafe` uses in Rust sources, split into those without and with a `// SAFETY:` comment just above.
@@ -905,7 +905,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  }
  
  fn last_lines(text: &str, n: usize) -> String {
-@@ -677,6 +689,91 @@
+@@ -664,6 +676,91 @@
  #[cfg(test)]
  mod tests {
      use super::{Check, fix_for, stubs, unsafe_blocks};
@@ -997,7 +997,7 @@ diff --git a/src/gate.rs b/src/gate.rs
  
      #[test]
      fn counts_every_kind_of_stub() {
-@@ -715,15 +812,132 @@
+@@ -702,15 +799,132 @@
          let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
          std::fs::create_dir_all(&dir).unwrap();
          std::fs::write(
@@ -1131,7 +1131,7 @@ diff --git a/src/gate.rs b/src/gate.rs
      }
  
      #[test]
-@@ -735,4 +949,61 @@
+@@ -722,4 +936,61 @@
          assert!(check.detail.contains("cannot read"));
          assert!(check.detail.contains("port.rs"));
      }

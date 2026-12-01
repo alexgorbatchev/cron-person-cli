@@ -360,7 +360,7 @@ diff --git a/docs/source-attribution.md b/docs/source-attribution.md
  status: current
  ---
  
-@@ -103,3 +103,146 @@
+@@ -103,3 +103,148 @@
  intentional return to the default workflow, re-record without the inventory; the default size
  denominator applies again. No source-attribution file grants broader publication or migration
  approval.
@@ -494,6 +494,8 @@ diff --git a/docs/source-attribution.md b/docs/source-attribution.md
 +in the original project. The adapter must declare exactly one `main`. The tool copies selected
 +Go and embedded files into exclusive scratch, changes only the selected main function's name
 +to `rustAnythingOriginalMain`, and adds the actual adapter as `zz_rust_anything_probe.go`.
++Every staged destination is created exclusively. Embedded files that collide with selected
++Go source or the adapter, including filesystem case aliases, fail before overwriting bytes.
 +Comments and string literals are not rewritten. Multiple main declarations, name collisions,
 +non-Go main inputs, symlinks and inactive declared sources are rejected. Imports must resolve
 +from this explicit-file staging location; packages relying on their original source directory
@@ -652,7 +654,7 @@ diff --git a/src/gate.rs b/src/gate.rs
              let count = attribution.files.len();
              files = attribution.adapter_files;
              files.extend(attribution.files);
-@@ -188,23 +202,56 @@
+@@ -188,23 +202,43 @@
          files.sort();
          files.dedup();
      }
@@ -692,23 +694,10 @@ diff --git a/src/gate.rs b/src/gate.rs
 -        .map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
 -        .sum();
 +    let rust: usize = if let Some(files) = full_rust {
-+        match files
-+            .iter()
-+            .map(|p| {
-+                std::fs::read_to_string(p).map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
-+            })
-+            .collect::<std::io::Result<Vec<_>>>()
-+        {
-+            Ok(counts) => counts.into_iter().sum(),
-+            Err(error) => {
-+                return Some(Check {
-+                    name: "size",
-+                    passed: false,
-+                    detail: format!("cannot read first-party Rust source: {error}"),
-+                    fix: None,
-+                });
-+            }
-+        }
++        files
++            .values()
++            .map(|text| crate::lang::syntax::code_lines(text, &["//"]))
++            .sum()
 +    } else {
 +        files_under(&crate_dir.join("src"), &["rs"])
 +            .iter()
@@ -3200,7 +3189,7 @@ diff --git a/src/managed_go_reference/extended.rs b/src/managed_go_reference/ext
 new file mode 100644
 --- /dev/null
 +++ b/src/managed_go_reference/extended.rs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,365 @@
 +//! Version-three dependency credit and source-preserving private probes.
 +use super::*;
 +
@@ -3336,7 +3325,7 @@ new file mode 100644
 +
 +/// Count whole local crates, including entry points, literal module inputs and tests.
 +/// Reading a source must succeed; filename conventions cannot hide production code.
-+pub(crate) fn rust_closure(crate_dir: &Path, root: &Path) -> Result<Vec<PathBuf>> {
++pub(crate) fn rust_closure(crate_dir: &Path, root: &Path) -> Result<BTreeMap<PathBuf, String>> {
 +    let crate_dir = crate_dir.canonicalize()?;
 +    let root = root.canonicalize()?;
 +    let bytes = output(
@@ -3414,13 +3403,29 @@ new file mode 100644
 +    let crates: Vec<_> = crates.into_iter().collect();
 +    Ok(crate::lift::sources::inventory(&crates)?
 +        .into_iter()
-+        .map(|s| s.path)
++        .map(|s| (s.path, s.text))
 +        .collect())
 +}
 +
 +pub(super) struct Stage {
 +    _dir: Scratch,
 +    pub(super) files: Vec<PathBuf>,
++}
++
++fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
++    use std::io::Write;
++    fs::OpenOptions::new()
++        .write(true)
++        .create_new(true)
++        .open(path)
++        .with_context(|| {
++            format!(
++                "probe destination already exists or cannot be created: {}",
++                path.display()
++            )
++        })?
++        .write_all(bytes)?;
++    Ok(())
 +}
 +
 +fn main_name(source: &str) -> Result<Vec<std::ops::Range<usize>>> {
@@ -3522,13 +3527,18 @@ new file mode 100644
 +                text.as_bytes(),
 +            );
 +            let destination = stage._dir.0.join(name);
-+            fs::write(&destination, text)?;
++            write_new(&destination, text.as_bytes())?;
 +            stage.files.push(destination);
 +        }
 +        ensure!(renamed == 1, "declared probe main is excluded for target");
 +        for name in package["EmbedFiles"].as_array().into_iter().flatten() {
 +            let name = name.as_str().context("invalid embedded source")?;
 +            ensure!(normal(name), "escaping embedded probe input");
++            ensure!(
++                name != "zz_rust_anything_probe.go"
++                    && !stage.files.contains(&stage._dir.0.join(name)),
++                "embedded probe input collides with staged Go source"
++            );
 +            let original = main_dir.join(name);
 +            file(&mut inputs.entries, &original)?;
 +            let destination = stage._dir.0.join(name);
@@ -3537,10 +3547,10 @@ new file mode 100644
 +                    .parent()
 +                    .context("embedded input without parent")?,
 +            )?;
-+            fs::write(destination, read(&original)?)?;
++            write_new(&destination, &read(&original)?)?;
 +        }
 +        let destination = stage._dir.0.join("zz_rust_anything_probe.go");
-+        fs::write(&destination, adapter)?;
++        write_new(&destination, &adapter)?;
 +        stage.files.push(destination);
 +        Ok(stage)
 +    }
@@ -4027,7 +4037,7 @@ diff --git a/tests/support/go_managed_reference.rs b/tests/support/go_managed_re
 new file mode 100644
 --- /dev/null
 +++ b/tests/support/go_managed_reference.rs
-@@ -0,0 +1,777 @@
+@@ -0,0 +1,880 @@
 +//! Real local Go build/process/recording tests, compiled with the private module for receipt checks.
 +use super::*;
 +use std::sync::atomic::{AtomicU64, Ordering};
@@ -4598,6 +4608,69 @@ new file mode 100644
 +}
 +
 +#[test]
++fn module_dependency_credit_requires_each_selected_owner_identity_field() {
++    let f = Fixture::new();
++    let source = f.root.join("other/value.go");
++    let target: Target = serde_json::from_value(f.inventory["targets"][0].clone()).unwrap();
++    let owner = json!({"kind": "module", "path": "example.org/dependency",
++        "version": "v1.2.3", "sum": "h1:pinned-module-checksum"});
++    let mapping = json!({"import": "example.org/dependency/other", "file": "value.go",
++        "fingerprint": source_attribution::fingerprint(&fs::read(&source).unwrap()),
++        "adapter_exports": ["Run"], "rationale": "Run calls the selected dependency",
++        "owner": owner, "targets": [target]});
++    let package = json!({"ImportPath": "example.org/dependency/other", "GoFiles": ["value.go"],
++        "Dir": f.root.join("other"), "Standard": false,
++        "Module": {"Path": owner["path"], "Version": owner["version"], "Sum": owner["sum"]}});
++    let credit = |mapping: &Value, package: &Value| {
++        let dependencies =
++            serde_json::from_value::<Vec<extended::Dependency>>(json!([mapping])).unwrap();
++        extended::validate_dependencies(
++            &dependencies,
++            &BTreeSet::from([target.clone()]),
++            &BTreeSet::from(["Run"]),
++        )?;
++        let mut seen = BTreeSet::new();
++        let mut files = BTreeSet::new();
++        extended::credit_dependencies(
++            &dependencies,
++            &target,
++            std::slice::from_ref(package),
++            "go1.26.11",
++            &mut seen,
++            &mut files,
++        )?;
++        extended::complete_dependencies(&dependencies, &seen)?;
++        Ok::<_, anyhow::Error>(files)
++    };
++    assert_eq!(
++        credit(&mapping, &package).unwrap(),
++        BTreeSet::from([source])
++    );
++    for (field, value) in [
++        ("path", "example.org/wrong"),
++        ("version", "v9.9.9"),
++        ("sum", "h1:wrong"),
++        ("sum", "unsigned"),
++        ("version", ""),
++    ] {
++        let mut invalid = mapping.clone();
++        invalid["owner"][field] = json!(value);
++        assert!(
++            credit(&invalid, &package).is_err(),
++            "accepted wrong module {field}"
++        );
++    }
++    for field in ["Path", "Version", "Sum"] {
++        let mut incomplete = package.clone();
++        incomplete["Module"].as_object_mut().unwrap().remove(field);
++        assert!(credit(&mapping, &incomplete).is_err());
++    }
++    let mut standard = package.clone();
++    standard["Standard"] = json!(true);
++    assert!(credit(&mapping, &standard).is_err());
++}
++
++#[test]
 +fn private_probe_builds_real_source_with_one_main_rename_and_embedded_inputs() {
 +    let f = Fixture::new();
 +    let mut source = fs::read_to_string(f.root.join("cmd/main.go")).unwrap();
@@ -4697,7 +4770,7 @@ new file mode 100644
 +    .unwrap();
 +    let files: BTreeSet<_> = rust_closure(&f.port, &f.root)
 +        .unwrap()
-+        .into_iter()
++        .into_keys()
 +        .collect();
 +    let expected: BTreeSet<_> = [
 +        "port/src/lib.rs",
@@ -4762,7 +4835,47 @@ new file mode 100644
 +        fs::read(stage.files[0].parent().unwrap().join("asset.txt")).unwrap(),
 +        b"genuine\n"
 +    );
++    let case_insensitive = stage.files[0].parent().unwrap().join("MAIN.GO").exists();
 +    drop(stage);
++    let reserved = b"//go:build ignore\n\npackage main\nvar embeddedAsset = 1\n";
++    fs::write(f.root.join("cmd/zz_rust_anything_probe.go"), reserved).unwrap();
++    for embedded in ["zz_rust_anything_probe.go", "main.go"] {
++        let mut colliding = package.clone();
++        colliding["EmbedFiles"] = json!([embedded]);
++        let error = extended::Stage::new(&f.root, &colliding, &probe, &mut inputs)
++            .err()
++            .unwrap();
++        assert!(error.to_string().contains("collides with staged Go source"));
++    }
++    assert_eq!(
++        fs::read(f.root.join("cmd/zz_rust_anything_probe.go")).unwrap(),
++        reserved
++    );
++    for (embedded, original) in [
++        ("ZZ_RUST_ANYTHING_PROBE.GO", "zz_rust_anything_probe.go"),
++        ("MAIN.GO", "main.go"),
++    ] {
++        let bytes = fs::read(f.root.join("cmd").join(original)).unwrap();
++        fs::write(f.root.join("cmd").join(embedded), &bytes).unwrap();
++        let mut colliding = package.clone();
++        colliding["EmbedFiles"] = json!([embedded]);
++        let outcome = extended::Stage::new(&f.root, &colliding, &probe, &mut inputs);
++        if case_insensitive {
++            let error = outcome.err().unwrap();
++            assert!(
++                error
++                    .to_string()
++                    .contains("probe destination already exists")
++            );
++        } else {
++            let stage = outcome.unwrap();
++            assert_eq!(
++                fs::read(stage.files[0].parent().unwrap().join(embedded)).unwrap(),
++                bytes
++            );
++        }
++        assert_eq!(fs::read(f.root.join("cmd").join(original)).unwrap(), bytes);
++    }
 +    for source in [
 +        "package main\nfunc main( {\n",
 +        "package main\nfunc main() {}\nfunc main() {}\n",

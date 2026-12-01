@@ -8,11 +8,11 @@
     },
     {
       "path": "rust/tooling/managed-reference.patch",
-      "sha256": "742a44e6fb6b6d1e274f9a097e2222e4a7496885081c1decfa8e5a631f2e8473"
+      "sha256": "57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5"
     },
     {
       "path": "rust/tooling/application-lift.patch",
-      "sha256": "239cc586808dd92da9548875ca7801138e35d4e64a2fdd9919d9e4cad20bf566"
+      "sha256": "235d89ccdc4acc93b96219a5346b1d3347062701ebd2c5e036784e3b1ed7a5f5"
     }
   ],
   "files": [
@@ -48,9 +48,9 @@
     },
     {
       "path": "src/gate.rs",
-      "beforeSha256": "5cf7804e8e664289c1db697f3d29f9b15e52f81e5df0c894a28159a1e1d33b5b",
-      "afterSha256": "86967031543d53e7d2f6da6ff5d866b081d60fd4d0b8dc8211972619ba2aa7f2",
-      "bytes": 36857
+      "beforeSha256": "39b29884ef40715b1a8aecc76affd126f25bd1dbc3c26008020f870cc48c76d2",
+      "afterSha256": "3067535c1dbbc63cf4c715a99a3abe6aaf77987feea157f10a1abbb77b02ef04",
+      "bytes": 36404
     },
     {
       "path": "src/harness.rs",
@@ -114,12 +114,12 @@
     "directory/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "docs/application-dispatch.md": "29ee2f4eb01eeaa32dd3db37ac2af058615671a6edcba257aadbd0eb4f948856",
     "docs/install.md": "a923adf1d72c253de97fd087f6d6397027badc5a4691f072bcab976a3c6ec5ba",
-    "docs/source-attribution.md": "ae9b62cfecd46f2bd0dd34eebeaf8785d463f05c7c3735943e3172a9c550da25",
+    "docs/source-attribution.md": "9a4e16c7e4338542df27ad0deaee5e2338364e741948b8177312fbd464db19c3",
     "plugin/skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "skills/rust-anything/whole-app.md": "289d7f3e53a4037f277232a8eb5e88148a7e6d8c054886ae3c4c35c3c7265134",
     "src/cancellation.rs": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
     "src/front_door.rs": "3a4877ff0d03d1e886ae2c1c9e02208cfb222a547b36e863929663824754c48c",
-    "src/gate.rs": "86967031543d53e7d2f6da6ff5d866b081d60fd4d0b8dc8211972619ba2aa7f2",
+    "src/gate.rs": "3067535c1dbbc63cf4c715a99a3abe6aaf77987feea157f10a1abbb77b02ef04",
     "src/harness.rs": "1a7d98e0846fe89b75baacf0908893c2bc74bac251022154d0bd5c7e5238375a",
     "src/harness_c.rs": "875bafade8a6d41bb43c3200fca12625cd2af76fcb4eccb921a821f49791a4e6",
     "src/harness_go.rs": "a23d736b4a18653bf7e604c72d8626d4a9c9e97302c9e17fe344caac71f7a36a",
@@ -132,14 +132,14 @@
     "src/lift/sources.rs": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
     "src/main.rs": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
     "src/managed_go_reference.rs": "1f4dd5ca6c84734221d046228a5cac3b29436e4256c71a445d2d53e3e0035b92",
-    "src/managed_go_reference/extended.rs": "f8cf215f8b23e43504d936f351ada616f1ccc16fdad783eab08cf90187122752",
+    "src/managed_go_reference/extended.rs": "132dad771262c29cd14738c700c1d59131ebe2636a1cdb6a3544a6035886d167",
     "src/process.rs": "c2af7ccc2119502bd6267bc4a7d32ba182a7e13401818355bceb4b137bf8fedb",
     "src/process_child.rs": "63a96b694fd9fd9a8b35420aa7e4529539dd9f3f904b5df14d4322adae755433",
     "src/recording.rs": "689fa7f20d76fa7aa1f83744520ebeb90726a75f668eadf7c92d4c218d336072",
     "src/source_attribution.rs": "73ce7f78501c7a0ee6bf825a698dab546ffd8b83d3968cb982eee5478a6ecc22",
     "tests/app.rs": "400a3c96d02c32a58e099f1c044d33b12979675899d8be612851a3e68aaf4677",
     "tests/library.rs": "0dfa466e6a761fc1a91cbd837d65c7b6b7868124f711add3ee502ccc8331a8e6",
-    "tests/support/go_managed_reference.rs": "11f114e8899bd7a13da6185f4ed5d474f7f70f827ba019f623dc6bd3bc7583aa",
+    "tests/support/go_managed_reference.rs": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
     "tests/support/process_owned.rs": "badb5a22cb61cd420e970b04958f134a8bf1abb30202554e2e3ea4025976f6de"
   },
   "qualification": "Previous lift production bytes preserved; managed preimage rebased for opt-in version three. Hosted requalification remains required."

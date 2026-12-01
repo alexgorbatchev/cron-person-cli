@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-30 16:51
+last_modified: 2026-11-30 17:09
 status: current
 ---
 
@@ -61,6 +61,14 @@ graph and count the full local Rust crate closure under the same size limit.
 Private-main probes preserve selected source except for one declared main-function
 rename and add a fingerprinted adapter in owned scratch. The packaged
 `docs/source-attribution.md` defines the complete contract and rejection rules.
+Staged destinations are created exclusively, so embedded inputs cannot overwrite
+selected source or the adapter through filename collisions or filesystem aliases.
+
+The managed-reference qualification workflow measures the complete managed module
+and every production submodule against the unchanged 90% line and function
+thresholds. It retains the full LLVM export, exact source inventory and raw
+profiles, including failed measurements. This is a module coverage result;
+whole-tool coverage and application acceptance remain separate.
 
 Apply patches in the order and at the exact digests recorded in
 [`application-lift-manifest.json`](application-lift-manifest.json) when also using

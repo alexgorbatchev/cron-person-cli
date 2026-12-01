@@ -2,7 +2,7 @@
   "schema": "cron-person/replay-tool-patch@1",
   "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
   "basePatchSha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb",
-  "patchSha256": "742a44e6fb6b6d1e274f9a097e2222e4a7496885081c1decfa8e5a631f2e8473",
+  "patchSha256": "57adf05c4f39df0a4ee6428c8b2004c3e4d52e578f1125886e3d53ae46a4b8a5",
   "files": [
     {
       "path": "Cargo.lock",
@@ -19,8 +19,8 @@
     {
       "path": "docs/source-attribution.md",
       "beforeSha256": "4f2606165f6d56e069af2790feeb064de78de49ac71824e90d834e882f9f9c62",
-      "afterSha256": "ae9b62cfecd46f2bd0dd34eebeaf8785d463f05c7c3735943e3172a9c550da25",
-      "bytes": 14727
+      "afterSha256": "9a4e16c7e4338542df27ad0deaee5e2338364e741948b8177312fbd464db19c3",
+      "bytes": 14910
     },
     {
       "path": "src/cancellation.rs",
@@ -31,8 +31,8 @@
     {
       "path": "src/gate.rs",
       "beforeSha256": "b71e5bc5d719fe8cc365cabce2f6bb416d7b921e98efdcba262975eaf7e449e7",
-      "afterSha256": "5cf7804e8e664289c1db697f3d29f9b15e52f81e5df0c894a28159a1e1d33b5b",
-      "bytes": 25575
+      "afterSha256": "39b29884ef40715b1a8aecc76affd126f25bd1dbc3c26008020f870cc48c76d2",
+      "bytes": 25122
     },
     {
       "path": "src/harness.rs",
@@ -79,8 +79,8 @@
     {
       "path": "src/managed_go_reference/extended.rs",
       "beforeSha256": null,
-      "afterSha256": "f8cf215f8b23e43504d936f351ada616f1ccc16fdad783eab08cf90187122752",
-      "bytes": 11903
+      "afterSha256": "132dad771262c29cd14738c700c1d59131ebe2636a1cdb6a3544a6035886d167",
+      "bytes": 12568
     },
     {
       "path": "src/process.rs",
@@ -109,8 +109,8 @@
     {
       "path": "tests/support/go_managed_reference.rs",
       "beforeSha256": null,
-      "afterSha256": "11f114e8899bd7a13da6185f4ed5d474f7f70f827ba019f623dc6bd3bc7583aa",
-      "bytes": 28676
+      "afterSha256": "1551a512345c2d4e7cb630062b088e5667e1e16259eb6ddb9a0b8728d187f8e5",
+      "bytes": 32970
     },
     {
       "path": "tests/support/process_owned.rs",
