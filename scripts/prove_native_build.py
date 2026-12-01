@@ -16,12 +16,37 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = '0.0.0-native-development-proof'
 
 
-def native_environment(environment):
+def native_environment(environment, isolated_tools):
     result = dict(environment)
     directories = result.get('PATH', '').split(os.pathsep)
-    result['PATH'] = os.pathsep.join(directory for directory in directories
-        if directory and not any((Path(directory) / name).exists()
-                                 for name in ('go', 'go.exe', 'bun', 'bun.exe')))
+    forbidden = {'go', 'go.exe', 'bun', 'bun.exe'}
+    selected = []
+    for index, directory in enumerate(directories):
+        if not directory:
+            continue
+        source = Path(directory).absolute()
+        if not any((source / name).is_file() for name in forbidden):
+            selected.append(str(source))
+            continue
+        # Tool installations can share /usr/bin with the native linker. Keep
+        # its actual tools available through owned links, without Go or Bun.
+        destination = isolated_tools / str(index)
+        destination.mkdir(parents=True, exist_ok=False)
+        for tool in source.iterdir():
+            if tool.name.lower() in forbidden:
+                continue
+            link = destination / tool.name
+            try:
+                link.symlink_to(tool, target_is_directory=tool.is_dir())
+            except OSError:
+                if not tool.is_file():
+                    raise
+                try:
+                    os.link(tool.resolve(), link)
+                except OSError:
+                    shutil.copy2(tool, link)
+        selected.append(str(destination))
+    result['PATH'] = os.pathsep.join(selected)
     if not result['PATH']:
         raise ValueError('no native tool directories remain after removing Go and Bun')
     for name in ('go', 'bun'):
@@ -44,7 +69,7 @@ def main(argv=None):
     started = time.monotonic()
     report = {'passed': False, 'version': VERSION, 'scratch': str(scratch)}
     try:
-        environment = native_environment(previous)
+        environment = native_environment(previous, scratch / 'native-tools')
         environment['CRON_PERSON_GO_REFERENCE'] = str(scratch / 'absent-go-reference')
         os.environ.clear()
         os.environ.update(environment)

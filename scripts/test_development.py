@@ -89,7 +89,7 @@ class NativeDevelopmentContracts(unittest.TestCase):
                           self.root / 'bin/cron-person'))
         _, command, environment = execute.call_args.args
         self.assertEqual(command[-3:], ['dev-bootstrap', '--no-default-features', '--'])
-        self.assertEqual(environment['dotfiles_dir'], str(self.root / 'dotfiles'))
+        self.assertEqual(environment['dotfiles_dir'], str((self.root / 'dotfiles').resolve()))
 
     def test_verifier_runs_without_optional_github_cli_or_authentication(self):
         for outcome in (FileNotFoundError('gh'), subprocess.TimeoutExpired('gh', 15),
