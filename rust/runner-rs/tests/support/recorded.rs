@@ -1,6 +1,6 @@
 //! Data-only characterization adapter. Every decision and run uses native code.
 use history_rs::history::{self, Filter, Log};
-use runner_rs::runner::{self, Context, ExecOptions, Runner};
+use runner_rs::runner::{Context, ExecOptions, Runner};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -46,6 +46,28 @@ fn invalid(_: impl std::fmt::Display) -> String {
 }
 fn transport_error(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+fn path_bytes(path: &std::path::Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().as_bytes().to_vec()
+    }
+}
+fn command_os(bytes: &[u8]) -> std::ffi::OsString {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(bytes.to_vec())
+    }
+    #[cfg(windows)]
+    {
+        history::GoString::from(bytes.to_vec()).text().into()
+    }
 }
 fn fixture_result<T>(
     operation: &'static str,
@@ -116,7 +138,7 @@ pub fn scenario(data: String) -> Result<String, String> {
         if input.history == "finish-fail" {
             let meta = log
                 .root()
-                .join(history::task_id(runner::bytes(dir.as_os_str()), &command))
+                .join(history::task_id(path_bytes(&dir), &command))
                 .join(id.text())
                 .join("meta.json");
             callback_error = fixture_result("remove", &meta, std::fs::remove_file(&meta))
@@ -141,7 +163,7 @@ pub fn scenario(data: String) -> Result<String, String> {
         ctx.cancel();
     }
     let mut reader = stdin.as_slice();
-    let mut opts = ExecOptions::new(&dir, runner::os(&command));
+    let mut opts = ExecOptions::new(&dir, command_os(&command));
     opts.stdin = Some(&mut reader);
     opts.stdout = Some(out.clone());
     opts.stderr = Some(err.clone());
@@ -175,10 +197,10 @@ pub fn scenario(data: String) -> Result<String, String> {
             out.extend_from_slice(&data[start..]);
             out
         };
-        let b = replace(b.to_vec(), &runner::bytes(root.as_os_str()), b"$ROOT");
+        let b = replace(b.to_vec(), &path_bytes(root), b"$ROOT");
         let b = replace(
             b,
-            history::task_id(runner::bytes(dir.as_os_str()), &command).as_bytes(),
+            history::task_id(path_bytes(&dir), &command).as_bytes(),
             b"$TASK",
         );
         let b = if started_id.is_empty() {

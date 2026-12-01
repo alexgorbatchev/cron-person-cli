@@ -16,7 +16,7 @@ on:
       native_unit:
         description: Library scope for the native six-host matrix
         type: choice
-        options: [all, crontab]
+        options: [all, crontab, runner]
         default: all
       native_hosts:
         description: Native hosts for a focused Windows process repair

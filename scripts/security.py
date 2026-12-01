@@ -61,7 +61,7 @@ class Audit:
 
     def scan(self):
         paths = lockfiles(ROOT)
-        before = {str(path.relative_to(ROOT)): digest(path) for path in paths}
+        before = {path.relative_to(ROOT).as_posix(): digest(path) for path in paths}
         version = self.command('cargo-audit-version', ['cargo', 'audit', '--version'])
         # Cargo passes the subcommand name to cargo-audit. The pinned release
         # reports that invocation as `cargo-audit-audit`, including under --version.
@@ -78,7 +78,7 @@ class Audit:
             self.command('audit-' + path.parent.name, argv)
         revision = self.command('rustsec-database-revision', [
             'git', '-C', database, 'rev-parse', '--verify', 'HEAD'])
-        after = {str(path.relative_to(ROOT)): digest(path) for path in paths}
+        after = {path.relative_to(ROOT).as_posix(): digest(path) for path in paths}
         if before != after:
             raise ValueError('a native lockfile changed during its vulnerability scan')
         return {'scanner': 'cargo-audit ' + AUDIT_VERSION, 'lockfiles': before,

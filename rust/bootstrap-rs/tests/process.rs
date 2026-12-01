@@ -43,6 +43,17 @@ fn native_process_and_persistent_effects_match_recorded_go()
             probe_path::probe()
         };
         let reply = observe(input, binary)?;
+        if !cfg!(target_os = "linux") {
+            // Frozen process observations are Linux-specific. Other hosts use
+            // the actual Go executable under the same native fixture driver.
+            let reference = std::env::var(if req.as_ref().is_some_and(|r| r["op"] == "main") {
+                "BOOTSTRAP_GO_MAIN"
+            } else {
+                "BOOTSTRAP_GO_PROBE"
+            })?;
+            assert_eq!(reply, observe(input, &reference)?, "case {i}: {input}");
+            continue;
+        }
         if let Some(error) = case["error"].as_str() {
             assert_eq!(reply["error"], error, "case {i}: {input}");
             assert_eq!(reply["value"], "", "case {i}: {input}");

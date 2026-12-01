@@ -105,7 +105,11 @@ jobs:
           uv run --no-project python -B -c 'import subprocess; from pathlib import Path; manifests = sorted(Path("rust").glob("*/Cargo.toml")); [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path)], check=True) for path in manifests]'
 
       - name: Check development helper contracts
-        run: uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s scripts -p 'test_*.py'
+        run: |
+          $helperEvidence = "${env:DEVELOPMENT_EVIDENCE}-helpers"
+          New-Item -ItemType Directory -Force $helperEvidence | Out-Null
+          uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s scripts -p 'test_*.py' 2>&1 | Tee-Object -FilePath "$helperEvidence/helper-tests.log"
+          exit $LASTEXITCODE
 
       - name: Build and start with Go and Bun absent
         run: uv run --no-project python -B scripts/prove_native_build.py --evidence "$env:DEVELOPMENT_EVIDENCE"
@@ -120,10 +124,10 @@ jobs:
 
       - name: Lint every native target
         run: |
-          $manifests = Get-ChildItem rust -Filter Cargo.toml -Recurse | Where-Object { $_.FullName -notmatch '[\\/]target[\\/]' }
+          $manifests = Get-ChildItem rust -Directory | ForEach-Object { Join-Path $_.FullName 'Cargo.toml' } | Where-Object { Test-Path $_ }
           foreach ($manifest in $manifests) {
-            $features = if ($manifest.Directory.Name -eq 'verify-release-rs') { @('--features', 'characterization') } else { @() }
-            cargo clippy --locked --offline --manifest-path $manifest.FullName --all-targets @features -- -D warnings
+            $features = if ((Split-Path (Split-Path $manifest -Parent) -Leaf) -eq 'verify-release-rs') { @('--features', 'characterization') } else { @() }
+            cargo clippy --locked --offline --manifest-path $manifest --all-targets @features -- -D warnings
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -134,6 +138,7 @@ jobs:
           name: rust-development-${{ matrix.artifact }}-${{ github.run_attempt }}
           path: |
             ${{ env.DEVELOPMENT_EVIDENCE }}/*.json
+            ${{ env.DEVELOPMENT_EVIDENCE }}-helpers/*.log
             .state/development-tests-*/*.log
             .state/development-tests-*/*.json
             .state/development-tests-*/*.jsonl

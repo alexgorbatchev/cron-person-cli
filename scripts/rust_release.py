@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 
 
@@ -289,14 +290,11 @@ def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
     """Bound an owned command, including catchable helper cancellation."""
     process = None
     requested = None
-    cleaning = False
     previous = {}
 
     def cancel(number, _frame):
         nonlocal requested
         requested = number
-        if process is not None and not cleaning:
-            raise CommandCancelled(number)
 
     try:
         for number in (signal.SIGTERM, signal.SIGINT):
@@ -308,17 +306,29 @@ def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
                                    stderr=subprocess.PIPE if capture else None, **options)
         if requested is not None:
             raise CommandCancelled(requested)
-        stdout, stderr = process.communicate(timeout=timeout)
+        deadline = time.monotonic() + timeout
+        while True:
+            if requested is not None:
+                raise CommandCancelled(requested)
+            try:
+                # Raising in a signal handler can interrupt communicate between
+                # reading a pipe and saving its bytes. Poll between complete
+                # collection attempts so cancellation preserves partial output.
+                stdout, stderr = process.communicate(timeout=min(0.1, max(0, deadline - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired as partial:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(argv, timeout, partial.stdout, partial.stderr) from partial
+        if requested is not None:
+            raise CommandCancelled(requested)
         result = subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
         result.check_returncode()
         if cleanup_success:
-            cleaning = True
             stop_owned(process)
             if requested is not None:
                 raise CommandCancelled(requested)
         return result
     except BaseException as error:
-        cleaning = True
         if process is not None:
             try:
                 stop_owned(process)
@@ -340,7 +350,6 @@ def run_owned(argv: list[str], *, env: dict[str, str], timeout: int,
                         error.stderr = snapshot[1]
         raise
     finally:
-        cleaning = True
         for number, handler in previous.items():
             signal.signal(number, handler)
 

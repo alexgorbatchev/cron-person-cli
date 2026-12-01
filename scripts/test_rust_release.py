@@ -371,6 +371,26 @@ class ArchiveContracts(unittest.TestCase):
 
 
 class OwnedCommandContracts(unittest.TestCase):
+    def test_signal_does_not_interrupt_pipe_collection(self):
+        process = mock.Mock(returncode=0)
+        output = [b"", b""]
+
+        def communicate(timeout):
+            if not output[0]:
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+                output[:] = [b"partial\xff\n", b"diagnostic\xfe\n"]
+                raise subprocess.TimeoutExpired("fixture", timeout, *output)
+            return tuple(output)
+
+        process.communicate.side_effect = communicate
+        with mock.patch.object(release.subprocess, "Popen", return_value=process), \
+                mock.patch.object(release, "stop_owned") as cleanup:
+            with self.assertRaises(release.CommandCancelled) as failure:
+                release.run_owned(["fixture"], env={}, timeout=30, capture=True)
+        cleanup.assert_called_once_with(process)
+        self.assertEqual(failure.exception.stdout, b"partial\xff\n")
+        self.assertEqual(failure.exception.stderr, b"diagnostic\xfe\n")
+
     @unittest.skipUnless(sys.platform.startswith("linux"),
                          "Linux subreaper proves redirected descendant cleanup")
     def test_sigterm_to_helper_kills_and_reaps_redirected_term_ignoring_descendants(self):
