@@ -5,9 +5,28 @@ use recorded::scenario;
 
 #[test]
 fn genuine_recordings() {
+    let originals: Vec<serde_json::Value> = include_str!("../cases.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("recorded JSON"))
+        .collect();
+    let native;
+    let expected = if cfg!(target_os = "linux") {
+        &originals
+    } else {
+        let path = std::env::var_os("CRON_PERSON_SYNC_GO_CASES")
+            .expect("run through development_tests.py for fresh native Go observations");
+        native = std::fs::read_to_string(path)
+            .expect("fresh native Go observations")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("native Go JSON"))
+            .collect::<Vec<serde_json::Value>>();
+        assert_eq!(native.len(), originals.len(), "complete original corpus");
+        &native
+    };
     let mut count = 0;
-    for line in include_str!("../cases.jsonl").lines() {
-        let case: serde_json::Value = serde_json::from_str(line).expect("recorded JSON");
+    for (original, case) in originals.iter().zip(expected) {
+        assert_eq!(case["args"], original["args"], "unchanged original input");
+        assert_eq!(case["fn"], original["fn"], "unchanged original function");
         let input = case["args"][0].as_str().expect("scenario argument");
         let actual = scenario(input.into());
         if let Some(error) = case.get("error") {

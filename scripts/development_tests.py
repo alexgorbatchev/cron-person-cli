@@ -64,7 +64,7 @@ def app_tests(run, app, history, target, selected=None):
                     '--test', name, '--', '--ignored'), timeout=600)
 
 
-def component(unit, evidence, selected=None):
+def component(unit, evidence, selected=None, *, lint=False):
     native = load('development_native_ci', 'native-ci.py')
     history = load('development_history_build', 'history-build.py')
     target = rust_release.native_target()
@@ -81,6 +81,14 @@ def component(unit, evidence, selected=None):
     pin_reference(run)
     run.identity()
     history.capture(run.command, run.env)
+    if lint:
+        directory = {'app': 'app', 'verifier': 'verify-release-rs'}.get(unit, unit + '-rs')
+        command = ['cargo', 'clippy', '--manifest-path', f'rust/{directory}/Cargo.toml',
+                   '--locked', '--offline', '--target', target.triple, '--all-targets']
+        if unit == 'verifier':
+            command += ['--features', 'characterization']
+        run.command(unit + '-clippy', [*command, '--', '-D', 'warnings'], timeout=1200)
+        return
     if unit in native.UNITS:
         if unit == 'bootstrap':
             run.prepare()
@@ -110,6 +118,8 @@ def main(argv=None):
         'crontab-sync', 'dashboard', 'go-timezone'))
     parser.add_argument('--app-test', metavar='SUITE')
     parser.add_argument('--app-test-name', metavar='NAME')
+    parser.add_argument('--lint', action='store_true',
+                        help='lint all native targets with the pinned timezone build environment')
     parser.add_argument('--retain-success', action='store_true',
                         help='retain successful command logs and identity for hosted evidence')
     args = parser.parse_args(argv)
@@ -118,6 +128,8 @@ def main(argv=None):
     if args.app_test is not None and (args.unit != 'app' or not args.app_test
                                      or not args.app_test_name):
         parser.error('a focused application test requires app and nonempty suite/name')
+    if args.lint and args.app_test is not None:
+        parser.error('--lint cannot select an application test')
     scratch_root = ROOT / '.tmp'
     scratch_root.mkdir(exist_ok=True)
     evidence = Path(tempfile.mkdtemp(prefix='development-tests-', dir=scratch_root))
@@ -133,7 +145,9 @@ def main(argv=None):
     try:
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, cancel)
-        if args.app_test is None:
+        if args.lint:
+            component(args.unit, evidence, lint=True)
+        elif args.app_test is None:
             component(args.unit, evidence)
         else:
             component(args.unit, evidence, (args.app_test, args.app_test_name))

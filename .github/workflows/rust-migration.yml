@@ -13,6 +13,15 @@ on:
         type: choice
         options: [all, execution-cancellation, development-libraries, history-pipe, replay-tool-ui, security]
         default: all
+      development_units:
+        description: JSON array of native development components
+        type: string
+        default: '["app","verifier","bootstrap","display","filelock","hook","crontab","cronrc","config","history","store","runner","hook-export","crontab-sync","dashboard","go-timezone"]'
+      development_phase:
+        description: Focus native development tests or lint without repeating unchanged stages
+        type: choice
+        options: [all, tests, lint]
+        default: all
       native_unit:
         description: Library scope for the native six-host matrix
         type: choice
@@ -99,7 +108,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: rust-migration-${{ github.ref }}-${{ inputs.development_only && format('development-{0}', inputs.development_scope || 'all') || inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && format('verifier-{0}', inputs.verifier_phase) || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_capacity_only && 'capacity' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
+  group: rust-migration-${{ github.ref }}-${{ inputs.development_only && format('development-{0}-{1}', inputs.development_scope || 'all', inputs.development_phase || 'all') || inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && format('verifier-{0}', inputs.verifier_phase) || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_capacity_only && 'capacity' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
   cancel-in-progress: true
 
 jobs:
@@ -109,6 +118,9 @@ jobs:
   development:
     if: ${{ inputs.development_only && (inputs.development_scope == 'all' || !inputs.development_scope) }}
     uses: ./.github/workflows/rust-development.yml
+    with:
+      units: ${{ inputs.development_units }}
+      phase: ${{ inputs.development_phase || 'all' }}
   execution-cancellation:
     if: ${{ inputs.development_only && contains(fromJSON('["execution-cancellation","development-libraries","history-pipe"]'), inputs.development_scope) }}
     uses: ./.github/workflows/rust-execution-focused.yml

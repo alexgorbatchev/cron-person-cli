@@ -2,13 +2,30 @@ name: Native Rust development commands
 
 on:
   workflow_dispatch:
+    inputs:
+      units:
+        description: JSON array of native components
+        type: string
+        default: '["app","verifier","bootstrap","display","filelock","hook","crontab","cronrc","config","history","store","runner","hook-export","crontab-sync","dashboard","go-timezone"]'
+      phase:
+        description: Select tests, strict lint, or both with the native build proof
+        type: choice
+        options: [all, tests, lint]
+        default: all
   workflow_call:
+    inputs:
+      units:
+        type: string
+        default: '["app","verifier","bootstrap","display","filelock","hook","crontab","cronrc","config","history","store","runner","hook-export","crontab-sync","dashboard","go-timezone"]'
+      phase:
+        type: string
+        default: all
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-development-${{ github.ref }}
+  group: rust-development-${{ github.ref }}-${{ inputs.phase || 'all' }}
   cancel-in-progress: true
 
 defaults:
@@ -66,6 +83,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
       DEVELOPMENT_EVIDENCE: .state/development-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+      DEVELOPMENT_UNITS: ${{ inputs.units }}
     steps:
       - name: Preserve source bytes on Windows
         run: git config --global core.autocrlf false
@@ -102,9 +120,10 @@ jobs:
         run: |
           go mod download
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --no-project python -B -c 'import subprocess; from pathlib import Path; manifests = sorted(Path("rust").glob("*/Cargo.toml")); [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", str(path)], check=True) for path in manifests]'
+          uv run --no-project python -B -c 'import json, os, subprocess; units = json.loads(os.environ["DEVELOPMENT_UNITS"]); directories = {"app": "app", "verifier": "verify-release-rs"}; [subprocess.run(["cargo", "fetch", "--locked", "--manifest-path", "rust/" + directories.get(unit, unit + "-rs") + "/Cargo.toml"], check=True) for unit in units]'
 
       - name: Check development helper contracts
+        if: ${{ inputs.phase == 'all' }}
         run: |
           $helperEvidence = "${env:DEVELOPMENT_EVIDENCE}-helpers"
           New-Item -ItemType Directory -Force $helperEvidence | Out-Null
@@ -112,22 +131,24 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Build and start with Go and Bun absent
+        if: ${{ inputs.phase == 'all' && contains(fromJSON(inputs.units), 'app') }}
         run: uv run --no-project python -B scripts/prove_native_build.py --evidence "$env:DEVELOPMENT_EVIDENCE"
 
       - name: Exercise the native development test entrypoints
+        if: ${{ inputs.phase != 'lint' }}
         run: |
-          $units = @('app', 'verifier', 'bootstrap', 'display', 'filelock', 'hook', 'crontab', 'cronrc', 'config', 'history', 'store', 'runner', 'hook-export', 'crontab-sync', 'dashboard', 'go-timezone')
+          $units = $env:DEVELOPMENT_UNITS | ConvertFrom-Json
           foreach ($unit in $units) {
             uv run --no-project python -B -W error::ResourceWarning scripts/development_tests.py $unit --retain-success
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - name: Lint every native target
+        if: ${{ inputs.phase != 'tests' }}
         run: |
-          $manifests = Get-ChildItem rust -Directory | ForEach-Object { Join-Path $_.FullName 'Cargo.toml' } | Where-Object { Test-Path $_ }
-          foreach ($manifest in $manifests) {
-            $features = if ((Split-Path (Split-Path $manifest -Parent) -Leaf) -eq 'verify-release-rs') { @('--features', 'characterization') } else { @() }
-            cargo clippy --locked --offline --manifest-path $manifest --all-targets @features -- -D warnings
+          $units = $env:DEVELOPMENT_UNITS | ConvertFrom-Json
+          foreach ($unit in $units) {
+            uv run --no-project python -B -W error::ResourceWarning scripts/development_tests.py $unit --lint --retain-success
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 

@@ -235,7 +235,16 @@ class Run:
         }
         (self.state / "identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
 
+    def prepare_reference(self):
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="native-ci-reference-", dir=ROOT / ".tmp") as scratch:
+            source = Path(scratch) / "reference.go"
+            shutil.copyfile(ROOT / "rust/reference/native-ci/main.go.txt", source)
+            self.command("prepare-reference", ["go", "build", "-o", self.binary("reference"), source],
+                         env=dict(self.env, GOTMPDIR=scratch))
+
     def prepare(self):
+        self.prepare_reference()
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="native-ci-build-", dir=ROOT / ".tmp") as scratch:
             scratch = Path(scratch)
@@ -244,10 +253,8 @@ class Run:
                 raise RuntimeError("bootstrap main signature changed")
             (scratch / "original.go").write_text(original.replace("func main()", "func originalMain()"), encoding="utf-8")
             shutil.copyfile(ROOT / "rust/reference/bootstrap/probe.go.txt", scratch / "probe.go")
-            shutil.copyfile(ROOT / "rust/reference/native-ci/main.go.txt", scratch / "reference.go")
             env = dict(self.env, GOTMPDIR=str(scratch))
             for name, sources in (
-                ("reference", [scratch / "reference.go"]),
                 ("go-main", ["scripts/dev-bootstrap.go"]),
                 ("go-probe", [scratch / "original.go", scratch / "probe.go"]),
                 ("fixture-driver", ["./rust/reference/bootstrap/driver"]),
@@ -283,6 +290,21 @@ class Run:
             if unit == "store" and target == "native":
                 environment = dict(self.env, CRON_PERSON_STORE_NATIVE_REPORT=str(
                     self.state / (prefix + "-native-process.json")))
+            if unit == "crontab-sync" and target == "replay" and self.args.goos == "darwin":
+                if not self.binary("reference").is_file():
+                    self.prepare_reference()
+                cases = records((ROOT / "rust/crontab-sync-rs/cases.jsonl").read_bytes())
+                requests = [{"unit": unit, "fn": case["fn"], "args": case["args"]} for case in cases]
+                data = b"".join((json.dumps(case) + "\n").encode() for case in requests)
+                observed = records(self.command(prefix + "-fresh-go", [self.binary("reference")], data))
+                if len(observed) != len(cases) or any(set(reply) not in ({"ok"}, {"error"})
+                                                     for reply in observed):
+                    raise RuntimeError("native sync original reply count or shape mismatch")
+                expected = self.state / (prefix + "-fresh-go.jsonl")
+                expected.write_text("".join(json.dumps({"fn": case["fn"], "args": case["args"],
+                                                       **reply}) + "\n"
+                                            for case, reply in zip(cases, observed)), encoding="utf-8")
+                environment = dict(self.env, CRON_PERSON_SYNC_GO_CASES=str(expected))
             output = self.command(prefix + "-" + target,
                                   self.cargo(unit, mode, "test", "--test", target),
                                   env=environment)

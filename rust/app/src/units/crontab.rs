@@ -28,10 +28,13 @@ fn sync_failure(context: &[u8], error: sync::Error) -> Failure {
                     Some(value) if value > 0 => value,
                     _ => {
                         #[cfg(unix)]
-                        let fallback = status.signal().map(|signal| 128 + signal as u32);
+                        {
+                            status.signal().map_or(1, |signal| 128 + signal as u32)
+                        }
                         #[cfg(windows)]
-                        let fallback: Option<u32> = None;
-                        fallback.unwrap_or(1)
+                        {
+                            1
+                        }
                     }
                 };
             }

@@ -84,6 +84,45 @@ class ControllerTests(unittest.TestCase):
                          str(self.runner.state / "store-plain-native-process.json"))
         self.assertEqual(call.kwargs["env"]["PATH"], self.runner.env["PATH"])
 
+    def test_macos_sync_replays_every_original_input_against_fresh_native_go(self):
+        self.runner.args.goos = "darwin"
+        cases = native_ci.records((native_ci.ROOT / "rust/crontab-sync-rs/cases.jsonl").read_bytes())
+        replies = b"".join((json.dumps({"ok": "actual-native-" + str(i)}) + "\n").encode()
+                           for i in range(len(cases)))
+        self.runner.binary("reference").write_bytes(b"unexecuted fixture executable")
+        with patch.object(self.runner, "command", return_value=replies) as command:
+            self.runner.tests("crontab-sync", "plain")
+        original = next(call for call in command.call_args_list if call.args[0].endswith("fresh-go"))
+        requests = native_ci.records(original.args[2])
+        self.assertEqual(requests, [{"unit": "crontab-sync", "fn": case["fn"], "args": case["args"]}
+                                    for case in cases])
+        replay = next(call for call in command.call_args_list if call.args[0].endswith("-replay"))
+        observed = native_ci.records(Path(replay.kwargs["env"]["CRON_PERSON_SYNC_GO_CASES"]).read_bytes())
+        self.assertEqual(len(observed), len(cases))
+        self.assertEqual(observed[-1], {"fn": cases[-1]["fn"], "args": cases[-1]["args"],
+                                       "ok": "actual-native-" + str(len(cases) - 1)})
+
+    def test_macos_sync_rejects_missing_or_malformed_original_replies(self):
+        self.runner.args.goos = "darwin"
+        count = len(native_ci.records((native_ci.ROOT / "rust/crontab-sync-rs/cases.jsonl").read_bytes()))
+        self.runner.binary("reference").write_bytes(b"unexecuted fixture executable")
+        for reply in (b"", b'{"ok":"","panic":"changed"}\n' * count):
+            with self.subTest(reply=reply[:40]), \
+                    patch.object(self.runner, "command", return_value=reply):
+                with self.assertRaisesRegex(RuntimeError, "reply count or shape"):
+                    self.runner.tests("crontab-sync", "plain")
+
+    def test_original_reference_build_uses_owned_scratch_and_captured_environment(self):
+        self.runner.env['GOROOT'] = 'captured-root'
+        with patch.object(self.runner, "command", return_value=b"") as command:
+            self.runner.prepare_reference()
+        command.assert_called_once()
+        call = command.call_args
+        self.assertEqual(call.args[0], 'prepare-reference')
+        self.assertEqual(call.args[1][:4], ['go', 'build', '-o', self.runner.binary('reference')])
+        self.assertEqual(call.kwargs['env']['GOROOT'], 'captured-root')
+        self.assertFalse(Path(call.kwargs['env']['GOTMPDIR']).exists())
+
     def test_windows_store_fixture_regressions_require_three_actual_passes(self):
         for mode in ("default", "plain"):
             with self.subTest(mode=mode), patch.object(native_ci.os, "name", "nt"), \

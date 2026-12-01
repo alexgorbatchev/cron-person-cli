@@ -126,6 +126,52 @@ class DevelopmentContracts(unittest.TestCase):
         history.oracle.assert_called_once_with(run.command, run.env, run.state)
         app.configure.assert_called_once_with(run)
 
+    def test_lint_captures_pinned_timezone_before_every_native_target(self):
+        for unit, directory in (('app', 'app'), ('verifier', 'verify-release-rs'),
+                                ('crontab-sync', 'crontab-sync-rs'),
+                                ('go-timezone', 'go-timezone-rs')):
+            instances = []
+
+            class TestRun:
+                def __init__(self, args):
+                    self.env = {}
+                    self.identity = mock.Mock()
+                    self.command = mock.Mock()
+                    instances.append(self)
+
+            def capture(_command, environment):
+                environment['GOROOT'] = 'audited-compiler-root'
+
+            native = SimpleNamespace(Run=TestRun)
+            history = SimpleNamespace(capture=capture)
+            with self.subTest(unit=unit), \
+                    mock.patch.object(DEVELOPMENT, 'load', side_effect=[native, history]), \
+                    mock.patch.object(DEVELOPMENT, 'pin_reference'), \
+                    mock.patch.object(DEVELOPMENT.rust_release, 'native_target', return_value=self.target):
+                DEVELOPMENT.component(unit, self.root, lint=True)
+            run, = instances
+            self.assertEqual(run.env['GOROOT'], 'audited-compiler-root')
+            command = ['cargo', 'clippy', '--manifest-path', f'rust/{directory}/Cargo.toml',
+                       '--locked', '--offline', '--target', self.target.triple, '--all-targets']
+            if unit == 'verifier':
+                command += ['--features', 'characterization']
+            run.command.assert_called_once_with(unit + '-clippy',
+                [*command, '--', '-D', 'warnings'], timeout=1200)
+
+    def test_lint_routes_to_component_without_selecting_application_tests(self):
+        with mock.patch.object(DEVELOPMENT, 'ROOT', self.root), \
+                mock.patch.object(DEVELOPMENT, 'component') as component:
+            self.assertEqual(DEVELOPMENT.main(['app', '--lint']), 0)
+        self.assertEqual(component.call_args.args[0], 'app')
+        self.assertEqual(component.call_args.kwargs, {'lint': True})
+        with contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(DEVELOPMENT, 'component') as component:
+            with self.assertRaises(SystemExit) as error:
+                DEVELOPMENT.main(['app', '--lint', '--app-test', 'execution',
+                                  '--app-test-name', 'case'])
+            self.assertEqual(error.exception.code, 2)
+            component.assert_not_called()
+
     def test_focus_requires_app_and_both_nonempty_selectors_before_creating_scratch(self):
         for args in (['app', '--app-test', 'execution'],
                      ['app', '--app-test-name', 'case'],
