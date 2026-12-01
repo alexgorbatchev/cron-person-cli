@@ -17,7 +17,7 @@ import (
 func coverageFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"justfile", "scripts/check-coverage.sh", "go.mod", "go.sum", ".testcoverage.yml"} {
+	for _, name := range []string{"scripts/check-coverage.sh", "go.mod", "go.sum", ".testcoverage.yml"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -41,7 +41,9 @@ func TestValue(t *testing.T) {
    return
   }
   if os.Getenv("FIXTURE_IGNORE_TERM") == "1" { signal.Ignore(syscall.SIGTERM) }
-  data, err := json.Marshal(struct { PID int; Scratch string }{os.Getpid(), os.TempDir()})
+  scratch := os.Getenv("CRON_COVERAGE_DIRECTORY")
+  if scratch == "" || os.TempDir() == scratch { t.Fatal("coverage must preserve the system test temporary directory") }
+  data, err := json.Marshal(struct { PID int; Scratch string }{os.Getpid(), scratch})
   if err != nil { t.Fatal(err) }
   if err := os.WriteFile(ready, data, 0600); err != nil { t.Fatal(err) }
   for { if _, err := os.Stat(os.Getenv("FIXTURE_RELEASE")); err == nil { break }; time.Sleep(10 * time.Millisecond) }
@@ -82,7 +84,7 @@ func TestCoverageCleansAfterConsumers(t *testing.T) {
 			dir := coverageFixture(t)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, "just", "coverage")
+			cmd := exec.CommandContext(ctx, "bash", "scripts/check-coverage.sh")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "FIXTURE_MODE="+mode)
 			if mode == "timeout" {

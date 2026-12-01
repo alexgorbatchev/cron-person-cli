@@ -9,12 +9,16 @@ import (
 
 func TestCleanPreservesSessionScratch(t *testing.T) {
 	dir := t.TempDir()
-	data, err := os.ReadFile("justfile")
+	modules, err := filepath.Glob("rust/*/justfile")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "justfile"), data, 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range append(modules, "justfile", "rust/justfile", "web/justfile", "scripts/justfile") {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeCoverageFile(t, dir, name, string(data))
 	}
 	outputs := []string{"bin/app", "dist/archive", "coverage.out"}
 	for _, name := range append(outputs, ".tmp/another-session/keep") {

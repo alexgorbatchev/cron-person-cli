@@ -196,15 +196,17 @@ def write_or_check(path: Path, data: bytes, check: bool) -> None:
         path.write_bytes(data)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if the packaged inventory is missing or stale")
-    args = parser.parse_args()
+    parser.add_argument("--output", type=Path, default=ROOT / "rust/app/THIRD_PARTY_NOTICES.txt",
+                        help="write or check this inventory path")
+    args = parser.parse_args(argv)
     manifest = ROOT / "rust/app/Cargo.toml"
     try:
         report, blocks = inventory(metadata(manifest), ROOT, manifest.with_name("Cargo.lock"))
         data = render(report, blocks)
-        write_or_check(manifest.with_name("THIRD_PARTY_NOTICES.txt"), data, args.check)
+        write_or_check(args.output, data, args.check)
     except (NoticeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"Rust notice inventory failed: {error}", file=sys.stderr)
         return 1

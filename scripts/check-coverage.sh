@@ -87,8 +87,7 @@ USER_ID=$(id -u)
 PS_ENVIRONMENT=(eww -u "$USER_ID")
 if [[ $(uname -s) == Darwin ]]; then PS_ENVIRONMENT=(-Eww -x -U "$USER_ID"); fi
 
-export TMPDIR="$RUN_DIRECTORY"
-export GOTMPDIR="$RUN_DIRECTORY"
+export CRON_COVERAGE_DIRECTORY="$RUN_DIRECTORY"
 export CRON_COVERAGE_RUN_ID="$$"
 set -m
 go test -race -covermode=atomic -coverprofile="$RUN_DIRECTORY/coverage.out" -v ./... &

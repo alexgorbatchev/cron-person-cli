@@ -26,6 +26,8 @@ jobs:
           key: original-go-linux-${{ hashFiles('go.mod', 'go.sum') }}
           restore-keys: original-go-linux-
 
+      - uses: extractions/setup-just@v4
+
       - name: Select the pinned reference compiler
         id: compiler
         run: |
@@ -48,24 +50,25 @@ jobs:
 
       - name: Create invocation evidence directory
         id: evidence
-        run: mkdir -p "$GO_REFERENCE_EVIDENCE"
+        run: |
+          mkdir -p "$GO_REFERENCE_EVIDENCE" "$HOME/go/pkg/mod" "$HOME/.cache/go-build"
+          echo "REFERENCE_JUST=$(command -v just)" >> "$GITHUB_ENV"
 
       - name: Run original hygiene, build, vet and daemon compilation checks
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
         run: |
-          mkdir -p "$HOME/go/pkg/mod" "$HOME/.cache/go-build"
-          docker run --rm --init -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/root/.cache/go-build" -e GOTOOLCHAIN=local cron-person-go-reference:local bash -euc 'go mod tidy -diff; go build ./...; go vet ./...; go vet -tags daemon ./cmd/cron-person' 2>&1 | tee "$GO_REFERENCE_EVIDENCE/static.log"
+          docker run --rm --init --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/go-build" -v "$REFERENCE_JUST:/usr/local/bin/just:ro" -e HOME=/tmp -e GOCACHE=/go-build -e GOTOOLCHAIN=local cron-person-go-reference:local bash -euc 'go mod tidy -diff; go build ./...; go vet ./...; go vet -tags daemon ./cmd/cron-person' 2>&1 | tee "$GO_REFERENCE_EVIDENCE/static.log"
 
       - name: Run original Go tests with Bash, Fish and Zsh
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
-        run: docker run --rm --init -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/root/.cache/go-build" -e GOTOOLCHAIN=local cron-person-go-reference:local go test -v ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
+        run: docker run --rm --init --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/go-build" -v "$REFERENCE_JUST:/usr/local/bin/just:ro" -e HOME=/tmp -e GOCACHE=/go-build -e GOTOOLCHAIN=local cron-person-go-reference:local go test -v ./... 2>&1 | tee "$GO_REFERENCE_EVIDENCE/test.log"
 
       - name: Run original Go race and package coverage gate
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         shell: bash
-        run: docker run --rm --init -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/root/.cache/go-build" -e GOTOOLCHAIN=local cron-person-go-reference:local bash scripts/check-coverage.sh 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
+        run: docker run --rm --init --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -v "$HOME/go/pkg/mod:/go/pkg/mod" -v "$HOME/.cache/go-build:/go-build" -v "$REFERENCE_JUST:/usr/local/bin/just:ro" -e HOME=/tmp -e GOCACHE=/go-build -e GOTOOLCHAIN=local cron-person-go-reference:local bash scripts/check-coverage.sh 2>&1 | tee "$GO_REFERENCE_EVIDENCE/coverage.log"
 
       - name: Retain original Go validation results
         if: ${{ always() }}

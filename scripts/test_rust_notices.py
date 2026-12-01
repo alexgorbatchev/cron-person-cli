@@ -210,6 +210,24 @@ class NoticeTests(unittest.TestCase):
             with self.assertRaisesRegex(notices.NoticeError, "crate is absent from offline cache"):
                 notices.metadata(manifest)
 
+    def test_explicit_output_preserves_packaged_notice_and_checks_candidate(self):
+        candidate = self.repository / "candidate.txt"
+        packaged = self.repository / "rust/app/THIRD_PARTY_NOTICES.txt"
+        packaged.parent.mkdir(parents=True)
+        packaged.write_bytes(b"previous packaged notice")
+        document = self.document()
+        with mock.patch.object(notices, "ROOT", self.repository), \
+                mock.patch.object(notices, "metadata", return_value=document), \
+                mock.patch.object(notices, "inventory", return_value=(
+                    {"third_party_packages": [], "local_packages": [], "edges": []}, {})):
+            self.assertEqual(notices.main(["--output", str(candidate)]), 0)
+            self.assertTrue(candidate.read_bytes())
+            self.assertEqual(notices.main(["--output", str(candidate), "--check"]), 0)
+            candidate.write_bytes(b"stale")
+            self.assertEqual(notices.main(["--output", str(candidate), "--check"]), 1)
+            self.assertEqual(candidate.read_bytes(), b"stale")
+        self.assertEqual(packaged.read_bytes(), b"previous packaged notice")
+
 
 if __name__ == "__main__":
     unittest.main()

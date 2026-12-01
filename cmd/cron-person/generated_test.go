@@ -174,12 +174,7 @@ func TestGeneratedCronExecution(t *testing.T) {
 	})
 }
 
-func TestJustRunCrontabSyncProducesDurableExecutable(t *testing.T) {
-	justBin, err := exec.LookPath("just")
-	if err != nil {
-		t.Skip("just not installed")
-	}
-
+func TestOriginalRunCrontabSyncProducesDurableExecutable(t *testing.T) {
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -192,14 +187,6 @@ func TestJustRunCrontabSyncProducesDurableExecutable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	justfileBytes, err := os.ReadFile(filepath.Join(repoRoot, "justfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(workDir, "justfile"), justfileBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	crontabFile := filepath.Join(workDir, "crontab")
 	writeCLIFile(t, crontabFile, "")
 	statePath := filepath.Join(workDir, "state.json")
@@ -223,15 +210,21 @@ func TestJustRunCrontabSyncProducesDurableExecutable(t *testing.T) {
 		"GOSUMDB=off",
 	)
 
-	for _, recipeArgs := range [][]string{
-		{"run", "--store", statePath, "allow", projectDir},
-		{"run-ai", "--store", statePath, "crontab", "sync"},
+	wantBin := filepath.Join(workDir, "bin", "cron-person")
+	build := exec.Command("go", "build", "-o", wantBin, "./cmd/cron-person")
+	build.Dir, build.Env = workDir, env
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build original durable executable: %v: %s", err, out)
+	}
+	for _, args := range [][]string{
+		{"--store", statePath, "allow", projectDir},
+		{"--store", statePath, "crontab", "sync"},
 	} {
-		cmd := exec.Command(justBin, recipeArgs...)
+		cmd := exec.Command(wantBin, args...)
 		cmd.Dir = workDir
-		cmd.Env = env
+		cmd.Env = append(env, "AGENT=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("just %v failed: %v: %s", recipeArgs, err, out)
+			t.Fatalf("original %v failed: %v: %s", args, err, out)
 		}
 	}
 
@@ -253,7 +246,6 @@ func TestJustRunCrontabSyncProducesDurableExecutable(t *testing.T) {
 	if cronCmd == "" {
 		t.Fatalf("missing @hourly entry in crontab:\n%s", installed)
 	}
-	wantBin := filepath.Join(workDir, "bin", "cron-person")
 	if !strings.Contains(cronCmd, wantBin) {
 		t.Fatalf("expected crontab entry to reference durable binary %q, got: %s", wantBin, cronCmd)
 	}
@@ -263,7 +255,7 @@ func TestJustRunCrontabSyncProducesDurableExecutable(t *testing.T) {
 	runCmd.Dir = workDir
 	runCmd.Env = append(env, "SHELL=/bin/sh")
 	if out, err := runCmd.CombinedOutput(); err != nil {
-		t.Fatalf("executing synced crontab entry after just run exited failed: %v: %s", err, out)
+		t.Fatalf("executing synced crontab entry after its parent exited failed: %v: %s", err, out)
 	}
 
 	got, err := os.ReadFile(filepath.Join(projectDir, "result"))

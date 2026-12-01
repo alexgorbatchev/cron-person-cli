@@ -19,6 +19,9 @@ run-ai *args: build
 install:
     just scripts install
 
+clean:
+    rm -rf bin dist coverage.out
+
 dev-bootstrap dotfiles_dir=(env("HOME") / ".dotfiles"):
     just scripts dev-bootstrap {{ quote(dotfiles_dir) }}
 

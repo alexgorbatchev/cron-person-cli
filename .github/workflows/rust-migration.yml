@@ -11,7 +11,7 @@ on:
       development_scope:
         description: Full matrix, macOS application or remaining libraries, or qualified tool terminal capture
         type: choice
-        options: [all, execution-cancellation, development-libraries, history-pipe, replay-tool-ui, security]
+        options: [all, execution-cancellation, development-libraries, history-pipe, replay-tool-ui, security, original-go, notice-inventory]
         default: all
       development_units:
         description: JSON array of native development components
@@ -112,6 +112,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  original-go:
+    if: ${{ inputs.development_only && inputs.development_scope == 'original-go' }}
+    uses: ./.github/workflows/go-reference.yml
+  notice-inventory:
+    if: ${{ inputs.development_only && inputs.development_scope == 'notice-inventory' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
+          key: rust-notice-inventory-1.100.0-${{ hashFiles('rust/app/Cargo.lock') }}
+          restore-keys: native-release-v1-1.100.0-x86_64-unknown-linux-gnu-
+      - name: Restore the pinned metadata compiler and locked sources
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo fetch --locked --manifest-path rust/app/Cargo.toml
+      - name: Generate a reviewable inventory without changing packaged source
+        run: |
+          mkdir -p .state/notice-inventory
+          uv run --no-project python -B scripts/test_rust_notices.py
+          uv run --no-project python -B scripts/rust_notices.py --output .state/notice-inventory/THIRD_PARTY_NOTICES.txt
+          uv run --no-project python -B scripts/rust_notices.py --output .state/notice-inventory/THIRD_PARTY_NOTICES.txt --check
+          git diff --exit-code
+          sha256sum .state/notice-inventory/THIRD_PARTY_NOTICES.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-notice-inventory-${{ github.run_attempt }}
+          path: .state/notice-inventory/THIRD_PARTY_NOTICES.txt
+          if-no-files-found: error
+          retention-days: 14
   security:
     if: ${{ inputs.development_only && inputs.development_scope == 'security' }}
     uses: ./.github/workflows/rust-security.yml
