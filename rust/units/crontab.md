@@ -1,12 +1,20 @@
 ---
 created_on: 2026-11-25 09:26
-last_modified: 2026-11-28 11:29
+last_modified: 2026-11-30 22:05
 status: current
 ---
 
 # Independent crontab operations
 
-This ledger gives maintainers the implementation boundary, differential evidence and remaining work for the independent crontab operations. Removal, merging and Unix system-command reads/writes pass their unit gate. Store-dependent generation and updates are implemented in [crontab-sync-rs](crontab-sync.md), and native CLI wiring is exercised in the [application ledger](application-baseline.md). Windows process support and complete application acceptance remain open.
+This ledger gives maintainers the implementation boundary, differential evidence and remaining work for independent crontab operations. Native system-command execution is integrated on Unix and Windows. Store-dependent generation and updates are implemented in [crontab-sync-rs](crontab-sync.md); the [application ledger](application-baseline.md) records CLI integration. Actual project lift and default-build integration remain open.
+
+## Current acceptance
+
+The [complete Linux qualification](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46570733183) at `8542300` passes all twelve gates and 1,793 comparisons. Source accounting includes the complete called dependency closure: 3,779 Rust / 1,600 original Go effective lines, within the unchanged three-times-plus-fifty allowance. Earlier narrow-adapter size failures are superseded by verified dependency attribution, not a relaxed limit.
+
+Linux first-party implementation and adapter coverage is 372/389 lines (95.63%) and 50/51 functions (98.04%); native implementation is 288/303 lines (95.05%) and 40/41 functions (97.56%). Generated bindings and Windows-only code are outside this Linux measurement. The [native application matrix](https://github.com/alexgorbatchev/cron-person-cli/actions/runs/46585578293) at `c5dbbe5` passes strict Clippy, native tests and Windows system-crontab process routes on Linux, macOS and Windows, each x64 and ARM64. Persistent 556-case Cargo replay passes on all four POSIX hosts; Windows portable CLI suites pass separately. This supersedes the earlier Windows process gaps within that recorded scope. Actual lift/default cutover is not accepted.
+
+The following sections preserve earlier unit receipts and their historical platform limits. Their old counts and pending-work statements do not replace this current acceptance.
 
 ## Application exit-status integration
 
