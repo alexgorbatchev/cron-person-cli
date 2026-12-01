@@ -659,9 +659,8 @@ mod unix {
             }
             self.child.take().expect("owned child").wait_with_output()
         }
-    }
-    impl Drop for Process {
-        fn drop(&mut self) {
+
+        fn stop(&mut self) {
             if self.child.is_none() {
                 return;
             }
@@ -684,6 +683,11 @@ mod unix {
                 let _ = child.kill();
                 let _ = child.wait();
             }
+        }
+    }
+    impl Drop for Process {
+        fn drop(&mut self) {
+            self.stop();
         }
     }
 
@@ -833,7 +837,20 @@ mod unix {
                     task: task.clone(),
                     descendant: descendant.clone(),
                 };
-                wait_file(&ready)?;
+                eprintln!("waiting for cancellation fixture: native={native}, signal={signal}");
+                if let Err(error) = wait_file(&ready) {
+                    eprintln!(
+                        "readiness failed: native={native}, signal={signal}, recorder_status={:?}, task={:?}, descendant={:?}, history={:?}",
+                        child.child.as_mut().expect("owned child").try_wait(),
+                        fs::read(&task),
+                        fs::read(&descendant),
+                        f.runs()
+                    );
+                    child.stop();
+                    let output = child.child.take().expect("owned child").wait_with_output();
+                    eprintln!("recorder output after owned cleanup: {output:?}");
+                    return Err(error);
+                }
                 let id = child.child.as_ref().expect("owned child").id() as i32;
                 // SAFETY: this is the invocation-owned recorder, not the task group.
                 assert_eq!(unsafe { libc::kill(id, signal) }, 0);

@@ -1,0 +1,50 @@
+name: Focused native execution cancellation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cancellation:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0-x86_64-apple-darwin
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-development
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CRON_PERSON_TEST_GO_REFERENCE: ${{ github.workspace }}/.tmp/execution-go-reference
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/.rustup/toolchains/1.100.0-x86_64-apple-darwin
+            .cache/rust-development
+          key: rust-development-v1-1.100.0-x86_64-apple-darwin-${{ hashFiles('rust/**/Cargo.lock') }}
+      - name: Install pinned compiler
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - name: Build the fresh ordinary Go oracle
+        run: |
+          mkdir -p .tmp .state/execution-focused
+          go build -o "$CRON_PERSON_TEST_GO_REFERENCE" ./cmd/cron-person
+      - name: Exercise only descendant cancellation
+        run: |
+          set -o pipefail
+          cargo test --locked --manifest-path rust/app/Cargo.toml --target x86_64-apple-darwin --test execution unix::signals_cancel_and_finalize_the_recording_after_descendant_escalation -- --exact --nocapture 2>&1 | tee .state/execution-focused/cancellation.log
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: execution-focused
+          path: .state/execution-focused/
+          if-no-files-found: error
+          retention-days: 14
