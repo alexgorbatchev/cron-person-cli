@@ -16,3 +16,28 @@ condition = "AND"
 paths = ['''^rust/verify-release-rs/tests/review_boundaries\.inputs\.jsonl$''']
 regexTarget = "match"
 regexes = ['''raw_token["]:["]CWluc2lkZQl0b2tlbgk=["]''']
+
+[[allowlists]]
+description = "Managed Go dashboard public source hashes, independently matched to pinned source bytes"
+condition = "AND"
+paths = ['''^rust/dashboard-rs/recorded-from\.json$''']
+regexTarget = "match"
+regexes = [
+  '''setupapi_windows\.go": "72097fc028210a5700ede92673d155af6de97210292770bfb31363691dad07c4"''',
+  '''token\.go": "bc96536b4ca6e946a5094c3c60a085485cf6e25be1fc74914bdefcf4352f1516"''',
+  '''keygen\.go": "22e0c3202a8e15382d476820901a67052c27b5b26b615e47b6cdf18a31f37600"''',
+  '''auth\.go": "7bdcfa1d4d1b53fb8e1306bcf8712037ac870cc793685d243cab508ebe654bef"''',
+  '''key_agreement\.go": "3874cd45e07283547ae3ab6ba4a10893323210ba153906fe586ce0158ba45862"''',
+  '''key_schedule\.go": "561561d63d99794ca7e2cf91890dd60328a5140764465abe4bf040c544c2d037"''',
+  '''exp_runtimesecret_off\.go": "88926be0cf16a6a8a12bdaa5955208dc14a71b59e91f75de84f21ba6ef38c7aa"''',
+  '''eaccess\.go": "f81216e0796d54c28e4e33328c0c5b75fe98b7dab172ac30d35be304412c9b97"''',
+  '''faccessat_darwin\.go": "3765abe46d2ecac27a64d04578af9cb6f8c3a22c6d5a3935526253b825c155fa"''',
+  '''faccessat_syscall\.go": "60d3fb3116514098e471e948e845b77582d2e777859e3dde03cf73d65b99fe69"''',
+  '''psapi_windows\.go": "4c2c2ca7233d50c85c88b9035eab3fd50382a88724520fe18b4c9fe4f16be7aa"''',
+  '''key\.go": "226a71e70db92c0ba30bfb46c703366d25993957b01313c0953b64c20e9f4e1a"''',
+  '''secret\.go": "a9f057fc28b7bc748f689b54246b97eabaaec395cba732da721bc103be848c42"''',
+  '''secret_amd64\.s": "9b61f272835c56f61f26bd9b1e3f5f976c779dc5ada377cadb3742c68c34071e"''',
+  '''secret_arm64\.s": "12938eddaf0ef632af8ae3e3d4cab316f271b5845793f2a172259268613f1a17"''',
+  '''secret_asm\.go": "a946d8499d78b76ae8ebe3e7082c511602518501bddf924449ab8889c8c8276e"''',
+  '''secret_nosecret\.go": "61ff4c51b846dcd7f2742d43d366ae4ff77af5d68027182be92cfe1e19f826a3"''',
+]
