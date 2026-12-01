@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: Run network regressions, focused native checks or complete paired replay
+        description: Run selected regressions, focused native checks or complete paired replay
         type: choice
-        options: [network, contracts, focused, full]
+        options: [network, contracts, focused, boundaries, full]
         default: full
   workflow_call:
     inputs:

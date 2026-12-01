@@ -464,6 +464,17 @@ def focused_checks(run, cargo):
         run.check(name, cargo("test", "--locked", "--offline", "--all-features", *args), 900)
 
 
+def boundary_checks(run, cargo):
+    """Compile new private and real-I/O tests before another full acceptance run."""
+    for name, args in (
+        ("boundary-unit-tests", ("--lib",)),
+        ("boundary-io-tests", ("--test", "io_boundaries")),
+    ):
+        run.check(name, cargo("test", "--locked", "--offline", "--all-features", *args), 900)
+    run.check("boundary-timezone-tests", ["cargo", "test", "--manifest-path",
+              str(ROOT / "rust/go-timezone-rs/Cargo.toml"), "--locked", "--offline", "--lib"], 900)
+
+
 def qualify(evidence, *, phase="full", target=None, run=None):
     if run is None:
         run = Run(evidence, target)
@@ -512,6 +523,9 @@ def qualify(evidence, *, phase="full", target=None, run=None):
                   "--all-features", "--", "-D", "warnings"), 900)
         if phase == "focused":
             focused_checks(run, cargo)
+            return run.failures
+        if phase == "boundaries":
+            boundary_checks(run, cargo)
             return run.failures
         built = run.check("candidate-binaries", cargo("build", "--locked", "--offline", "--all-features",
                           "--bins", "--message-format=json"), 1200)
@@ -573,7 +587,7 @@ def require_lock(expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--phase", choices=("focused", "network", "contracts", "full"), default="full")
+    parser.add_argument("--phase", choices=("focused", "network", "contracts", "boundaries", "full"), default="full")
     parser.add_argument("--target", choices=TARGETS, default=None)
     options = parser.parse_args()
     def cancel(number, _frame):

@@ -48,6 +48,9 @@ class ReplayContracts(unittest.TestCase):
     def test_contract_retry_selects_only_failed_native_target_and_is_not_full_acceptance(self):
         self.assert_target_phase("contracts", "contracts")
 
+    def test_boundary_retry_runs_tests_without_claiming_full_acceptance(self):
+        self.assert_target_phase("boundaries", None)
+
     def assert_target_phase(self, phase, target):
         with tempfile.TemporaryDirectory(prefix="verifier-network-phase-test-") as temporary:
             directory = Path(temporary)
@@ -66,10 +69,14 @@ class ReplayContracts(unittest.TestCase):
                     controller, "require_lock"), mock.patch.object(controller, "require_sources"):
                 self.assertEqual(controller.qualify(directory, phase=phase), [])
             cargo_checks = [call for call in run.check.call_args_list if call.args[1][0] == "cargo"]
-            self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", f"focused-{phase}-tests"])
-            self.assertEqual(cargo_checks[-1], mock.call(
-                f"focused-{phase}-tests", ["cargo", "test", "--manifest-path", str(controller.MANIFEST),
-                                          "--locked", "--offline", "--all-features", "--test", target], 900))
+            if phase == "boundaries":
+                self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", "format",
+                    "strict-clippy", "boundary-unit-tests", "boundary-io-tests", "boundary-timezone-tests"])
+            else:
+                self.assertEqual([call.args[0] for call in cargo_checks], ["fetch-locked-rust", f"focused-{phase}-tests"])
+                self.assertEqual(cargo_checks[-1], mock.call(
+                    f"focused-{phase}-tests", ["cargo", "test", "--manifest-path", str(controller.MANIFEST),
+                                              "--locked", "--offline", "--all-features", "--test", target], 900))
             result = json.loads((directory / "result.json").read_text())
             self.assertEqual(result["phase"], phase)
             self.assertFalse(result["full_replay"])
@@ -83,6 +90,18 @@ class ReplayContracts(unittest.TestCase):
                                                "--all-features", "--lib"], 900),
             mock.call("focused-network-tests", ["cargo", "test", "--locked", "--offline",
                                                "--all-features", "--test", "network_contracts"], 900),
+        ])
+
+    def test_boundary_checks_run_private_io_and_actual_timezone_tests(self):
+        run = mock.Mock()
+        controller.boundary_checks(run, lambda *args: ["cargo", *args])
+        self.assertEqual(run.check.call_args_list, [
+            mock.call("boundary-unit-tests", ["cargo", "test", "--locked", "--offline",
+                                             "--all-features", "--lib"], 900),
+            mock.call("boundary-io-tests", ["cargo", "test", "--locked", "--offline",
+                                           "--all-features", "--test", "io_boundaries"], 900),
+            mock.call("boundary-timezone-tests", ["cargo", "test", "--manifest-path",
+                str(ROOT / "rust/go-timezone-rs/Cargo.toml"), "--locked", "--offline", "--lib"], 900),
         ])
 
     def test_all_corpora_require_the_same_valid_captured_timezone_identity(self):

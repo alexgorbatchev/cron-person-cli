@@ -302,6 +302,152 @@ pub fn local() -> &'static Location {
 mod tests {
     use super::*;
 
+    fn instant(year: i32, month: u32, day: u32, hour: u32) -> i64 {
+        chrono::NaiveDate::from_ymd_opt(year, month, day)
+            .unwrap()
+            .and_hms_opt(hour, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp()
+    }
+
+    #[test]
+    fn posix_rules_observe_exact_transition_seconds_and_hemispheres() {
+        let start = instant(2024, 3, 10, 7);
+        let end = instant(2024, 11, 3, 6);
+        for rule in [b"EST5EDT".as_slice(), b"EST5EDT4,M3.2.0/2,M11.1.0/2"] {
+            for (time, name, offset, dst) in [
+                (start - 1, b"EST".as_slice(), -18000, false),
+                (start, b"EDT", -14400, true),
+                (end - 1, b"EDT", -14400, true),
+                (end, b"EST", -18000, false),
+            ] {
+                let (zone, lower, upper) = posix::lookup(rule, 0, time).unwrap();
+                assert_eq!(
+                    (zone.name.bytes(), zone.offset, zone.dst),
+                    (name, offset, dst)
+                );
+                assert!(lower <= time && time < upper);
+            }
+        }
+        for (month, name, offset) in [(1, b"AEDT".as_slice(), 39600), (7, b"AEST", 36000)] {
+            let (zone, lower, upper) = posix::lookup(
+                b"AEST-10AEDT-11,M10.1.0,M4.1.0/3",
+                0,
+                instant(2024, month, 15, 0),
+            )
+            .unwrap();
+            assert_eq!((zone.name.bytes(), zone.offset), (name, offset));
+            assert!(lower < upper);
+        }
+    }
+
+    #[test]
+    fn posix_julian_day_last_week_and_extended_offsets_are_distinct() {
+        let leap_day = instant(2024, 2, 29, 0);
+        // J60 skips leap day, whereas day 59 counts it.
+        assert!(
+            !posix::lookup(b"STD0DST,J60/0,J300/0", 0, leap_day)
+                .unwrap()
+                .0
+                .dst
+        );
+        assert!(
+            posix::lookup(b"STD0DST,59/0,300/0", 0, leap_day)
+                .unwrap()
+                .0
+                .dst
+        );
+        let last_sunday = instant(2024, 3, 31, 0);
+        assert!(
+            !posix::lookup(b"STD0DST,M3.5.0/0,M10.5.0/0", 0, last_sunday - 1)
+                .unwrap()
+                .0
+                .dst
+        );
+        assert!(
+            posix::lookup(b"STD0DST,M3.5.0/0,M10.5.0/0", 0, last_sunday)
+                .unwrap()
+                .0
+                .dst
+        );
+        let (zone, lower, upper) = posix::lookup(b"<+054530>-5:45:30", -123, 0).unwrap();
+        assert_eq!(zone.name.bytes(), b"+054530");
+        assert_eq!((zone.offset, lower, upper), (20730, -123, i64::MAX));
+        assert_eq!(posix::lookup(b"STD+1:02:03", 0, 0).unwrap().0.offset, -3723);
+        assert!(posix::lookup(b"STD0DST1;J60/-2,J300/+3:30", 0, leap_day).is_some());
+    }
+
+    #[test]
+    fn malformed_posix_rules_fail_without_accepting_a_valid_prefix() {
+        for rule in [
+            "",
+            "AB0",
+            "<missing0",
+            "STD",
+            "STD169",
+            "STD1:60",
+            "STD1:2:60",
+            "STD0XY",
+            "STD0DST0!",
+            "STD0DST,M0.1.0,M11.1.0",
+            "STD0DST,M3-2.0,M11.1.0",
+            "STD0DST,M3.0.0,M11.1.0",
+            "STD0DST,M3.2-0,M11.1.0",
+            "STD0DST,M3.2.7,M11.1.0",
+            "STD0DST,J0,J300",
+            "STD0DST,366,300",
+            "STD0DST,60;300",
+            "STD0DST,60,300trailing",
+            "STD0DST,M3.2.0/,M11.1.0",
+        ] {
+            assert!(posix::lookup(rule.as_bytes(), 0, 0).is_none(), "{rule}");
+        }
+        assert!(posix::lookup(b"STD0DST", 0, i64::MAX).is_none());
+    }
+
+    #[test]
+    fn prehistory_selection_and_cache_use_the_same_transition_intervals() {
+        let zone = |name: &'static [u8], offset, dst| Zone {
+            name: name.into(),
+            offset,
+            dst,
+        };
+        let mut location = Location {
+            zones: vec![
+                zone(b"unused", 1, false),
+                zone(b"standard", 2, false),
+                zone(b"summer", 3, true),
+            ],
+            transitions: vec![
+                Transition {
+                    when: 100,
+                    index: 2,
+                },
+                Transition {
+                    when: 200,
+                    index: 1,
+                },
+            ],
+            extension: Vec::new(),
+            cache: None,
+        };
+        // A never-used type zero wins before the first transition.
+        assert_eq!(location.lookup(99).abbreviation(), b"unused");
+        location.transitions.push(Transition {
+            when: 300,
+            index: 0,
+        });
+        assert_eq!(location.lookup(99).abbreviation(), b"standard");
+        location.initialize_cache(150);
+        for (time, expected) in [(99, 2), (100, 3), (199, 3), (200, 2), (299, 2), (300, 1)] {
+            assert_eq!(location.lookup(time).offset_seconds(), expected);
+        }
+        location.zones.iter_mut().for_each(|zone| zone.dst = true);
+        assert_eq!(location.first(), 0);
+        assert_eq!(Location::utc().lookup(i64::MIN).abbreviation(), b"UTC");
+    }
+
     #[test]
     fn rejected_counts_do_not_allocate_tables_and_names_share_storage() {
         let mut bytes = b"TZif\0".to_vec();

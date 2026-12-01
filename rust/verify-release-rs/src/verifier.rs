@@ -910,6 +910,10 @@ fn time_string(time: OffsetDateTime, raw: Option<&[u8]>) -> Diagnostic {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/verifier.rs"]
+mod boundary_tests;
+
+#[cfg(test)]
 mod response_contracts {
     use super::*;
     fn runs(text: &str) -> Result<Runs, Diagnostic> {

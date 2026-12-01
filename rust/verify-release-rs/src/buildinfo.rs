@@ -676,3 +676,7 @@ fn quote_byte(byte: u8) -> String {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/support/buildinfo.rs"]
+mod boundary_tests;

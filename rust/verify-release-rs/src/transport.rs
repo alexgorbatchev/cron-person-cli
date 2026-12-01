@@ -1864,6 +1864,10 @@ impl Read for BodyReader {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/transport.rs"]
+mod recovery_tests;
+
+#[cfg(test)]
 mod socket_diagnostics {
     use super::*;
 

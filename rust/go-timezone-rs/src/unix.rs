@@ -159,3 +159,7 @@ fn load_with(tz: Option<&OsStr>, goroot: Option<OsString>) -> Option<Location> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/support/unix.rs"]
+mod tests;
