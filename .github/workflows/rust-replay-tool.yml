@@ -59,7 +59,7 @@ jobs:
         if: ${{ inputs.managed_reference }}
         working-directory: .tmp/replay-tool-source
         run: |
-          echo '93faafb73584e5eac9fe7b89ce9e5d116b2838f63cb935948c74010757cb3603  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
+          echo '742a44e6fb6b6d1e274f9a097e2222e4a7496885081c1decfa8e5a631f2e8473  rust/tooling/managed-reference.patch' | (cd "$GITHUB_WORKSPACE" && sha256sum --check)
           git apply --check "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
           git apply "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
 

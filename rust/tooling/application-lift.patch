@@ -1,3 +1,297 @@
+diff --git a/directory/skills/rust-anything/whole-app.md b/directory/skills/rust-anything/whole-app.md
+--- a/directory/skills/rust-anything/whole-app.md
++++ b/directory/skills/rust-anything/whole-app.md
+@@ -218,6 +218,40 @@
+ and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
+ release are yours), then report them to the user.
+ 
++For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
++schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
++(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
++Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
++preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
++and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
++without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
++dependency feature selections. Staged unit gates publish bindings before library replay. Both
++standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
++including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
++and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
++data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
++staged builds. Conditional/nested path attributes, computed includes and include aliases are
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
++rediscover current inputs, including files introduced during checks. C/Python binding builds select and
++publish current Cargo JSON artifacts, retaining configured target directories and rejecting
++missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
++configuration is preserved in the stage; path/patch/replace/source overrides
++and unsupported inherited/environment channels fail before checks. Cargo commands run from the
++staged crate and revalidate configuration. Every gate above remains required; do not treat opting
++in as a successful lift or cutover.
++
+ ## 7. Prove the app, then cut over
+ 
+ `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
+diff --git a/docs/application-dispatch.md b/docs/application-dispatch.md
+new file mode 100644
+--- /dev/null
++++ b/docs/application-dispatch.md
+@@ -0,0 +1,156 @@
++---
++created_on: 2026-11-30 09:42
++last_modified: 2026-11-30 11:25
++status: current
++---
++
++# Application-owned dispatch during lift
++
++This contract is for maintainers whose Rust front door already owns nested CLI routing or glue
++with signatures the flat command generator cannot represent. It is an explicit CLI-only opt-in;
++without the file below, the generated dispatcher remains the default. The contract describes
++the source implementation, not qualification of a packaged or installed tool.
++
++## Final source variants
++
++Place `rust-anything-dispatch.json` in `rust/app`:
++
++```json
++{
++  "schema": "rust-anything/application-dispatch@1",
++  "files": [
++    {"source": "lift/main.rs", "destination": "src/main.rs"},
++    {"source": "lift/units.rs", "destination": "src/units/mod.rs"},
++    {"source": "lift/history.rs", "destination": "src/units/history.rs"}
++  ]
++}
++```
++
++Both fields at the root and both fields in every mapping are required. Unknown fields, other
++schema versions, duplicate destinations and HTTP or library front doors fail validation. Every
++path is a normalized, relative, forward-slash `.rs` path: source files under `lift/`, destination
++files under `src/`. Empty, `.` and `..` components, backslashes, colons and symlinks are rejected. Both
++files must already exist within the app. The mappings must include `src/main.rs` and
++`src/units/mod.rs`; `src/original.rs` cannot be a destination.
++
++Write the final variants with the same routing and behavior as the running front door, removing
++its original-process branches, fallback reporter and unit kill switches. Add mappings for any
++glue that needs this conversion. Lift installs these exact bytes in its staged copy and retains
++unmapped application sources. It does not infer a nested route from the flat command catalog or
++invent replacement handlers. Existing formatting, Clippy and test checks still apply.
++
++With this opt-in, `app wire` verifies an already registered unit rather than generating code.
++The unit must have exactly one matching registration and direct path dependency; package aliases
++are supported. The selected crate, registered path and dependency path must resolve to the same
++crate. Explicit commands must equal the existing registration; `--route` is unsupported. Wiring
++does not change Cargo declarations, routing, glue or unit registrations. Its ordinary gate and
++optional build/replay checks still run unless their existing options disable them.
++
++## Dependency staging
++
++Lift starts from the application manifest and all registered unit manifests. It stages their
++full transitive path closure from normal, development, build and target-specific dependencies,
++including optional edges. Relative paths must resolve to crates within `rust/`; missing,
++absolute or external paths, Cargo patch/replace overrides and workspace inheritance or member
++workspaces are unsupported. Symlinked staged inputs are rejected rather than silently omitted.
++
++Dependency declarations retain package aliases, versions, `default-features`, `features` and
++`optional`. Generated wiring also updates only the dependency path; it preserves existing
++feature selections. Unregistered native libraries in the closure retain their native library
++entry points and build scripts. Generated bridge crates undergo the existing binding removal.
++
++Cargo configuration is also an input. Lift validates the caller's configuration ancestry, every
++staged crate's ancestry, Cargo home (including `CARGO_HOME`) and the inherited environment before
++running checks. Legacy `.cargo/config` takes precedence over `.cargo/config.toml`, as in Cargo.
++Supported inherited settings are merged into the stage with scalar precedence and array append
++order; crate-local files retain their relative location and original bytes. Supported settings
++include jobs, profiles, ordinary compiler flags, standard target triples, cache/output paths,
++single executable tools, networking/registry settings and ordinary environment values. Relative
++environment inputs (`relative = true`) must exist within the staged crate closure; inherited
++ones are remapped to that copy. Inherited and environment output/cache paths retain their
++original destination; crate-local relative settings retain their relationship to that crate.
++Global
++Cargo-home settings remain in place and are validated again for each staged command.
++
++Config `paths`, `patch`, `replace`, `source`, `include`, unstable settings, unknown build/target
++settings, build-script overrides, custom target JSON, tool command arrays/arguments and flags
++that inject extern/search/sysroot/response-file inputs are unsupported. Environment override
++channels for these settings and config environment entries that change Cargo/Rust configuration
++are rejected, as are aliases for required commands and custom target search paths. Relative
++inputs in global or staging-parent config, absolute project-local tools,
++ambiguous caller-local config and unrelated config above the staging directory also fail
++explicitly. A plain Cargo invocation outside a marked lift stage retains its existing defaults.
++Staged build, gate, binding and target-check commands run from their staged crate and revalidate
++configuration before execution; `--manifest-path` alone does not define Cargo's discovery root.
++C and Python binding builds select their current shared-library artifacts from Cargo's
++compiler-artifact JSON, matching the manifest and library target. Configured standard targets,
++including an explicit host triple, retain their target-specific output directories. C publishes
++only the current reported libraries into the existing loader location; Python installs the
++reported extension. Missing or ambiguous artifacts fail, even if a stale host library exists.
++Library conversion removes only the tool's exact generated Python-linker config, preserving
++user settings. These checks do not sandbox trusted compilers, runners, build scripts or programs.
++
++## Acceptance and failure
++
++All build inputs, gate reports and replay reports use the staged copy; ordinary toolchain caches
++retain their existing behavior. Before conversion,
++registered units and dependencies run their ordinary gates, publishing staged binding artifacts
++before a C library replay needs them. The staged front door must then pass the recorded corpus,
++report zero fallbacks and contain at least one executable case. Native crates
++without a bridge manifest run the Rust checks and a port check when applicable. A staged bridge
++manifest temporarily resolves the original recording inputs from their existing source root;
++the original manifest bytes are restored before conversion. This is trusted-tool execution, not
++a sandbox for arbitrary build scripts or reference programs.
++
++Before checks, the source inventory validates declared Cargo library/binary/test/example/bench
++paths and build scripts. Custom roots outside `src/` and crates without `src/` are supported;
++missing, absolute, external, excluded-cache or non-Rust declared roots fail. Every `.rs` file
++throughout each copied first-party crate enters the inventory, including parent-directory
++modules loaded by nested targets with `#[path = "../support.rs"]`. The inventory recursively
++follows top-level literal `#[path]` modules and literal `include!` inputs regardless of extension,
++including `.inc` and extensionless files. Paths resolve relative to the containing source file;
++every input must be an existing, readable regular file within the same copied crate. Only the
++copied crate's `target`, `.git` and `.rust-anything` trees are excluded. Missing/unreadable sources,
++symlinks and referenced excluded/external inputs fail before staged builds.
++
++Nested/inline and conditional path attributes (including `cfg_attr(..., path = ...)`), computed
++`include!` paths and include macro imports/aliases are unsupported and fail explicitly. Macro
++support is limited to inspected `macro_rules!` arms: `ty`, `expr`, `expr_2021` and `literal`
++captures are opaque; transparent `ident` captures require field, comma-delimited type/atom,
++bound or fixed function-path positions, and `tt` captures require field/index positions or a
++literal method's sole argument. This accepts both complete generated Python conversion/number
++templates, including their nested repetitions. Repetitions support no separator, comma or
++semicolon, and are inspected independently of expression parentheses. Other capture kinds/uses,
++unbound captures, nested/generated macro definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (`$loader!`, including qualified/repeated forms), punctuation/keyword
++splices (`include $bang`, `$hash [path=...]`, `#$attr`, `$keyword std::include as load`),
++attributes and imports fail before selecting inputs. Literal selectors cannot acquire punctuation
++from a repetition either. This is a fail-closed lexical subset, without macro expansion; valid
++macros outside that subset are unsupported. Literal `$` contents in comments
++or string/character literals are not metavariables. Fixed macros with literal inputs remain
++inventoried, including inputs following ordinary conversion macros. The inventory does not
++evaluate cfgs or macro expressions. Literal paths support raw strings and
++cooked JSON-compatible escapes, excluding Unicode escapes; other escape forms fail with guidance
++to use literal UTF-8 or a raw string. Comments and string/character literal contents cannot
++create source references. `include_str!` and `include_bytes!` do not promote embedded data into
++Rust source; the conservative whole-crate `.rs` scan still applies independently.
++
++Both standalone scans and the unsafe gate consume this shared inventory. After conversion,
++these Rust sources are checked for original dispatch, fallback logging, kill switches and
++generated stubs. The conservative text scans include comments and strings; the existing
++`// SAFETY:` policy is unchanged. Formatting, Clippy, unit, application, target, asset and replay
++checks remain required. A CLI must pass a nonempty replay with no fallback reporter. The second
++standalone scan rebuilds the inventory after checks, reading current manifests and new files
++written by tests or build scripts. The standalone binary runs from a stage containing no
++original application tree. This inventory is conservative copied-source coverage, not a
++sandbox for generated external inputs or trusted build programs.
++
++A failed acceptance check retains the stage for inspection and leaves repository sources and
++the existing replay report unchanged. An operational error reports the retained stage path.
++Only after all required checks pass does lift copy the checked sources, report and the exact
++checked binary back. It does not rebuild a different binary after copying sources. Copy-back
++I/O errors are reported; this is not an atomic multi-directory filesystem transaction.
++
++Target warnings, skipped targets and asset warnings retain their existing meanings and must be
++resolved under the application's release policy. This contract does not waive native-platform,
++parity, coverage, performance, interface, packaging or cutover acceptance.
+diff --git a/plugin/skills/rust-anything/whole-app.md b/plugin/skills/rust-anything/whole-app.md
+--- a/plugin/skills/rust-anything/whole-app.md
++++ b/plugin/skills/rust-anything/whole-app.md
+@@ -218,6 +218,40 @@
+ and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
+ release are yours), then report them to the user.
+ 
++For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
++schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
++(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
++Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
++preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
++and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
++without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
++dependency feature selections. Staged unit gates publish bindings before library replay. Both
++standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
++including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
++and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
++data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
++staged builds. Conditional/nested path attributes, computed includes and include aliases are
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
++rediscover current inputs, including files introduced during checks. C/Python binding builds select and
++publish current Cargo JSON artifacts, retaining configured target directories and rejecting
++missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
++configuration is preserved in the stage; path/patch/replace/source overrides
++and unsupported inherited/environment channels fail before checks. Cargo commands run from the
++staged crate and revalidate configuration. Every gate above remains required; do not treat opting
++in as a successful lift or cutover.
++
+ ## 7. Prove the app, then cut over
+ 
+ `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
+diff --git a/skills/rust-anything/whole-app.md b/skills/rust-anything/whole-app.md
+--- a/skills/rust-anything/whole-app.md
++++ b/skills/rust-anything/whole-app.md
+@@ -218,6 +218,40 @@
+ and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
+ release are yours), then report them to the user.
+ 
++For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
++schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
++(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
++Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
++preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
++and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
++without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
++dependency feature selections. Staged unit gates publish bindings before library replay. Both
++standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
++including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
++and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
++data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
++staged builds. Conditional/nested path attributes, computed includes and include aliases are
++unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
++ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
++bound or fixed function-path positions; tt captures in field/index positions or a literal method's
++sole argument. Both complete generated Python conversion/number templates retain their ordinary
++type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
++or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
++unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
++Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
++assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
++transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
++from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
++unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
++are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
++rediscover current inputs, including files introduced during checks. C/Python binding builds select and
++publish current Cargo JSON artifacts, retaining configured target directories and rejecting
++missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
++configuration is preserved in the stage; path/patch/replace/source overrides
++and unsupported inherited/environment channels fail before checks. Cargo commands run from the
++staged crate and revalidate configuration. Every gate above remains required; do not treat opting
++in as a successful lift or cutover.
++
+ ## 7. Prove the app, then cut over
+ 
+ `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
+diff --git a/src/front_door.rs b/src/front_door.rs
 --- a/src/front_door.rs
 +++ b/src/front_door.rs
 @@ -108,6 +108,144 @@
@@ -442,20 +736,629 @@
  
      fn case(args: &[&str], ok: bool) -> (Vec<String>, bool) {
          (args.iter().map(|a| a.to_string()).collect(), ok)
+diff --git a/src/gate.rs b/src/gate.rs
+--- a/src/gate.rs
++++ b/src/gate.rs
+@@ -4,7 +4,6 @@
+ //! ported, the built module exposes the original API, and the recorded behavior replays cleanly.
+ 
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
+ 
+ use anyhow::Result;
+ use serde::Serialize;
+@@ -428,7 +427,7 @@
+             detail: "warning: no Cargo.lock yet; keep the one the build writes, so builds are reproducible".into(),
+         });
+     }
+-    let mut cmd = Command::new("cargo");
++    let mut cmd = crate::lift::cargo::command(crate_dir).ok()?;
+     cmd.args([
+         "metadata",
+         "--locked",
+@@ -479,7 +478,7 @@
+         if !crate::setup::on_path(tool) {
+             continue;
+         }
+-        let mut cmd = Command::new("cargo");
++        let mut cmd = crate::lift::cargo::command(crate_dir).ok()?;
+         cmd.args(&args);
+         let out = crate::process::output(&mut cmd, crate::process::BUILD).ok()?;
+         let text = format!(
+@@ -508,7 +507,10 @@
+ /// cargo test, and `unsafe` only with a `// SAFETY:` comment.
+ pub fn rust_checks(crate_dir: &Path, target_dir: &Path) -> Vec<Check> {
+     let cargo = |args: &[&str]| -> (bool, String) {
+-        let mut cmd = Command::new("cargo");
++        let mut cmd = match crate::lift::cargo::command(crate_dir) {
++            Ok(cmd) => cmd,
++            Err(error) => return (false, format!("{error:#}")),
++        };
+         cmd.args(args)
+             .arg("--manifest-path")
+             .arg(crate_dir.join("Cargo.toml"))
+@@ -536,7 +538,17 @@
+         },
+     });
+ 
+-    let mut clippy = Command::new("cargo");
++    let mut clippy = match crate::lift::cargo::command(crate_dir) {
++        Ok(cmd) => cmd,
++        Err(error) => {
++            return vec![Check {
++                fix: None,
++                name: "Cargo configuration",
++                passed: false,
++                detail: format!("{error:#}"),
++            }];
++        }
++    };
+     clippy
+         .args(["clippy", "--all-targets", "--manifest-path"])
+         .arg(crate_dir.join("Cargo.toml"))
+@@ -564,8 +576,24 @@
+         detail: if ok { "passed".into() } else { out },
+     });
+ 
+-    let (unexplained, explained) = unsafe_blocks(&crate_dir.join("src"));
+-    checks.push(Check {
++    checks.push(unsafe_check(crate_dir));
++
++    checks
++}
++
++fn unsafe_check(crate_dir: &Path) -> Check {
++    let (unexplained, explained) = match unsafe_blocks(crate_dir) {
++        Ok(counts) => counts,
++        Err(error) => {
++            return Check {
++                fix: None,
++                name: "unsafe",
++                passed: false,
++                detail: format!("cannot inventory Rust sources: {error:#}"),
++            };
++        }
++    };
++    Check {
+         fix: None,
+         name: "unsafe",
+         passed: unexplained.is_empty(),
+@@ -577,9 +605,7 @@
+                 unexplained.join(", ")
+             )
+         },
+-    });
+-
+-    checks
++    }
+ }
+ 
+ /// No function in `src/port.rs` is still `unimplemented!`.
+@@ -626,47 +652,33 @@
+ }
+ 
+ /// `unsafe` uses in Rust sources, split into those without and with a `// SAFETY:` comment just above.
+-fn unsafe_blocks(src: &Path) -> (Vec<String>, usize) {
++fn unsafe_blocks(crate_dir: &Path) -> Result<(Vec<String>, usize)> {
+     let mut unexplained = Vec::new();
+     let mut explained = 0;
+-    let mut stack = vec![src.to_path_buf()];
+-    while let Some(dir) = stack.pop() {
+-        let Ok(entries) = std::fs::read_dir(&dir) else {
+-            continue;
+-        };
+-        for entry in entries.flatten() {
+-            let path = entry.path();
+-            if path.is_dir() {
+-                stack.push(path);
++    for source in crate::lift::sources::inventory(&[crate_dir.to_path_buf()])? {
++        let path = source.path;
++        let lines: Vec<&str> = source.text.lines().collect();
++        for (i, line) in lines.iter().enumerate() {
++            let code = line.split("//").next().unwrap_or("");
++            let uses_unsafe = code
++                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
++                .any(|word| word == "unsafe");
++            if !uses_unsafe {
+                 continue;
+             }
+-            if path.extension().is_none_or(|e| e != "rs") {
+-                continue;
+-            }
+-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+-            let lines: Vec<&str> = text.lines().collect();
+-            for (i, line) in lines.iter().enumerate() {
+-                let code = line.split("//").next().unwrap_or("");
+-                let uses_unsafe = code
+-                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+-                    .any(|word| word == "unsafe");
+-                if !uses_unsafe {
+-                    continue;
+-                }
+-                let has_safety = lines[..i]
+-                    .iter()
+-                    .rev()
+-                    .take_while(|l| l.trim_start().starts_with("//"))
+-                    .any(|l| l.contains("SAFETY:"));
+-                if has_safety {
+-                    explained += 1;
+-                } else {
+-                    unexplained.push(format!("{}:{}", path.display(), i + 1));
+-                }
+-            }
+-        }
+-    }
+-    (unexplained, explained)
++            let has_safety = lines[..i]
++                .iter()
++                .rev()
++                .take_while(|l| l.trim_start().starts_with("//"))
++                .any(|l| l.contains("SAFETY:"));
++            if has_safety {
++                explained += 1;
++            } else {
++                unexplained.push(format!("{}:{}", path.display(), i + 1));
++            }
++        }
++    }
++    Ok((unexplained, explained))
+ }
+ 
+ fn last_lines(text: &str, n: usize) -> String {
+@@ -677,6 +689,91 @@
+ #[cfg(test)]
+ mod tests {
+     use super::{Check, fix_for, stubs, unsafe_blocks};
++
++    #[test]
++    fn unsafe_gate_refuses_all_punctuation_forwarding_review_probes() {
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let stage = Cleanup(crate::app::temp_dir("gate-punctuation").unwrap());
++        let dir = stage.0.join("crate");
++        std::fs::create_dir_all(dir.join("native")).unwrap();
++        std::fs::create_dir_all(stage.0.join("sibling")).unwrap();
++        std::fs::write(
++            dir.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(dir.join("native/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
++        std::fs::write(dir.join("native/pynum.rs"), crate::codegen_py::PYNUM_RS).unwrap();
++        std::fs::write(dir.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
++        assert!(super::unsafe_check(&dir).passed);
++        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); unsafe { p.read() } }\n";
++        std::fs::write(dir.join("support.inc"), payload).unwrap();
++        std::fs::write(stage.0.join("sibling/support.inc"), payload).unwrap();
++        for (name, source) in crate::lift::sources::forwarded_punctuation_probes() {
++            assert!(!source.contains("unsafe"));
++            std::fs::write(dir.join("native/lib.rs"), source).unwrap();
++            let check = super::unsafe_check(&dir);
++            assert!(
++                !check.passed
++                    && check.detail.contains("cannot inventory Rust sources")
++                    && check.detail.contains("unresolved Rust macro metavariable"),
++                "{name}: {check:?}"
++            );
++        }
++        std::fs::write(dir.join("native/lib.rs"), "include!(\"../support.inc\");\n").unwrap();
++        let check = super::unsafe_check(&dir);
++        assert!(
++            !check.passed
++                && check.detail.contains("support.inc")
++                && !check.detail.contains("cannot inventory"),
++            "{check:?}"
++        );
++    }
++
++    #[test]
++    fn unsafe_gate_accepts_conversion_macros_and_still_checks_literal_inputs() {
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("gate-pyconv-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("src")).unwrap();
++        std::fs::write(
++            root.0.join("Cargo.toml"),
++            "[package]\nname='pyconv'\n[lib]\npath='src/pyconv.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(root.0.join("src/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
++        let check = super::unsafe_check(&root.0);
++        assert!(check.passed, "{}", check.detail);
++        std::fs::write(
++            root.0.join("src/pyconv.rs"),
++            format!(
++                "{}\ninclude!(\"../support.inc\");\n",
++                crate::codegen_py::PYCONV_RS
++            ),
++        )
++        .unwrap();
++        std::fs::write(root.0.join("support.inc"), "unsafe { hidden() };\n").unwrap();
++        let check = super::unsafe_check(&root.0);
++        assert!(
++            !check.passed && check.detail.contains("support.inc"),
++            "{}",
++            check.detail
++        );
++        assert!(
++            check
++                .detail
++                .starts_with("unsafe without a `// SAFETY:` comment:")
++        );
++    }
+ 
+     #[test]
+     fn counts_every_kind_of_stub() {
+@@ -715,15 +812,132 @@
+         let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
+         std::fs::create_dir_all(&dir).unwrap();
+         std::fs::write(
++            dir.join("Cargo.toml"),
++            "[package]\nname='safety'\n[lib]\npath='a.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(
+             dir.join("a.rs"),
+             "#![forbid(unsafe_code)]\n// SAFETY: checked above\nunsafe { x() }\nlet y = unsafe { z() };\n// unsafe in a comment\n",
+         )
+         .unwrap();
+-        let (unexplained, explained) = unsafe_blocks(&dir);
++        let (unexplained, explained) = unsafe_blocks(&dir).unwrap();
+         std::fs::remove_dir_all(&dir).unwrap();
+         assert_eq!(explained, 1);
+         assert_eq!(unexplained.len(), 1);
+         assert!(unexplained[0].ends_with("a.rs:4"));
++    }
++
++    #[test]
++    fn unsafe_gate_covers_custom_lib_bin_and_parent_modules_and_fails_read_errors() {
++        let dir = crate::app::temp_dir("gate-custom-sources").unwrap();
++        std::fs::create_dir_all(dir.join("native")).unwrap();
++        std::fs::create_dir_all(dir.join("cmd")).unwrap();
++        std::fs::write(dir.join("Cargo.toml"), "[package]\nname='safety'\n[lib]\npath='native/lib.rs'\n[[bin]]\nname='tool'\npath='cmd/tool.rs'\n").unwrap();
++        std::fs::write(
++            dir.join("native/lib.rs"),
++            "#[path=\"../support.rs\"] mod support;\n",
++        )
++        .unwrap();
++        std::fs::write(dir.join("cmd/tool.rs"), "fn main() {}\n").unwrap();
++        std::fs::write(dir.join("support.rs"), "pub fn value() {}\n").unwrap();
++        assert!(!dir.join("src").exists());
++        assert!(super::unsafe_check(&dir).passed);
++        for path in ["native/lib.rs", "cmd/tool.rs", "support.rs"] {
++            let before = std::fs::read(dir.join(path)).unwrap();
++            std::fs::write(
++                dir.join(path),
++                "fn value(p: *const u8) -> u8 { unsafe { p.read() } }\n",
++            )
++            .unwrap();
++            let check = super::unsafe_check(&dir);
++            assert!(!check.passed && check.detail.contains(path), "{check:?}");
++            std::fs::write(
++                dir.join(path),
++                "// SAFETY: fixture pointer is valid.\nunsafe fn value() {}\n",
++            )
++            .unwrap();
++            assert!(super::unsafe_check(&dir).passed);
++            std::fs::write(dir.join(path), before).unwrap();
++        }
++        std::fs::remove_file(dir.join("native/lib.rs")).unwrap();
++        let missing = super::unsafe_check(&dir);
++        assert!(
++            !missing.passed && missing.detail.contains("missing Cargo target"),
++            "{missing:?}"
++        );
++        std::fs::write(dir.join("native/lib.rs"), [0xff]).unwrap();
++        let unreadable = super::unsafe_check(&dir);
++        assert!(
++            !unreadable.passed && unreadable.detail.contains("reading Rust source"),
++            "{unreadable:?}"
++        );
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    fn unsafe_gate_refuses_forwarded_macro_inputs_instead_of_empty_success() {
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let dir = Cleanup(crate::app::temp_dir("gate-forwarded-inputs").unwrap());
++        std::fs::create_dir_all(dir.0.join("native")).unwrap();
++        std::fs::create_dir_all(dir.0.join("target")).unwrap();
++        std::fs::write(
++            dir.0.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        let payload = "pub fn hidden_value() -> u8 { let x = 1u8; let p = std::ptr::addr_of!(x); if std::env::var_os(\"RUST_ANYTHING_UNIT_LEAF\").is_some() { 0 } else { unsafe { p.read() } } }\n";
++        for name in ["support.inc", "support", "target/hidden.inc"] {
++            std::fs::write(dir.0.join(name), payload).unwrap();
++        }
++        std::fs::write(dir.0.join("unreadable.inc"), [0xff]).unwrap();
++        for invocation in [
++            "$loader!",
++            "std::$loader!",
++            "$crate::$loader!",
++            "$namespace::include!",
++            "$($loader)::+!",
++        ] {
++            for path in [
++                "../support.inc",
++                "../support",
++                "../missing.inc",
++                "../unreadable.inc",
++                "../target/hidden.inc",
++                "../../sibling/support.inc",
++            ] {
++                let root = format!(
++                    "macro_rules! load_source {{ ($loader:ident) => {{ {invocation}({path:?}); }}; }} load_source!(include);\n"
++                );
++                assert!(!root.contains("unsafe") && !root.contains("RUST_ANYTHING_UNIT_"));
++                std::fs::write(dir.0.join("native/lib.rs"), root).unwrap();
++                let check = super::unsafe_check(&dir.0);
++                assert!(
++                    !check.passed
++                        && check.detail.contains("cannot inventory Rust sources")
++                        && check.detail.contains("unresolved Rust macro metavariable"),
++                    "{invocation} {path}: {check:?}"
++                );
++            }
++        }
++        // Direct, fully selected input retains the original unsafe interpretation.
++        std::fs::write(
++            dir.0.join("native/lib.rs"),
++            "include!(\"../support.inc\");\n",
++        )
++        .unwrap();
++        let check = super::unsafe_check(&dir.0);
++        assert!(
++            !check.passed
++                && check.detail.contains("support.inc")
++                && !check.detail.contains("cannot inventory"),
++            "{check:?}"
++        );
+     }
+ 
+     #[test]
+@@ -735,4 +949,61 @@
+         assert!(check.detail.contains("cannot read"));
+         assert!(check.detail.contains("port.rs"));
+     }
+-}
++
++    #[test]
++    fn unsafe_gate_checks_non_rs_module_and_include_inputs_and_their_read_errors() {
++        let dir = crate::app::temp_dir("gate-module-inputs").unwrap();
++        std::fs::create_dir_all(dir.join("native")).unwrap();
++        std::fs::write(
++            dir.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        for declaration in [
++            "#[path=\"../support.inc\"] mod support;",
++            "#[path=\"../support\"] mod support;",
++            "include!(\"../support.inc\");",
++        ] {
++            let name = if declaration.contains("support.inc") {
++                "support.inc"
++            } else {
++                "support"
++            };
++            let input = dir.join(name);
++            std::fs::write(dir.join("native/lib.rs"), declaration).unwrap();
++            std::fs::write(
++                &input,
++                "pub fn value(p: *const u8) -> u8 { unsafe { p.read() } }\n",
++            )
++            .unwrap();
++            let check = super::unsafe_check(&dir);
++            assert!(!check.passed && check.detail.contains(name), "{check:?}");
++            std::fs::write(
++                &input,
++                "// SAFETY: fixture pointer is valid.\nunsafe fn value() {}\n",
++            )
++            .unwrap();
++            assert!(super::unsafe_check(&dir).passed);
++            std::fs::write(&input, [0xff]).unwrap();
++            let unreadable = super::unsafe_check(&dir);
++            assert!(
++                !unreadable.passed && unreadable.detail.contains("reading Rust source"),
++                "{unreadable:?}"
++            );
++            std::fs::remove_file(&input).unwrap();
++            let missing = super::unsafe_check(&dir);
++            assert!(
++                !missing.passed && missing.detail.contains("missing Rust input"),
++                "{missing:?}"
++            );
++        }
++        std::fs::write(
++            dir.join("native/lib.rs"),
++            "const DATA: &[u8] = include_bytes!(\"../data\");\nconst TEXT: &str = include_str!(\"../text\");\n",
++        ).unwrap();
++        std::fs::write(dir.join("data"), [0xff]).unwrap();
++        std::fs::write(dir.join("text"), "unsafe { original::run() }\n").unwrap();
++        assert!(super::unsafe_check(&dir).passed);
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++}
+diff --git a/src/harness.rs b/src/harness.rs
+--- a/src/harness.rs
++++ b/src/harness.rs
+@@ -570,7 +570,7 @@
+         Kind::Napi => {
+             let target = crate::cache::target_for(crate_dir)?;
+             run(
+-                Command::new("cargo")
++                crate::lift::cargo::command(crate_dir)?
+                     .args(["build", "--release", "--manifest-path"])
+                     .arg(crate_dir.join("Cargo.toml"))
+                     .env("CARGO_TARGET_DIR", &target.dir),
+@@ -594,7 +594,7 @@
+         Kind::Wasm => {
+             let target = crate::cache::target_for(crate_dir)?.dir;
+             run(
+-                Command::new("cargo")
++                crate::lift::cargo::command(crate_dir)?
+                     .args([
+                         "build",
+                         "--release",
+diff --git a/src/harness_c.rs b/src/harness_c.rs
+--- a/src/harness_c.rs
++++ b/src/harness_c.rs
+@@ -179,24 +179,27 @@
+ /// The Rust library: `lib<name>.so`, `.dylib` or `.dll`.
+ pub fn build(crate_dir: &Path, manifest: &Manifest) -> Result<PathBuf> {
+     let target = crate::cache::target_for(crate_dir)?;
+-    run(
+-        Command::new("cargo")
+-            .args(["build", "--release", "--manifest-path"])
+-            .arg(crate_dir.join("Cargo.toml"))
+-            .env("CARGO_TARGET_DIR", &target.dir),
+-        "cargo build",
+-    )?;
++    let mut cmd = crate::lift::cargo::command(crate_dir)?;
++    cmd.args([
++        "build",
++        "--release",
++        "--message-format=json-render-diagnostics",
++        "--manifest-path",
++    ])
++    .arg(crate_dir.join("Cargo.toml"))
++    .env("CARGO_TARGET_DIR", &target.dir);
++    let _scratch = crate::harness::scratch_cwd(&mut cmd)?;
++    let output = cmd.output().context("running cargo build")?;
++    if !output.status.success() {
++        bail!(
++            "cargo build failed ({}):\n{}",
++            output.status,
++            String::from_utf8_lossy(&output.stderr)
++        );
++    }
+     let lib = manifest.lib_name();
+-    let release = crate::cache::publish(&target, crate_dir, &lib, &target.dir.join("release"))?;
+-    [
+-        format!("lib{lib}.so"),
+-        format!("lib{lib}.dylib"),
+-        format!("{lib}.dll"),
+-    ]
+-    .iter()
+-    .map(|n| release.join(n))
+-    .find(|p| p.exists())
+-    .with_context(|| format!("no shared library for `{lib}` in {}", release.display()))
++    let libraries = crate::lift::artifacts::libraries(&output.stdout, crate_dir, &lib)?;
++    crate::lift::artifacts::publish(&libraries, crate_dir)
+ }
+ 
+ /// The built Rust library of a crate.
+diff --git a/src/harness_py.rs b/src/harness_py.rs
+--- a/src/harness_py.rs
++++ b/src/harness_py.rs
+@@ -98,8 +98,13 @@
+ 
+ pub fn build(crate_dir: &Path, manifest: &Manifest) -> Result<PathBuf> {
+     let target = crate::cache::target_for(crate_dir)?.dir;
+-    let output = Command::new("cargo")
+-        .args(["build", "--release", "--manifest-path"])
++    let output = crate::lift::cargo::command(crate_dir)?
++        .args([
++            "build",
++            "--release",
++            "--message-format=json-render-diagnostics",
++            "--manifest-path",
++        ])
+         .arg(crate_dir.join("Cargo.toml"))
+         .env("CARGO_TARGET_DIR", &target)
+         .output()
+@@ -111,20 +116,11 @@
+         );
+     }
+     let lib = manifest.lib_name();
+-    let release = target.join("release");
+-    let built = [
+-        format!("lib{lib}.so"),
+-        format!("lib{lib}.dylib"),
+-        format!("{lib}.dll"),
+-    ]
+-    .iter()
+-    .map(|n| release.join(n))
+-    .find(|p| p.exists())
+-    .with_context(|| format!("no extension module for `{lib}` in {}", release.display()))?;
++    let libraries = crate::lift::artifacts::libraries(&output.stdout, crate_dir, &lib)?;
+     let (dir, name) = package(crate_dir, manifest);
+     let package_dir = dir.join(&name);
+     std::fs::create_dir_all(&package_dir)?;
+-    crate::harness::install(&built, &native_file(crate_dir, manifest))?;
++    crate::harness::install(&libraries.dynamic, &native_file(crate_dir, manifest))?;
+     Ok(package_dir)
+ }
+ 
+diff --git a/src/library.rs b/src/library.rs
+--- a/src/library.rs
++++ b/src/library.rs
+@@ -5,7 +5,6 @@
+ 
+ use std::collections::BTreeMap;
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
+ 
+ use anyhow::{Context, Result, bail, ensure};
+ use serde::{Deserialize, Serialize};
+@@ -142,6 +141,9 @@
+ }
+ 
+ pub(crate) const CARGO_CONFIG: &str = ".cargo/config.toml";
++pub(crate) const PYTHON_CONFIG: &str = "[target.'cfg(target_os = \"macos\")']
++         rustflags = [\"-C\", \"link-arg=-undefined\", \"-C\", \"link-arg=dynamic_lookup\"]
++";
+ 
+ /// A PyO3 unit's `cdylib` gets linked when `rust/app` depends on it; on macOS the Python symbols
+ /// are only there at load time.
+@@ -151,17 +153,12 @@
+         return Ok(());
+     }
+     std::fs::create_dir_all(app_dir.join(".cargo"))?;
+-    std::fs::write(
+-        &path,
+-        "[target.'cfg(target_os = \"macos\")']
+-         rustflags = [\"-C\", \"link-arg=-undefined\", \"-C\", \"link-arg=dynamic_lookup\"]
+-",
+-    )?;
++    std::fs::write(&path, PYTHON_CONFIG)?;
+     Ok(())
+ }
+ 
+ pub(crate) fn cargo_build_lib(app_dir: &Path, target_dir: Option<&Path>) -> Result<()> {
+-    let mut cmd = Command::new("cargo");
++    let mut cmd = crate::lift::cargo::command(app_dir)?;
+     cmd.args(["build", "--quiet", "--manifest-path"])
+         .arg(app_dir.join("Cargo.toml"))
+         .current_dir(app_dir);
+diff --git a/src/lift.rs b/src/lift.rs
 --- a/src/lift.rs
 +++ b/src/lift.rs
-@@ -3,6 +3,10 @@
- //!
+@@ -4,6 +4,8 @@
  //! The lift is made on a copy of `rust/` and only copied back when every check passes, so a lift
  //! that fails leaves the repository as it was.
-+
+ 
 +pub(crate) mod artifacts;
 +pub(crate) mod cargo;
-+pub(crate) mod sources;
+ pub(crate) mod sources;
  
  use crate::walk::Canonical;
- use std::collections::BTreeSet;
-@@ -133,12 +137,18 @@
+@@ -135,12 +137,18 @@
  
  fn copy_tree(from: &Path, to: &Path) -> Result<()> {
      std::fs::create_dir_all(to)?;
@@ -476,7 +1379,7 @@
          if kind.is_dir() {
              copy_tree(&entry.path(), &to.join(&name))?;
          } else if kind.is_file() {
-@@ -157,7 +167,10 @@
+@@ -159,7 +167,10 @@
          };
          for entry in entries.flatten() {
              let path = entry.path();
@@ -488,7 +1391,7 @@
                  continue;
              }
              match entry.file_type() {
-@@ -176,7 +189,11 @@
+@@ -178,7 +189,11 @@
          return;
      };
      for entry in entries.flatten() {
@@ -501,7 +1404,7 @@
              remove_empty_dirs(&entry.path());
              let _ = std::fs::remove_dir(entry.path());
          }
-@@ -238,41 +255,99 @@
+@@ -240,41 +255,99 @@
      keep
  }
  
@@ -624,7 +1527,7 @@
  }
  
  /// `lib.rs` of a stripped unit: `port` and the generated modules it uses, in the order rustfmt
-@@ -285,6 +360,8 @@
+@@ -287,6 +360,8 @@
      modules.iter().map(|m| format!("pub mod {m};\n")).collect()
  }
  
@@ -633,7 +1536,7 @@
  pub fn strip_unit(dir: &Path) -> Result<Vec<PathBuf>> {
      let cargo = dir.join("Cargo.toml");
      let mut doc: DocumentMut = std::fs::read_to_string(&cargo)
-@@ -297,6 +374,11 @@
+@@ -299,6 +374,11 @@
              doc.remove("lib");
          }
      }
@@ -645,7 +1548,7 @@
      for table in ["dependencies", "build-dependencies"] {
          if let Some(deps) = doc.get_mut(table).and_then(TomlItem::as_table_like_mut) {
              for dep in BINDING_DEPS {
-@@ -317,9 +399,6 @@
+@@ -319,9 +399,6 @@
      std::fs::write(&cargo, doc.to_string())?;
  
      let mut removed = Vec::new();
@@ -655,7 +1558,7 @@
      let src = dir.join("src");
      let keep = port_modules(&src);
      let kept: Vec<String> = keep.iter().cloned().collect();
-@@ -432,7 +511,10 @@
+@@ -434,7 +511,10 @@
  
  fn lift_library(stage_app: &Path, state: &mut State) -> Result<()> {
      state.lifted = true;
@@ -667,7 +1570,7 @@
      let lib = stage_app.join("src/lib.rs");
      std::fs::write(&lib, crate::library::lib_rs(state, true))?;
      front_door::rustfmt(&lib);
-@@ -462,7 +544,10 @@
+@@ -464,7 +544,10 @@
      }
      let http = state.kind == AppKind::Http;
      let main = stage_app.join("src/main.rs");
@@ -679,7 +1582,7 @@
          let lifted = if http {
              http_door::lifted_main_rs()
          } else {
-@@ -483,13 +568,15 @@
+@@ -485,13 +568,15 @@
      }
      state.lifted = true;
      let units = stage_app.join("src/units/mod.rs");
@@ -702,7 +1605,7 @@
      std::fs::write(
          stage_app.join(STATE_FILE),
          serde_json::to_string_pretty(state)? + "\n",
-@@ -527,8 +614,51 @@
+@@ -529,8 +614,51 @@
      let test = stage_app.join("tests/app_cases.rs");
      std::fs::write(&test, cases_test_rs(case_bin, &binary, unordered))?;
      front_door::rustfmt(&test);
@@ -755,7 +1658,7 @@
  }
  
  fn command_output(program: &str, args: &[&str]) -> Option<String> {
-@@ -577,7 +707,11 @@
+@@ -579,7 +707,11 @@
                      format!("not installed here: `rustup target add {target}` to check it"),
                  );
              }
@@ -768,7 +1671,7 @@
                  .args(["check", "--quiet", "--target", target, "--manifest-path"])
                  .arg(stage_app.join("Cargo.toml"))
                  .env("CARGO_TARGET_DIR", target_dir)
-@@ -605,23 +739,20 @@
+@@ -607,23 +739,20 @@
          .collect()
  }
  
@@ -801,7 +1704,7 @@
                      "assets",
                      Mark::Warn,
                      format!(
-@@ -630,7 +761,6 @@
+@@ -632,7 +761,6 @@
                          &c[1]
                      ),
                  ));
@@ -809,7 +1712,7 @@
          }
      }
      for dir in ASSET_DIRS {
-@@ -681,6 +811,7 @@
+@@ -683,6 +811,7 @@
          .unwrap_or_default();
      let app_dir = repo.join(APP_DIR);
      let rust_dir = repo.join("rust");
@@ -817,7 +1720,7 @@
      let mut blockers = Vec::new();
      if state.units.is_empty() {
          blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
-@@ -708,7 +839,7 @@
+@@ -710,7 +839,7 @@
                  unit.name,
                  glue.display()
              ));
@@ -826,7 +1729,7 @@
              blockers.push(format!(
                  "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                  unit.name,
-@@ -718,54 +849,146 @@
+@@ -720,54 +849,146 @@
          units.push((unit.clone(), dir));
      }
      let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
@@ -1012,7 +1915,7 @@
                          format!(
                              "{} of {} exports are still only in the original ({}): wire their units",
                              f.cases,
-@@ -780,90 +1003,52 @@
+@@ -782,90 +1003,52 @@
                              names.join(", ")
                          )
                      });
@@ -1147,7 +2050,7 @@
          "replay in CI",
          if state.kind != AppKind::Cli || key_order || !unordered.is_empty() {
              Mark::Warn
-@@ -882,14 +1067,12 @@
+@@ -884,14 +1067,12 @@
              "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
          },
      ));
@@ -1168,7 +2071,7 @@
              Item::new(
                  "original package",
                  Mark::Pass,
-@@ -905,13 +1088,13 @@
+@@ -907,13 +1088,13 @@
                  ),
              )
          });
@@ -1189,7 +2092,7 @@
              "replay",
              if built.is_ok() && unchanged && passed == total {
                  Mark::Pass
-@@ -925,89 +1108,607 @@
+@@ -927,89 +1108,607 @@
                  ),
              },
          ));
@@ -1866,7 +2769,7 @@
      #[test]
      fn stripped_lib_rs_lists_modules_as_rustfmt_orders_them() {
          assert_eq!(
-@@ -1018,8 +1719,8 @@
+@@ -1020,8 +1719,8 @@
  
      #[test]
      fn path_dependencies_are_found_transitively_under_rust() {
@@ -1877,7 +2780,7 @@
          let write = |name: &str, deps: &str| {
              let dir = rust.join(name);
              std::fs::create_dir_all(&dir).unwrap();
-@@ -1029,16 +1730,14 @@
+@@ -1031,16 +1730,14 @@
              )
              .unwrap();
          };
@@ -1896,6 +2799,212 @@
          assert_eq!(found, [rust.join("leaf"), rust.join("shared")]);
      }
  
+diff --git a/src/lift/artifacts.rs b/src/lift/artifacts.rs
+new file mode 100644
+--- /dev/null
++++ b/src/lift/artifacts.rs
+@@ -0,0 +1,199 @@
++//! Select libraries from this Cargo invocation, including configured target subdirectories.
++//! Directory probing would accept stale host artifacts when `build.target` is set.
++
++use std::collections::BTreeSet;
++use std::path::{Path, PathBuf};
++
++use anyhow::{Context, Result, ensure};
++use serde_json::Value;
++
++pub(crate) struct Libraries {
++    pub dynamic: PathBuf,
++    files: BTreeSet<PathBuf>,
++}
++
++pub(crate) fn libraries(stdout: &[u8], crate_dir: &Path, lib: &str) -> Result<Libraries> {
++    let manifest = crate_dir.join("Cargo.toml").canonicalize()?;
++    let dynamic_names = [
++        format!("lib{lib}.so"),
++        format!("lib{lib}.dylib"),
++        format!("{lib}.dll"),
++    ];
++    let other_names = [
++        format!("lib{lib}.a"),
++        format!("{lib}.dll.lib"),
++        format!("{lib}.lib"),
++    ];
++    let mut files = BTreeSet::new();
++    for line in std::str::from_utf8(stdout)
++        .context("Cargo output is not UTF-8")?
++        .lines()
++    {
++        let Ok(message) = serde_json::from_str::<Value>(line) else {
++            continue;
++        };
++        if message["reason"] != "compiler-artifact"
++            || message["target"]["name"] != lib
++            || message["profile"]["test"] == true
++        {
++            continue;
++        }
++        if !message["target"]["crate_types"]
++            .as_array()
++            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "cdylib"))
++        {
++            continue;
++        }
++        let Some(path) = message["manifest_path"].as_str() else {
++            continue;
++        };
++        if Path::new(path).canonicalize().ok().as_ref() != Some(&manifest) {
++            continue;
++        }
++        for filename in message["filenames"]
++            .as_array()
++            .context("Cargo library artifact has no filenames")?
++        {
++            let path = PathBuf::from(
++                filename
++                    .as_str()
++                    .context("invalid Cargo artifact filename")?,
++            );
++            if path.file_name().is_some_and(|name| {
++                dynamic_names
++                    .iter()
++                    .chain(&other_names)
++                    .any(|expected| name == expected.as_str())
++            }) {
++                ensure!(
++                    path.is_absolute() && path.is_file(),
++                    "current Cargo library artifact is missing: {}",
++                    path.display()
++                );
++                files.insert(path);
++            }
++        }
++    }
++    let dynamic: Vec<_> = files
++        .iter()
++        .filter(|path| {
++            path.file_name().is_some_and(|name| {
++                dynamic_names
++                    .iter()
++                    .any(|expected| name == expected.as_str())
++            })
++        })
++        .cloned()
++        .collect();
++    ensure!(
++        dynamic.len() == 1,
++        "Cargo reported {} current shared libraries for `{lib}` in {} (expected exactly one)",
++        dynamic.len(),
++        manifest.display()
++    );
++    Ok(Libraries {
++        dynamic: dynamic[0].clone(),
++        files,
++    })
++}
++
++/// Preserve the C loaders' published layout, but copy only paths reported by this build.
++pub(crate) fn publish(libraries: &Libraries, crate_dir: &Path) -> Result<PathBuf> {
++    let own = crate_dir.join("target/release");
++    std::fs::create_dir_all(&own)?;
++    for from in &libraries.files {
++        let destination = own.join(from.file_name().context("Cargo artifact has no filename")?);
++        if from.canonicalize()?
++            != destination
++                .canonicalize()
++                .unwrap_or_else(|_| destination.clone())
++        {
++            crate::harness::install(from, &destination)?;
++        }
++    }
++    Ok(own.join(
++        libraries
++            .dynamic
++            .file_name()
++            .context("shared library has no filename")?,
++    ))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::json;
++
++    #[test]
++    fn current_json_artifacts_publish_ordinary_and_explicit_host_layouts() {
++        let root = crate::app::temp_dir("binding-artifacts").unwrap();
++        std::fs::write(root.join("Cargo.toml"), "[package]\nname='binding'\n").unwrap();
++        for layout in [
++            "shared/release",
++            "shared/host-triple/release",
++            "target/host-triple/release",
++        ] {
++            let directory = root.join(layout);
++            std::fs::create_dir_all(&directory).unwrap();
++            let dynamic = directory.join("libbinding.so");
++            let archive = directory.join("libbinding.a");
++            std::fs::write(&dynamic, layout).unwrap();
++            std::fs::write(&archive, "current archive").unwrap();
++            let own = root.join("target/release");
++            std::fs::create_dir_all(&own).unwrap();
++            std::fs::write(own.join("libbinding.so"), "stale host artifact").unwrap();
++            std::fs::write(directory.join("libbinding.dylib"), "unreported artifact").unwrap();
++            let message = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib","staticlib"]}, "profile":{"test":false}, "filenames":[dynamic,archive], "fresh":true});
++            let built = libraries(message.to_string().as_bytes(), &root, "binding").unwrap();
++            assert_eq!(built.dynamic, dynamic);
++            let published = publish(&built, &root).unwrap();
++            assert_eq!(std::fs::read_to_string(published).unwrap(), layout);
++            assert_eq!(
++                std::fs::read_to_string(own.join("libbinding.a")).unwrap(),
++                "current archive"
++            );
++            assert!(!own.join("libbinding.dylib").exists());
++        }
++        // The ordinary non-shared cache case already built in the published directory.
++        let current = root.join("target/release/libbinding.so");
++        let message = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib"]}, "filenames":[current]});
++        let built = libraries(message.to_string().as_bytes(), &root, "binding").unwrap();
++        assert_eq!(publish(&built, &root).unwrap(), current);
++        assert_eq!(
++            std::fs::read_to_string(current).unwrap(),
++            "target/host-triple/release"
++        );
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn stale_dependency_test_missing_and_ambiguous_artifacts_are_not_selected() {
++        let root = crate::app::temp_dir("binding-artifact-errors").unwrap();
++        std::fs::write(root.join("Cargo.toml"), "[package]\nname='binding'\n").unwrap();
++        let stale = root.join("libbinding.so");
++        std::fs::write(&stale, "stale").unwrap();
++        assert!(libraries(b"", &root, "binding").is_err());
++        let base = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib"]}, "profile":{"test":false}, "filenames":[stale]});
++        for (pointer, value) in [
++            ("/manifest_path", json!(root.join("dependency/Cargo.toml"))),
++            ("/target/name", json!("other")),
++            ("/target/crate_types", json!(["rlib"])),
++            ("/profile/test", json!(true)),
++            ("/filenames", json!([root.join("missing/libbinding.so")])),
++        ] {
++            let mut message = base.clone();
++            *message.pointer_mut(pointer).unwrap() = value;
++            assert!(
++                libraries(message.to_string().as_bytes(), &root, "binding").is_err(),
++                "{message}"
++            );
++        }
++        let second = root.join("other/libbinding.so");
++        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
++        std::fs::write(&second, "ambiguous").unwrap();
++        let mut message = base;
++        message["filenames"] = json!([stale, second]);
++        assert!(libraries(message.to_string().as_bytes(), &root, "binding").is_err());
++        std::fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/lift/cargo.rs b/src/lift/cargo.rs
+new file mode 100644
 --- /dev/null
 +++ b/src/lift/cargo.rs
 @@ -0,0 +1,882 @@
@@ -2781,1908 +3890,7 @@
 +        assert!(command(&f.0.join("stage/rust/app")).is_err());
 +    }
 +}
---- /dev/null
-+++ b/src/lift/sources.rs
-@@ -0,0 +1,1093 @@
-+//! Conservative inventory shared by lift and the unsafe gate. Scan whole first-party crates,
-+//! not just target parents: a nested target can load `../support.rs` with `#[path]`.
-+
-+use std::collections::BTreeMap;
-+use std::path::{Path, PathBuf};
-+
-+use anyhow::{Context, Result, ensure};
-+use regex::Regex;
-+use toml_edit::DocumentMut;
-+
-+pub(crate) struct Source {
-+    pub path: PathBuf,
-+    pub text: String,
-+}
-+
-+pub(crate) fn inventory(crates: &[PathBuf]) -> Result<Vec<Source>> {
-+    let mut files = BTreeMap::new();
-+    for dir in crates {
-+        let dir = dir.canonicalize()?;
-+        let expected = target_paths(&dir)?;
-+        let mut local = BTreeMap::new();
-+        collect(&dir, &mut local)?;
-+        expand_inputs(&dir, &mut local)?;
-+        ensure!(
-+            !local.is_empty(),
-+            "crate has no inventoried Rust sources: {}",
-+            dir.display()
-+        );
-+        for path in expected {
-+            ensure!(
-+                local.contains_key(&path),
-+                "Cargo target is outside copied source inventory: {}",
-+                path.display()
-+            );
-+        }
-+        files.extend(local);
-+    }
-+    Ok(files
-+        .into_iter()
-+        .map(|(path, text)| Source { path, text })
-+        .collect())
-+}
-+
-+/// Follow literal Rust inputs as well as the conservative whole-crate .rs inventory.
-+/// Do not evaluate cfgs or macro expressions: unsupported source selection must fail closed.
-+fn expand_inputs(dir: &Path, files: &mut BTreeMap<PathBuf, String>) -> Result<()> {
-+    let mut pending: std::collections::BTreeSet<_> = files.keys().cloned().collect();
-+    while let Some(source) = pending.pop_first() {
-+        let text = files.get(&source).context("missing inventoried source")?;
-+        for input in inputs(text).with_context(|| format!("Rust inputs in {}", source.display()))? {
-+            ensure!(
-+                Path::new(&input).is_relative(),
-+                "absolute Rust input: {input}"
-+            );
-+            let path = source
-+                .parent()
-+                .context("Rust source has no parent")?
-+                .join(&input)
-+                .canonicalize()
-+                .with_context(|| format!("missing Rust input {input} from {}", source.display()))?;
-+            ensure!(
-+                path.starts_with(dir)
-+                    && path.is_file()
-+                    && !path.strip_prefix(dir)?.components().any(|c| {
-+                        ["target", ".git", ".rust-anything"]
-+                            .iter()
-+                            .any(|name| c.as_os_str() == *name)
-+                    }),
-+                "Rust input is outside copied source inventory: {}",
-+                path.display()
-+            );
-+            if let std::collections::btree_map::Entry::Vacant(entry) = files.entry(path.clone()) {
-+                let text = std::fs::read_to_string(&path)
-+                    .with_context(|| format!("reading Rust source {}", path.display()))?;
-+                pending.insert(path);
-+                entry.insert(text);
-+            }
-+        }
-+    }
-+    Ok(())
-+}
-+
-+#[derive(Debug, PartialEq)]
-+enum Token {
-+    Word(String),
-+    Literal(String),
-+    Punct(char),
-+}
-+
-+impl Token {
-+    fn word(&self, expected: &str) -> bool {
-+        matches!(self, Self::Word(word) if word == expected)
-+    }
-+
-+    fn punct(&self, expected: char) -> bool {
-+        *self == Self::Punct(expected)
-+    }
-+}
-+
-+fn inputs(text: &str) -> Result<Vec<String>> {
-+    let tokens = tokens(text)?;
-+    inspect_macro_uses(&tokens)?;
-+    let mut inputs = Vec::new();
-+    let mut braces = 0usize;
-+    let mut at = 0;
-+    while at < tokens.len() {
-+        let rest = &tokens[at..];
-+        let opening = if rest.get(1).is_some_and(|t| t.punct('!')) {
-+            2
-+        } else {
-+            1
-+        };
-+        if rest[0].punct('#') && rest.get(opening).is_some_and(|t| t.punct('[')) {
-+            let mut end = opening + 1;
-+            let mut brackets = 1;
-+            while end < rest.len() && brackets > 0 {
-+                if rest[end].punct('[') {
-+                    brackets += 1;
-+                } else if rest[end].punct(']') {
-+                    brackets -= 1;
-+                }
-+                end += 1;
-+            }
-+            ensure!(brackets == 0, "unterminated Rust attribute");
-+            let attribute = &rest[opening + 1..end - 1];
-+            ensure!(
-+                !attribute.iter().any(|t| t.punct('$')),
-+                "unsupported dynamic Rust attribute; source selection cannot be inventoried"
-+            );
-+            if attribute.iter().any(|t| t.word("path")) {
-+                ensure!(
-+                    opening == 1
-+                        && braces == 0
-+                        && attribute.len() == 3
-+                        && attribute[0].word("path")
-+                        && attribute[1].punct('='),
-+                    "unsupported Rust source selection: nested/conditional/dynamic path attribute"
-+                );
-+                inputs.push(literal_path(&attribute[2])?);
-+            }
-+            at += end;
-+            continue;
-+        }
-+        if rest[0].word("use") {
-+            let end = rest.iter().position(|t| t.punct(';')).unwrap_or(rest.len());
-+            ensure!(
-+                !rest[..end].iter().any(|t| t.punct('$')),
-+                "unsupported unresolved Rust macro metavariable in import; source selection cannot be inventoried"
-+            );
-+            ensure!(
-+                !rest[..end].iter().any(|t| t.word("include")),
-+                "unsupported Rust include! import or alias"
-+            );
-+        }
-+        if rest[0].word("include") && rest.get(1).is_some_and(|t| t.punct('!')) {
-+            let close = match rest.get(2) {
-+                Some(Token::Punct('(')) => ')',
-+                Some(Token::Punct('[')) => ']',
-+                Some(Token::Punct('{')) => '}',
-+                _ => anyhow::bail!("unsupported Rust include! delimiter"),
-+            };
-+            let value = rest.get(3).context("missing Rust include! input")?;
-+            let end = if rest.get(4).is_some_and(|t| t.punct(',')) {
-+                5
-+            } else {
-+                4
-+            };
-+            ensure!(
-+                rest.get(end).is_some_and(|t| t.punct(close)),
-+                "unsupported dynamic Rust include! input; require one literal path"
-+            );
-+            inputs.push(literal_path(value)?);
-+            at += end + 1;
-+            continue;
-+        }
-+        if rest[0].punct('{') {
-+            braces += 1;
-+        } else if rest[0].punct('}') {
-+            braces = braces.saturating_sub(1);
-+        }
-+        at += 1;
-+    }
-+    Ok(inputs)
-+}
-+
-+const UNRESOLVED_MACRO: &str =
-+    "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried";
-+
-+#[derive(Clone, Copy)]
-+enum Fragment {
-+    Opaque,
-+    Ident,
-+    TokenTree,
-+}
-+
-+/// Support a deliberately small macro_rules subset, not arbitrary token substitution.
-+/// Capture types alone are insufficient: ident/tt can supply `use`, `!`, `#` or attributes.
-+/// Every transparent capture must occupy a supported atom position in the transcriber.
-+fn inspect_macro_uses(tokens: &[Token]) -> Result<()> {
-+    let mut at = 0;
-+    while at < tokens.len() {
-+        if tokens[at].word("macro_rules") && tokens.get(at + 1).is_some_and(|t| t.punct('!')) {
-+            ensure!(
-+                matches!(tokens.get(at + 2), Some(Token::Word(_))),
-+                UNRESOLVED_MACRO
-+            );
-+            let open = at + 3;
-+            let close = group_end(tokens, open)?;
-+            inspect_macro_arms(&tokens[open + 1..close])?;
-+            at = close + 1;
-+        } else {
-+            ensure!(!tokens[at].punct('$'), UNRESOLVED_MACRO);
-+            at += 1;
-+        }
-+    }
-+    Ok(())
-+}
-+
-+fn inspect_macro_arms(tokens: &[Token]) -> Result<()> {
-+    let mut at = 0;
-+    while at < tokens.len() {
-+        let matcher = group_end(tokens, at)?;
-+        ensure!(
-+            tokens.get(matcher + 1).is_some_and(|t| t.punct('='))
-+                && tokens.get(matcher + 2).is_some_and(|t| t.punct('>')),
-+            UNRESOLVED_MACRO
-+        );
-+        let open = matcher + 3;
-+        let close = group_end(tokens, open)?;
-+        let bindings = macro_bindings(&tokens[at + 1..matcher])?;
-+        inspect_transcriber(&tokens[open + 1..close], &bindings)?;
-+        at = close + 1;
-+        if at < tokens.len() {
-+            ensure!(
-+                tokens[at].punct(';') || tokens[at].punct(','),
-+                UNRESOLVED_MACRO
-+            );
-+            at += 1;
-+        }
-+    }
-+    Ok(())
-+}
-+
-+fn macro_bindings(tokens: &[Token]) -> Result<BTreeMap<&str, Fragment>> {
-+    let mut bindings = BTreeMap::new();
-+    let mut at = 0;
-+    while at < tokens.len() {
-+        if tokens[at].punct('$') {
-+            if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
-+                repetition(tokens, at)?;
-+                at += 2; // Visit bindings inside the repetition as well.
-+                continue;
-+            }
-+            let Some(Token::Word(name)) = tokens.get(at + 1) else {
-+                anyhow::bail!(UNRESOLVED_MACRO);
-+            };
-+            ensure!(
-+                tokens.get(at + 2).is_some_and(|t| t.punct(':')),
-+                UNRESOLVED_MACRO
-+            );
-+            let fragment = match tokens.get(at + 3) {
-+                Some(Token::Word(kind)) => match kind.as_str() {
-+                    "ty" | "expr" | "expr_2021" | "literal" => Fragment::Opaque,
-+                    "ident" => Fragment::Ident,
-+                    "tt" => Fragment::TokenTree,
-+                    _ => anyhow::bail!(UNRESOLVED_MACRO),
-+                },
-+                _ => anyhow::bail!(UNRESOLVED_MACRO),
-+            };
-+            ensure!(
-+                bindings.insert(name.as_str(), fragment).is_none(),
-+                UNRESOLVED_MACRO
-+            );
-+            at += 4;
-+        } else {
-+            at += 1;
-+        }
-+    }
-+    Ok(bindings)
-+}
-+
-+fn inspect_transcriber(tokens: &[Token], bindings: &BTreeMap<&str, Fragment>) -> Result<()> {
-+    let mut at = 0;
-+    while at < tokens.len() {
-+        // A literal selector cannot acquire its introducer from a repetition either.
-+        if tokens[at].word("include") || tokens[at].punct('#') {
-+            ensure!(
-+                !tokens.get(at + 1).is_some_and(|t| t.punct('$')),
-+                UNRESOLVED_MACRO
-+            );
-+        }
-+        ensure!(!tokens[at].word("macro_rules"), UNRESOLVED_MACRO);
-+        if !tokens[at].punct('$') {
-+            at += 1;
-+            continue;
-+        }
-+        if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
-+            let (close, end) = repetition(tokens, at)?;
-+            refuse_macro_callee(tokens, end)?;
-+            // Inspect this slice independently: repetition parentheses are not expression
-+            // parentheses and must never make an unseparated tt splice look like an atom.
-+            inspect_transcriber(&tokens[at + 2..close], bindings)?;
-+            at = end;
-+            continue;
-+        }
-+        let Some(Token::Word(name)) = tokens.get(at + 1) else {
-+            anyhow::bail!(UNRESOLVED_MACRO);
-+        };
-+        let fragment = bindings.get(name.as_str()).context(UNRESOLVED_MACRO)?;
-+        let end = at + 2;
-+        let path_end = refuse_macro_callee(tokens, end)?;
-+        let after = tokens.get(end);
-+        let field = at > 0 && tokens[at - 1].punct('.');
-+        // The generated tuple macro indexes a literal method's sole argument, e.g.
-+        // t.get_item($i). Other tt placements can supply punctuation and are unsupported.
-+        let index = at >= 3
-+            && tokens[at - 1].punct('(')
-+            && matches!(&tokens[at - 2], Token::Word(_))
-+            && tokens[at - 3].punct('.')
-+            && after.is_some_and(|t| t.punct(')'));
-+        let ident_atom = after.is_some_and(|t| t.punct(','))
-+            || (after.is_some_and(|t| t.punct(':'))
-+                && matches!(tokens.get(end + 1), Some(Token::Word(_))))
-+            || (path_end > end && tokens.get(path_end).is_some_and(|t| t.punct('(')));
-+        ensure!(
-+            match fragment {
-+                Fragment::Opaque => true,
-+                Fragment::Ident => field || ident_atom,
-+                Fragment::TokenTree => field || index,
-+            },
-+            UNRESOLVED_MACRO
-+        );
-+        at = end;
-+    }
-+    Ok(())
-+}
-+
-+fn refuse_macro_callee(tokens: &[Token], mut end: usize) -> Result<usize> {
-+    while tokens.get(end).is_some_and(|t| t.punct(':'))
-+        && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
-+        && matches!(tokens.get(end + 2), Some(Token::Word(_)))
-+    {
-+        end += 3;
-+    }
-+    let invocation = tokens.get(end).is_some_and(|t| t.punct('!'))
-+        && !tokens.get(end + 1).is_some_and(|t| t.punct('='));
-+    ensure!(
-+        !invocation && !tokens.get(end).is_some_and(|t| t.punct('$')),
-+        UNRESOLVED_MACRO
-+    );
-+    Ok(end)
-+}
-+
-+/// Repetitions may use no separator, comma or semicolon; arbitrary separator assembly
-+/// and metavariable expressions are outside this supported subset.
-+fn repetition(tokens: &[Token], at: usize) -> Result<(usize, usize)> {
-+    ensure!(
-+        tokens.get(at + 1).is_some_and(|t| t.punct('(')),
-+        UNRESOLVED_MACRO
-+    );
-+    let close = group_end(tokens, at + 1)?;
-+    let mut quantifier = close + 1;
-+    if matches!(tokens.get(quantifier), Some(Token::Punct(',' | ';'))) {
-+        quantifier += 1;
-+    }
-+    ensure!(
-+        matches!(tokens.get(quantifier), Some(Token::Punct('*' | '+' | '?'))),
-+        UNRESOLVED_MACRO
-+    );
-+    Ok((close, quantifier + 1))
-+}
-+
-+fn group_end(tokens: &[Token], at: usize) -> Result<usize> {
-+    let close = match tokens.get(at) {
-+        Some(Token::Punct('(')) => ')',
-+        Some(Token::Punct('[')) => ']',
-+        Some(Token::Punct('{')) => '}',
-+        _ => anyhow::bail!(UNRESOLVED_MACRO),
-+    };
-+    let mut end = at + 1;
-+    while end < tokens.len() {
-+        if tokens[end].punct(close) {
-+            return Ok(end);
-+        }
-+        match &tokens[end] {
-+            Token::Punct('(' | '[' | '{') => end = group_end(tokens, end)? + 1,
-+            Token::Punct(')' | ']' | '}') => anyhow::bail!(UNRESOLVED_MACRO),
-+            _ => end += 1,
-+        }
-+    }
-+    anyhow::bail!(UNRESOLVED_MACRO)
-+}
-+
-+/// A small lexical reader, not a Rust parser. Comments, strings and chars cannot manufacture
-+/// attributes or include! calls; source-selection forms we cannot resolve are rejected above.
-+fn tokens(text: &str) -> Result<Vec<Token>> {
-+    let character = Regex::new(r"^b?'(?:[^'\\\r\n]|\\(?:u\{[^}]*\}|x..|.))'")?;
-+    let mut tokens = Vec::new();
-+    let mut at = 0;
-+    while at < text.len() {
-+        let rest = &text[at..];
-+        let c = rest.chars().next().context("missing Rust token")?;
-+        if c.is_whitespace() {
-+            at += c.len_utf8();
-+        } else if rest.starts_with("//") {
-+            at += rest.find('\n').unwrap_or(rest.len());
-+        } else if rest.starts_with("/*") {
-+            let mut nesting = 1;
-+            at += 2;
-+            while at < text.len() && nesting > 0 {
-+                if text[at..].starts_with("/*") {
-+                    nesting += 1;
-+                    at += 2;
-+                } else if text[at..].starts_with("*/") {
-+                    nesting -= 1;
-+                    at += 2;
-+                } else {
-+                    at += text[at..]
-+                        .chars()
-+                        .next()
-+                        .context("missing comment character")?
-+                        .len_utf8();
-+                }
-+            }
-+            ensure!(nesting == 0, "unterminated Rust comment");
-+        } else if let Some(m) = character.find(rest) {
-+            at += m.end();
-+        } else if let Some((prefix, hashes)) = ["r", "br", "cr"].iter().find_map(|prefix| {
-+            let tail = rest.strip_prefix(*prefix)?;
-+            let hashes = tail.bytes().take_while(|b| *b == b'#').count();
-+            tail[hashes..]
-+                .starts_with('"')
-+                .then_some((prefix.len(), hashes))
-+        }) {
-+            let start = prefix + hashes + 1;
-+            let close = format!("\"{}", "#".repeat(hashes));
-+            let end = start
-+                + rest[start..]
-+                    .find(&close)
-+                    .context("unterminated raw Rust string")?
-+                + close.len();
-+            tokens.push(Token::Literal(rest[..end].to_owned()));
-+            at += end;
-+        } else if c == '"' || rest.starts_with("b\"") || rest.starts_with("c\"") {
-+            let quote = if c == '"' { 0 } else { 1 };
-+            let mut end = quote + 1;
-+            let mut escaped = false;
-+            let mut closed = false;
-+            for (offset, ch) in rest[end..].char_indices() {
-+                if ch == '"' && !escaped {
-+                    end += offset + 1;
-+                    closed = true;
-+                    break;
-+                }
-+                escaped = ch == '\\' && !escaped;
-+            }
-+            ensure!(closed, "unterminated Rust string");
-+            tokens.push(Token::Literal(rest[..end].to_owned()));
-+            at += end;
-+        } else if c.is_alphanumeric() || c == '_' {
-+            let start = if rest.starts_with("r#") { 2 } else { 0 };
-+            let end = start
-+                + rest[start..]
-+                    .chars()
-+                    .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
-+                    .map(char::len_utf8)
-+                    .sum::<usize>();
-+            tokens.push(Token::Word(rest[start..end].to_owned()));
-+            at += end;
-+        } else {
-+            tokens.push(Token::Punct(c));
-+            at += c.len_utf8();
-+        }
-+    }
-+    Ok(tokens)
-+}
-+
-+fn literal_path(token: &Token) -> Result<String> {
-+    let Token::Literal(text) = token else {
-+        anyhow::bail!("unsupported dynamic Rust source input; require one literal path");
-+    };
-+    if let Some(raw) = text.strip_prefix('r') {
-+        let hashes = raw.bytes().take_while(|b| *b == b'#').count();
-+        return Ok(raw[hashes + 1..raw.len() - hashes - 1].to_owned());
-+    }
-+    ensure!(
-+        text.starts_with('"'),
-+        "Rust input requires a UTF-8 string literal"
-+    );
-+    // Decode only the shared JSON/Rust escapes. Other cooked Rust escapes require raw paths.
-+    let mut chars = text[1..text.len() - 1].chars();
-+    while let Some(c) = chars.next() {
-+        if c == '\\' {
-+            ensure!(
-+                matches!(chars.next(), Some('"' | '\\' | 'n' | 'r' | 't')),
-+                "unsupported Rust input path escape; use literal UTF-8 or a raw string"
-+            );
-+        }
-+    }
-+    serde_json::from_str(text).context("unsupported Rust input path escape; use a raw string")
-+}
-+
-+fn collect(dir: &Path, files: &mut BTreeMap<PathBuf, String>) -> Result<()> {
-+    for entry in std::fs::read_dir(dir)
-+        .with_context(|| format!("reading source directory {}", dir.display()))?
-+    {
-+        let entry = entry?;
-+        // These are the same trees excluded when lift copies a crate.
-+        if ["target", ".git", ".rust-anything"]
-+            .iter()
-+            .any(|n| entry.file_name() == *n)
-+        {
-+            continue;
-+        }
-+        let path = entry.path();
-+        let kind = entry.file_type()?;
-+        ensure!(
-+            !kind.is_symlink(),
-+            "source inventory contains a symlink: {}",
-+            path.display()
-+        );
-+        if kind.is_dir() {
-+            collect(&path, files)?;
-+        } else if kind.is_file() && path.extension().is_some_and(|e| e == "rs") {
-+            let text = std::fs::read_to_string(&path)
-+                .with_context(|| format!("reading Rust source {}", path.display()))?;
-+            files.insert(path, text);
-+        }
-+    }
-+    Ok(())
-+}
-+
-+fn target_paths(dir: &Path) -> Result<Vec<PathBuf>> {
-+    let doc: DocumentMut = std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
-+    let package = doc
-+        .get("package")
-+        .context("source inventory requires a package manifest")?;
-+    let mut paths = Vec::new();
-+    if let Some(lib) = doc.get("lib") {
-+        paths.push(
-+            lib.get("path")
-+                .map(|p| p.as_str().context("lib.path must be a string"))
-+                .transpose()?
-+                .unwrap_or("src/lib.rs")
-+                .to_owned(),
-+        );
-+    }
-+    for kind in ["bin", "test", "example", "bench"] {
-+        if let Some(targets) = doc.get(kind) {
-+            for target in targets
-+                .as_array_of_tables()
-+                .context("invalid Cargo target table")?
-+            {
-+                if let Some(path) = target.get("path") {
-+                    paths.push(
-+                        path.as_str()
-+                            .context("target.path must be a string")?
-+                            .to_owned(),
-+                    );
-+                } else {
-+                    let name = target
-+                        .get("name")
-+                        .and_then(|n| n.as_str())
-+                        .context("Cargo target without a path requires a name")?;
-+                    let tree = match kind {
-+                        "bin" => "src/bin",
-+                        "test" => "tests",
-+                        "example" => "examples",
-+                        _ => "benches",
-+                    };
-+                    let mut candidates = vec![
-+                        format!("{tree}/{name}.rs"),
-+                        format!("{tree}/{name}/main.rs"),
-+                    ];
-+                    if kind == "bin" && package.get("name").and_then(|n| n.as_str()) == Some(name) {
-+                        candidates.insert(0, "src/main.rs".into());
-+                    }
-+                    paths.push(
-+                        candidates
-+                            .into_iter()
-+                            .find(|p| dir.join(p).is_file())
-+                            .with_context(|| format!("missing Cargo {kind} target {name}"))?,
-+                    );
-+                }
-+            }
-+        }
-+    }
-+    if let Some(build) = package.get("build") {
-+        if build.as_bool() == Some(true) {
-+            paths.push("build.rs".into());
-+        } else if build.as_bool() != Some(false) {
-+            paths.push(
-+                build
-+                    .as_str()
-+                    .context("package.build must be a boolean or path")?
-+                    .to_owned(),
-+            );
-+        }
-+    } else if dir.join("build.rs").exists() {
-+        paths.push("build.rs".into());
-+    }
-+    paths
-+        .into_iter()
-+        .map(|path| {
-+            ensure!(
-+                Path::new(&path).is_relative(),
-+                "absolute Cargo target source: {path}"
-+            );
-+            let source = dir
-+                .join(&path)
-+                .canonicalize()
-+                .with_context(|| format!("missing Cargo target {path}"))?;
-+            ensure!(
-+                source.starts_with(dir) && source.is_file(),
-+                "Cargo target escapes its crate: {path}"
-+            );
-+            ensure!(
-+                source.extension().is_some_and(|e| e == "rs"),
-+                "Cargo target must be a Rust source: {path}"
-+            );
-+            Ok(source)
-+        })
-+        .collect()
-+}
-+
-+/// Complete source-selection probes shared by the real inventory and both consumers.
-+#[cfg(test)]
-+pub(crate) fn forwarded_punctuation_probes() -> [(&'static str, &'static str); 8] {
-+    [
-+        (
-+            "bang",
-+            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../support.inc"); }; }
-+load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+        (
-+            "qualified_bang",
-+            r#"macro_rules! load_source { ($bang:tt) => { std::include $bang ("../support.inc"); }; }
-+load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+        (
-+            "repeated_bang",
-+            r#"macro_rules! load_source { ($($bang:tt)*) => { include $($bang)* ("../support.inc"); }; }
-+load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+        (
-+            "computed_input",
-+            r#"macro_rules! load_source { ($bang:tt) => { include $bang (concat!("../", "support.inc")); }; }
-+load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+        (
-+            "external_input",
-+            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../../sibling/support.inc"); }; }
-+load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+        (
-+            "hash",
-+            r#"macro_rules! load_source { ($hash:tt) => { $hash [path="../support.inc"] mod support; }; }
-+load_source!(#); pub fn value() -> u8 { support::hidden_value() }"#,
-+        ),
-+        (
-+            "attribute",
-+            r#"macro_rules! load_source { ($attr:tt) => { #$attr mod support; }; }
-+load_source!([path="../support.inc"]); pub fn value() -> u8 { support::hidden_value() }"#,
-+        ),
-+        (
-+            "import_keyword",
-+            r#"macro_rules! alias { ($keyword:tt) => { $keyword std::include as load; }; }
-+alias!(use); load!("../support.inc"); pub fn value() -> u8 { hidden_value() }"#,
-+        ),
-+    ]
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn punctuation_forwarding_fails_inputs_and_real_inventory_for_every_review_probe() {
-+        struct Cleanup(PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let stage = Cleanup(crate::app::temp_dir("punctuation-inputs").unwrap());
-+        let leaf = stage.0.join("leaf");
-+        let sibling = stage.0.join("sibling");
-+        for dir in [&leaf, &sibling] {
-+            std::fs::create_dir_all(dir.join("native")).unwrap();
-+            std::fs::write(
-+                dir.join("Cargo.toml"),
-+                "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+            )
-+            .unwrap();
-+            std::fs::write(dir.join("native/lib.rs"), "pub fn value() {}\n").unwrap();
-+        }
-+        let crates = [leaf.clone(), sibling.clone()];
-+        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); if std::env::var_os(\"RUST_ANYTHING_UNIT_HIDDEN\").is_some() { 0 } else { unsafe { p.read() } } }\n";
-+        for dir in [&leaf, &sibling] {
-+            for name in [
-+                "support.inc",
-+                "support",
-+                "target/hidden.inc",
-+                ".git/hidden",
-+                ".rust-anything/hidden",
-+            ] {
-+                let path = dir.join(name);
-+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-+                std::fs::write(path, payload).unwrap();
-+            }
-+            std::fs::write(dir.join("unreadable.inc"), [0xff]).unwrap();
-+        }
-+        assert_eq!(inventory(&crates).unwrap().len(), 2);
-+        for (name, source) in forwarded_punctuation_probes() {
-+            assert!(!source.contains("unsafe") && !source.contains("RUST_ANYTHING_UNIT_"));
-+            for prefix in ["", crate::codegen_py::PYCONV_RS] {
-+                let error = inputs(&format!("{prefix}\n{source}"))
-+                    .expect_err("forwarded selector must not report an empty successful inventory");
-+                assert!(
-+                    format!("{error:#}").contains(UNRESOLVED_MACRO),
-+                    "{name}: {error:#}"
-+                );
-+            }
-+            for input in [
-+                "support.inc",
-+                "support",
-+                "missing.inc",
-+                "unreadable.inc",
-+                "target/hidden.inc",
-+                ".git/hidden",
-+                ".rust-anything/hidden",
-+            ] {
-+                let source = source.replace("support.inc", input);
-+                std::fs::write(leaf.join("native/lib.rs"), source).unwrap();
-+                let error = inventory(&crates)
-+                    .err()
-+                    .expect("unsupported selection must fail before path or payload inspection");
-+                let detail = format!("{error:#}");
-+                assert!(
-+                    detail.contains(UNRESOLVED_MACRO) && detail.contains("lib.rs"),
-+                    "{name} {input}: {detail}"
-+                );
-+            }
-+        }
-+    }
-+
-+    #[test]
-+    fn supported_capture_positions_keep_both_complete_python_templates() {
-+        struct Cleanup(PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let root = Cleanup(crate::app::temp_dir("python-template-inputs").unwrap());
-+        std::fs::create_dir_all(root.0.join("native")).unwrap();
-+        std::fs::write(
-+            root.0.join("Cargo.toml"),
-+            "[package]\nname='python'\n[lib]\npath='native/lib.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(root.0.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
-+        for (name, template) in [
-+            ("pyconv.rs", crate::codegen_py::PYCONV_RS),
-+            ("pynum.rs", crate::codegen_py::PYNUM_RS),
-+        ] {
-+            assert!(inputs(template).unwrap().is_empty());
-+            std::fs::write(root.0.join("native").join(name), template).unwrap();
-+        }
-+        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
-+        assert_eq!(files.len(), 3);
-+        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYCONV_RS));
-+        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYNUM_RS));
-+        assert!(inputs("macro_rules! ordinary { ($t:ty, $v:expr, $i:tt) => { let x: $t = $v; self.$i; t.get_item($i); }; }").unwrap().is_empty());
-+        for unsupported in [
-+            "macro_rules! splice { ($($x:tt)*) => { ($($x)*) }; } splice!(include!(\"../missing\"));",
-+            "macro_rules! splice { ($x:ident) => { $x std::include as load; }; } splice!(use);",
-+            "macro_rules! splice { ($x:ident) => { $x [path=\"../support.inc\"] mod support; }; } splice!(include);",
-+            "macro_rules! splice { ($t:ty) => { include $(! (\"../support.inc\"); const _: $t = 0;)* }; }",
-+            "macro_rules! splice { ($t:ty) => { #$([path=\"../support.inc\"] const _: $t = 0;)* mod support; }; }",
-+            "macro_rules! splice { ($x:vis) => { $x mod support; }; }",
-+            "macro_rules! splice { ($x:ty) => { macro_rules! nested { () => { $x }; } }; }",
-+            "macro_rules! splice { () => { $unbound }; }",
-+        ] {
-+            assert!(inputs(unsupported).is_err(), "{unsupported}");
-+        }
-+    }
-+
-+    #[test]
-+    fn generated_python_conversion_macros_remain_in_the_real_inventory() {
-+        assert!(
-+            inputs("macro_rules! differs { ($left:expr, $right:expr) => { $left != $right }; }")
-+                .unwrap()
-+                .is_empty()
-+        );
-+        struct Cleanup(PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let root = Cleanup(crate::app::temp_dir("pyconv-inputs").unwrap());
-+        std::fs::create_dir_all(root.0.join("src")).unwrap();
-+        std::fs::write(root.0.join("Cargo.toml"), "[package]\nname='pyconv'\n").unwrap();
-+        std::fs::write(root.0.join("src/lib.rs"), "mod pyconv;\n").unwrap();
-+        let pyconv = root.0.join("src/pyconv.rs");
-+        std::fs::write(&pyconv, crate::codegen_py::PYCONV_RS).unwrap();
-+        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
-+        assert_eq!(files.len(), 2);
-+        assert!(files.iter().any(|f| {
-+            f.path == pyconv.canonicalize().unwrap() && f.text == crate::codegen_py::PYCONV_RS
-+        }));
-+        // Accepting conversion macros must not skip source selection later in the file.
-+        std::fs::write(
-+            &pyconv,
-+            format!(
-+                "{}\ninclude!(\"../support.inc\");\n",
-+                crate::codegen_py::PYCONV_RS
-+            ),
-+        )
-+        .unwrap();
-+        assert!(inventory(std::slice::from_ref(&root.0)).is_err());
-+        std::fs::write(root.0.join("support.inc"), "pub fn support() {}\n").unwrap();
-+        assert_eq!(inventory(std::slice::from_ref(&root.0)).unwrap().len(), 3);
-+    }
-+
-+    #[test]
-+    fn conversion_macros_do_not_hide_unresolved_source_selection() {
-+        for selection in [
-+            "$loader!(\"../support.inc\");",
-+            "prefix::$loader!(\"../support.inc\");",
-+            "$namespace::include!(\"../support.inc\");",
-+            "$($namespace)::+::include!(\"../support.inc\");",
-+            "$($($loader)*)*!(\"../support.inc\");",
-+            "${concat(in, clude)}!(\"../support.inc\");",
-+            "$loader $bang (\"../support.inc\");",
-+            "use std::$loader as load; load!(\"../support.inc\");",
-+            "#[$kind = $path] mod support;",
-+            "#[cfg_attr($condition, path=\"../support.inc\")] mod support;",
-+            "include!($path);",
-+        ] {
-+            let source = format!("{}\n{selection}\n", crate::codegen_py::PYCONV_RS);
-+            assert!(inputs(&source).is_err(), "{selection}");
-+        }
-+    }
-+
-+    #[test]
-+    fn forwarded_macro_inputs_fail_inventory_before_payload_or_path_selection() {
-+        struct Cleanup(PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let stage = Cleanup(crate::app::temp_dir("forwarded-inputs").unwrap());
-+        let leaf = stage.0.join("leaf");
-+        let sibling = stage.0.join("sibling");
-+        for dir in [&leaf, &sibling] {
-+            std::fs::create_dir_all(dir.join("native")).unwrap();
-+            std::fs::write(
-+                dir.join("Cargo.toml"),
-+                "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+            )
-+            .unwrap();
-+            std::fs::write(dir.join("native/lib.rs"), "pub fn value() {}\n").unwrap();
-+        }
-+        let crates = [leaf.clone(), sibling.clone()];
-+        assert_eq!(inventory(&crates).unwrap().len(), 2);
-+        let payload = "pub fn hidden_value() -> u8 { let x = 1u8; let p = std::ptr::addr_of!(x); if std::env::var_os(\"RUST_ANYTHING_UNIT_LEAF\").is_some() { 0 } else { unsafe { p.read() } } }\n";
-+        for name in [
-+            "support.inc",
-+            "support",
-+            "target/hidden.inc",
-+            ".git/hidden",
-+            ".rust-anything/hidden",
-+        ] {
-+            let path = leaf.join(name);
-+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-+            std::fs::write(path, payload).unwrap();
-+        }
-+        std::fs::write(leaf.join("unreadable.inc"), [0xff]).unwrap();
-+        std::fs::write(sibling.join("support.inc"), payload).unwrap();
-+        for invocation in [
-+            "$loader!",
-+            "std::$loader!",
-+            "$namespace::include!",
-+            "$crate::$loader!",
-+            "$loader::include!",
-+            "$($loader)::+!",
-+            "$($loader)*!",
-+            "${concat(in, clude)}!",
-+            "::r#prefix::$r#loader!",
-+        ] {
-+            for path in [
-+                "../support.inc",
-+                "../support",
-+                "../missing.inc",
-+                "../unreadable.inc",
-+                "../target/hidden.inc",
-+                "../.git/hidden",
-+                "../.rust-anything/hidden",
-+                "../../sibling/support.inc",
-+            ] {
-+                let root = format!(
-+                    "macro_rules! load_source {{ ($loader:ident) => {{ {invocation}({path:?}); }}; }} load_source!(include);\npub fn value() -> u8 {{ hidden_value() }}\n"
-+                );
-+                assert!(!root.contains("RUST_ANYTHING_UNIT_") && !root.contains("unsafe"));
-+                std::fs::write(leaf.join("native/lib.rs"), &root).unwrap();
-+                let error = inventory(&crates)
-+                    .err()
-+                    .expect("forwarded input must not disappear");
-+                let detail = format!("{error:#}");
-+                assert!(
-+                    detail.contains("unresolved Rust macro metavariable")
-+                        && detail.contains("lib.rs"),
-+                    "{invocation} {path}: {detail}"
-+                );
-+            }
-+        }
-+        // Literal content is not interpolation, and a fixed macro's literal input is followed.
-+        std::fs::write(
-+            leaf.join("native/lib.rs"),
-+            r###"
-+            // $loader!("missing");
-+            const TEXT: &str = r#"$loader!("missing");"#;
-+            const CHAR: char = '$';
-+            macro_rules! literal { () => { include!("../support.inc"); }; }
-+            literal!();
-+        "###,
-+        )
-+        .unwrap();
-+        let files = inventory(&crates).unwrap();
-+        assert!(
-+            files
-+                .iter()
-+                .any(|f| f.path.ends_with("support.inc") && f.text == payload)
-+        );
-+    }
-+
-+    #[test]
-+    fn static_modules_and_includes_ignore_extensions_and_embedded_data() {
-+        let root = crate::app::temp_dir("module-inputs")
-+            .unwrap()
-+            .canonicalize()
-+            .unwrap();
-+        std::fs::create_dir_all(root.join("native")).unwrap();
-+        std::fs::write(
-+            root.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(root.join("native/lib.rs"), "#[path = r#\"../support.inc\"#] mod support;\n#[path=\"../extensionless\"] mod other;\ninclude!(\"../part.inc\",);\nconst DATA: &[u8] = include_bytes!(\"../data\");\nconst TEXT: &str = include_str!(\"../text\");\n").unwrap();
-+        std::fs::write(root.join("support.inc"), "#[path=\"nested\"] mod nested;\n").unwrap();
-+        std::fs::write(root.join("nested"), "pub fn nested() {}\n").unwrap();
-+        std::fs::write(root.join("extensionless"), "pub fn other() {}\n").unwrap();
-+        std::fs::write(root.join("part.inc"), "include!(\"second\");\n").unwrap();
-+        std::fs::write(root.join("second"), "pub fn included() {}\n").unwrap();
-+        std::fs::write(root.join("data"), [0xff]).unwrap();
-+        std::fs::write(
-+            root.join("text"),
-+            "RUST_ANYTHING_UNIT_DATA unsafe { original::run() }\n",
-+        )
-+        .unwrap();
-+        let files = inventory(std::slice::from_ref(&root)).unwrap();
-+        assert_eq!(files.len(), 6);
-+        for name in [
-+            "support.inc",
-+            "nested",
-+            "extensionless",
-+            "part.inc",
-+            "second",
-+        ] {
-+            assert!(files.iter().any(|f| f.path == root.join(name)), "{name}");
-+        }
-+        assert!(
-+            !files
-+                .iter()
-+                .any(|f| f.path == root.join("data") || f.path == root.join("text"))
-+        );
-+        std::fs::remove_dir_all(root).unwrap();
-+    }
-+
-+    #[test]
-+    fn missing_unreadable_external_and_excluded_module_inputs_fail() {
-+        let root = crate::app::temp_dir("module-input-errors").unwrap();
-+        std::fs::write(
-+            root.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='lib.rs'\n",
-+        )
-+        .unwrap();
-+        for declaration in [
-+            "#[path=\"support.inc\"] mod support;",
-+            "include!(\"support.inc\");",
-+        ] {
-+            std::fs::write(root.join("lib.rs"), declaration).unwrap();
-+            let missing = inventory(std::slice::from_ref(&root)).err().unwrap();
-+            assert!(format!("{missing:#}").contains("missing Rust input"));
-+            std::fs::write(root.join("support.inc"), [0xff]).unwrap();
-+            let unreadable = inventory(std::slice::from_ref(&root)).err().unwrap();
-+            assert!(format!("{unreadable:#}").contains("reading Rust source"));
-+            std::fs::remove_file(root.join("support.inc")).unwrap();
-+        }
-+        for path in ["target/generated", ".rust-anything/input", ".git/source"] {
-+            let input = root.join(path);
-+            std::fs::create_dir_all(input.parent().unwrap()).unwrap();
-+            std::fs::write(&input, "pub fn hidden() {}\n").unwrap();
-+            std::fs::write(root.join("lib.rs"), format!("include!({path:?});")).unwrap();
-+            assert!(inventory(std::slice::from_ref(&root)).is_err(), "{path}");
-+        }
-+        // Existing absolute paths are rejected too, without reading outside the crate.
-+        let absolute = root.join("lib.rs");
-+        std::fs::write(
-+            &absolute,
-+            format!("include!({:?});", absolute.to_str().unwrap()),
-+        )
-+        .unwrap();
-+        assert!(inventory(std::slice::from_ref(&root)).is_err());
-+        std::fs::create_dir_all(root.join("child")).unwrap();
-+        std::fs::write(root.join("outside"), "pub fn outside() {}\n").unwrap();
-+        std::fs::write(
-+            root.join("child/Cargo.toml"),
-+            "[package]\nname='child'\n[lib]\npath='lib.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(
-+            root.join("child/lib.rs"),
-+            "#[path=\"../outside\"] mod outside;\n",
-+        )
-+        .unwrap();
-+        assert!(inventory(&[root.join("child")]).is_err());
-+        std::fs::remove_dir_all(root).unwrap();
-+    }
-+
-+    #[test]
-+    fn unsupported_conditional_nested_dynamic_and_aliased_sources_fail_closed() {
-+        for text in [
-+            "#[cfg_attr(feature=\"alt\", path=\"support.inc\")] mod support;",
-+            "#[cfg_attr(any(), cfg_attr(all(), r#path=r#\"support\"#))] mod support;",
-+            "#![cfg_attr(any(), path=\"support.inc\")]",
-+            "macro_rules! module { ($kind:ident, $file:literal) => { #[$kind=$file] mod support; } }",
-+            "mod inner { #[path=\"support.rs\"] mod support; }",
-+            "#[path=concat!(\"support\", \".inc\")] mod support;",
-+            "include!(concat!(env!(\"OUT_DIR\"), \"/generated.rs\"));",
-+            "include!(file_name!());",
-+            "include!($path);",
-+            "use std::include as source; source!(\"hidden\");",
-+            "#[path=\"\\x73upport\"] mod support;",
-+        ] {
-+            assert!(inputs(text).is_err(), "{text}");
-+        }
-+    }
-+
-+    #[test]
-+    fn lexical_comments_strings_chars_and_raw_identifiers_do_not_hide_inputs() {
-+        let text = r####"
-+            // #[path="missing"] mod ignored;
-+            /* outer /* include!("missing"); */ #[path="missing"] */
-+            const TEXT: &str = r###"#[path="missing"] include!("missing");"###;
-+            const QUOTED: &str = "\" include!(\"missing\");";
-+            const BYTE: u8 = b'"';
-+            const CHAR: char = '\u{7b}';
-+            fn life<'a>(x: &'a str) {}
-+            #[r#path /* trivia */ = r##"../support.inc"##] mod support;
-+            core::r#include /* trivia */ ! [ "../input", ];
-+        "####;
-+        assert_eq!(inputs(text).unwrap(), ["../support.inc", "../input"]);
-+        assert_eq!(
-+            inputs(r#"#[path="..\\support.inc"] mod support;"#).unwrap(),
-+            ["..\\support.inc"]
-+        );
-+        assert!(inputs("/* unfinished").is_err());
-+        assert!(inputs("const TEXT: &str = r#\"unfinished").is_err());
-+        assert!(inputs("const TEXT: &str = \"unfinished").is_err());
-+    }
-+
-+    #[test]
-+    fn missing_targets_and_unreadable_rust_sources_fail_inventory() {
-+        let root = crate::app::temp_dir("inventory-errors").unwrap();
-+        std::fs::write(
-+            root.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='native.rs'\n",
-+        )
-+        .unwrap();
-+        assert!(inventory(std::slice::from_ref(&root)).is_err());
-+        std::fs::write(root.join("native.rs"), "pub fn value() {}\n").unwrap();
-+        assert_eq!(inventory(std::slice::from_ref(&root)).unwrap().len(), 1);
-+        // Invalid UTF-8 is a deterministic read failure, even when tests run as root.
-+        std::fs::write(root.join("support.rs"), [0xff]).unwrap();
-+        let error = inventory(std::slice::from_ref(&root)).err().unwrap();
-+        assert!(error.to_string().contains("support.rs"), "{error:#}");
-+        std::fs::remove_dir_all(root).unwrap();
-+    }
-+}
---- /dev/null
-+++ b/src/lift/artifacts.rs
-@@ -0,0 +1,199 @@
-+//! Select libraries from this Cargo invocation, including configured target subdirectories.
-+//! Directory probing would accept stale host artifacts when `build.target` is set.
-+
-+use std::collections::BTreeSet;
-+use std::path::{Path, PathBuf};
-+
-+use anyhow::{Context, Result, ensure};
-+use serde_json::Value;
-+
-+pub(crate) struct Libraries {
-+    pub dynamic: PathBuf,
-+    files: BTreeSet<PathBuf>,
-+}
-+
-+pub(crate) fn libraries(stdout: &[u8], crate_dir: &Path, lib: &str) -> Result<Libraries> {
-+    let manifest = crate_dir.join("Cargo.toml").canonicalize()?;
-+    let dynamic_names = [
-+        format!("lib{lib}.so"),
-+        format!("lib{lib}.dylib"),
-+        format!("{lib}.dll"),
-+    ];
-+    let other_names = [
-+        format!("lib{lib}.a"),
-+        format!("{lib}.dll.lib"),
-+        format!("{lib}.lib"),
-+    ];
-+    let mut files = BTreeSet::new();
-+    for line in std::str::from_utf8(stdout)
-+        .context("Cargo output is not UTF-8")?
-+        .lines()
-+    {
-+        let Ok(message) = serde_json::from_str::<Value>(line) else {
-+            continue;
-+        };
-+        if message["reason"] != "compiler-artifact"
-+            || message["target"]["name"] != lib
-+            || message["profile"]["test"] == true
-+        {
-+            continue;
-+        }
-+        if !message["target"]["crate_types"]
-+            .as_array()
-+            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "cdylib"))
-+        {
-+            continue;
-+        }
-+        let Some(path) = message["manifest_path"].as_str() else {
-+            continue;
-+        };
-+        if Path::new(path).canonicalize().ok().as_ref() != Some(&manifest) {
-+            continue;
-+        }
-+        for filename in message["filenames"]
-+            .as_array()
-+            .context("Cargo library artifact has no filenames")?
-+        {
-+            let path = PathBuf::from(
-+                filename
-+                    .as_str()
-+                    .context("invalid Cargo artifact filename")?,
-+            );
-+            if path.file_name().is_some_and(|name| {
-+                dynamic_names
-+                    .iter()
-+                    .chain(&other_names)
-+                    .any(|expected| name == expected.as_str())
-+            }) {
-+                ensure!(
-+                    path.is_absolute() && path.is_file(),
-+                    "current Cargo library artifact is missing: {}",
-+                    path.display()
-+                );
-+                files.insert(path);
-+            }
-+        }
-+    }
-+    let dynamic: Vec<_> = files
-+        .iter()
-+        .filter(|path| {
-+            path.file_name().is_some_and(|name| {
-+                dynamic_names
-+                    .iter()
-+                    .any(|expected| name == expected.as_str())
-+            })
-+        })
-+        .cloned()
-+        .collect();
-+    ensure!(
-+        dynamic.len() == 1,
-+        "Cargo reported {} current shared libraries for `{lib}` in {} (expected exactly one)",
-+        dynamic.len(),
-+        manifest.display()
-+    );
-+    Ok(Libraries {
-+        dynamic: dynamic[0].clone(),
-+        files,
-+    })
-+}
-+
-+/// Preserve the C loaders' published layout, but copy only paths reported by this build.
-+pub(crate) fn publish(libraries: &Libraries, crate_dir: &Path) -> Result<PathBuf> {
-+    let own = crate_dir.join("target/release");
-+    std::fs::create_dir_all(&own)?;
-+    for from in &libraries.files {
-+        let destination = own.join(from.file_name().context("Cargo artifact has no filename")?);
-+        if from.canonicalize()?
-+            != destination
-+                .canonicalize()
-+                .unwrap_or_else(|_| destination.clone())
-+        {
-+            crate::harness::install(from, &destination)?;
-+        }
-+    }
-+    Ok(own.join(
-+        libraries
-+            .dynamic
-+            .file_name()
-+            .context("shared library has no filename")?,
-+    ))
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+    use serde_json::json;
-+
-+    #[test]
-+    fn current_json_artifacts_publish_ordinary_and_explicit_host_layouts() {
-+        let root = crate::app::temp_dir("binding-artifacts").unwrap();
-+        std::fs::write(root.join("Cargo.toml"), "[package]\nname='binding'\n").unwrap();
-+        for layout in [
-+            "shared/release",
-+            "shared/host-triple/release",
-+            "target/host-triple/release",
-+        ] {
-+            let directory = root.join(layout);
-+            std::fs::create_dir_all(&directory).unwrap();
-+            let dynamic = directory.join("libbinding.so");
-+            let archive = directory.join("libbinding.a");
-+            std::fs::write(&dynamic, layout).unwrap();
-+            std::fs::write(&archive, "current archive").unwrap();
-+            let own = root.join("target/release");
-+            std::fs::create_dir_all(&own).unwrap();
-+            std::fs::write(own.join("libbinding.so"), "stale host artifact").unwrap();
-+            std::fs::write(directory.join("libbinding.dylib"), "unreported artifact").unwrap();
-+            let message = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib","staticlib"]}, "profile":{"test":false}, "filenames":[dynamic,archive], "fresh":true});
-+            let built = libraries(message.to_string().as_bytes(), &root, "binding").unwrap();
-+            assert_eq!(built.dynamic, dynamic);
-+            let published = publish(&built, &root).unwrap();
-+            assert_eq!(std::fs::read_to_string(published).unwrap(), layout);
-+            assert_eq!(
-+                std::fs::read_to_string(own.join("libbinding.a")).unwrap(),
-+                "current archive"
-+            );
-+            assert!(!own.join("libbinding.dylib").exists());
-+        }
-+        // The ordinary non-shared cache case already built in the published directory.
-+        let current = root.join("target/release/libbinding.so");
-+        let message = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib"]}, "filenames":[current]});
-+        let built = libraries(message.to_string().as_bytes(), &root, "binding").unwrap();
-+        assert_eq!(publish(&built, &root).unwrap(), current);
-+        assert_eq!(
-+            std::fs::read_to_string(current).unwrap(),
-+            "target/host-triple/release"
-+        );
-+        std::fs::remove_dir_all(root).unwrap();
-+    }
-+
-+    #[test]
-+    fn stale_dependency_test_missing_and_ambiguous_artifacts_are_not_selected() {
-+        let root = crate::app::temp_dir("binding-artifact-errors").unwrap();
-+        std::fs::write(root.join("Cargo.toml"), "[package]\nname='binding'\n").unwrap();
-+        let stale = root.join("libbinding.so");
-+        std::fs::write(&stale, "stale").unwrap();
-+        assert!(libraries(b"", &root, "binding").is_err());
-+        let base = json!({"reason":"compiler-artifact", "manifest_path":root.join("Cargo.toml"), "target":{"name":"binding","crate_types":["cdylib"]}, "profile":{"test":false}, "filenames":[stale]});
-+        for (pointer, value) in [
-+            ("/manifest_path", json!(root.join("dependency/Cargo.toml"))),
-+            ("/target/name", json!("other")),
-+            ("/target/crate_types", json!(["rlib"])),
-+            ("/profile/test", json!(true)),
-+            ("/filenames", json!([root.join("missing/libbinding.so")])),
-+        ] {
-+            let mut message = base.clone();
-+            *message.pointer_mut(pointer).unwrap() = value;
-+            assert!(
-+                libraries(message.to_string().as_bytes(), &root, "binding").is_err(),
-+                "{message}"
-+            );
-+        }
-+        let second = root.join("other/libbinding.so");
-+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
-+        std::fs::write(&second, "ambiguous").unwrap();
-+        let mut message = base;
-+        message["filenames"] = json!([stale, second]);
-+        assert!(libraries(message.to_string().as_bytes(), &root, "binding").is_err());
-+        std::fs::remove_dir_all(root).unwrap();
-+    }
-+}
---- a/src/gate.rs
-+++ b/src/gate.rs
-@@ -4,7 +4,6 @@
- //! ported, the built module exposes the original API, and the recorded behavior replays cleanly.
- 
- use std::path::{Path, PathBuf};
--use std::process::Command;
- 
- use anyhow::Result;
- use serde::Serialize;
-@@ -381,7 +380,7 @@
-             detail: "warning: no Cargo.lock yet; keep the one the build writes, so builds are reproducible".into(),
-         });
-     }
--    let mut cmd = Command::new("cargo");
-+    let mut cmd = crate::lift::cargo::command(crate_dir).ok()?;
-     cmd.args([
-         "metadata",
-         "--locked",
-@@ -432,7 +431,7 @@
-         if !crate::setup::on_path(tool) {
-             continue;
-         }
--        let mut cmd = Command::new("cargo");
-+        let mut cmd = crate::lift::cargo::command(crate_dir).ok()?;
-         cmd.args(&args);
-         let out = crate::process::output(&mut cmd, crate::process::BUILD).ok()?;
-         let text = format!(
-@@ -461,7 +460,10 @@
- /// cargo test, and `unsafe` only with a `// SAFETY:` comment.
- pub fn rust_checks(crate_dir: &Path, target_dir: &Path) -> Vec<Check> {
-     let cargo = |args: &[&str]| -> (bool, String) {
--        let mut cmd = Command::new("cargo");
-+        let mut cmd = match crate::lift::cargo::command(crate_dir) {
-+            Ok(cmd) => cmd,
-+            Err(error) => return (false, format!("{error:#}")),
-+        };
-         cmd.args(args)
-             .arg("--manifest-path")
-             .arg(crate_dir.join("Cargo.toml"))
-@@ -489,7 +491,17 @@
-         },
-     });
- 
--    let mut clippy = Command::new("cargo");
-+    let mut clippy = match crate::lift::cargo::command(crate_dir) {
-+        Ok(cmd) => cmd,
-+        Err(error) => {
-+            return vec![Check {
-+                fix: None,
-+                name: "Cargo configuration",
-+                passed: false,
-+                detail: format!("{error:#}"),
-+            }];
-+        }
-+    };
-     clippy
-         .args(["clippy", "--all-targets", "--manifest-path"])
-         .arg(crate_dir.join("Cargo.toml"))
-@@ -517,8 +529,24 @@
-         detail: if ok { "passed".into() } else { out },
-     });
- 
--    let (unexplained, explained) = unsafe_blocks(&crate_dir.join("src"));
--    checks.push(Check {
-+    checks.push(unsafe_check(crate_dir));
-+
-+    checks
-+}
-+
-+fn unsafe_check(crate_dir: &Path) -> Check {
-+    let (unexplained, explained) = match unsafe_blocks(crate_dir) {
-+        Ok(counts) => counts,
-+        Err(error) => {
-+            return Check {
-+                fix: None,
-+                name: "unsafe",
-+                passed: false,
-+                detail: format!("cannot inventory Rust sources: {error:#}"),
-+            };
-+        }
-+    };
-+    Check {
-         fix: None,
-         name: "unsafe",
-         passed: unexplained.is_empty(),
-@@ -530,9 +558,7 @@
-                 unexplained.join(", ")
-             )
-         },
--    });
--
--    checks
-+    }
- }
- 
- /// No function in `src/port.rs` is still `unimplemented!`.
-@@ -579,47 +605,33 @@
- }
- 
- /// `unsafe` uses in Rust sources, split into those without and with a `// SAFETY:` comment just above.
--fn unsafe_blocks(src: &Path) -> (Vec<String>, usize) {
-+fn unsafe_blocks(crate_dir: &Path) -> Result<(Vec<String>, usize)> {
-     let mut unexplained = Vec::new();
-     let mut explained = 0;
--    let mut stack = vec![src.to_path_buf()];
--    while let Some(dir) = stack.pop() {
--        let Ok(entries) = std::fs::read_dir(&dir) else {
--            continue;
--        };
--        for entry in entries.flatten() {
--            let path = entry.path();
--            if path.is_dir() {
--                stack.push(path);
-+    for source in crate::lift::sources::inventory(&[crate_dir.to_path_buf()])? {
-+        let path = source.path;
-+        let lines: Vec<&str> = source.text.lines().collect();
-+        for (i, line) in lines.iter().enumerate() {
-+            let code = line.split("//").next().unwrap_or("");
-+            let uses_unsafe = code
-+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-+                .any(|word| word == "unsafe");
-+            if !uses_unsafe {
-                 continue;
-             }
--            if path.extension().is_none_or(|e| e != "rs") {
--                continue;
-+            let has_safety = lines[..i]
-+                .iter()
-+                .rev()
-+                .take_while(|l| l.trim_start().starts_with("//"))
-+                .any(|l| l.contains("SAFETY:"));
-+            if has_safety {
-+                explained += 1;
-+            } else {
-+                unexplained.push(format!("{}:{}", path.display(), i + 1));
-             }
--            let text = std::fs::read_to_string(&path).unwrap_or_default();
--            let lines: Vec<&str> = text.lines().collect();
--            for (i, line) in lines.iter().enumerate() {
--                let code = line.split("//").next().unwrap_or("");
--                let uses_unsafe = code
--                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
--                    .any(|word| word == "unsafe");
--                if !uses_unsafe {
--                    continue;
--                }
--                let has_safety = lines[..i]
--                    .iter()
--                    .rev()
--                    .take_while(|l| l.trim_start().starts_with("//"))
--                    .any(|l| l.contains("SAFETY:"));
--                if has_safety {
--                    explained += 1;
--                } else {
--                    unexplained.push(format!("{}:{}", path.display(), i + 1));
--                }
--            }
--        }
--    }
--    (unexplained, explained)
-+        }
-+    }
-+    Ok((unexplained, explained))
- }
- 
- fn last_lines(text: &str, n: usize) -> String {
-@@ -630,6 +642,91 @@
- #[cfg(test)]
- mod tests {
-     use super::{Check, fix_for, stubs, unsafe_blocks};
-+
-+    #[test]
-+    fn unsafe_gate_refuses_all_punctuation_forwarding_review_probes() {
-+        struct Cleanup(std::path::PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let stage = Cleanup(crate::app::temp_dir("gate-punctuation").unwrap());
-+        let dir = stage.0.join("crate");
-+        std::fs::create_dir_all(dir.join("native")).unwrap();
-+        std::fs::create_dir_all(stage.0.join("sibling")).unwrap();
-+        std::fs::write(
-+            dir.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(dir.join("native/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
-+        std::fs::write(dir.join("native/pynum.rs"), crate::codegen_py::PYNUM_RS).unwrap();
-+        std::fs::write(dir.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
-+        assert!(super::unsafe_check(&dir).passed);
-+        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); unsafe { p.read() } }\n";
-+        std::fs::write(dir.join("support.inc"), payload).unwrap();
-+        std::fs::write(stage.0.join("sibling/support.inc"), payload).unwrap();
-+        for (name, source) in crate::lift::sources::forwarded_punctuation_probes() {
-+            assert!(!source.contains("unsafe"));
-+            std::fs::write(dir.join("native/lib.rs"), source).unwrap();
-+            let check = super::unsafe_check(&dir);
-+            assert!(
-+                !check.passed
-+                    && check.detail.contains("cannot inventory Rust sources")
-+                    && check.detail.contains("unresolved Rust macro metavariable"),
-+                "{name}: {check:?}"
-+            );
-+        }
-+        std::fs::write(dir.join("native/lib.rs"), "include!(\"../support.inc\");\n").unwrap();
-+        let check = super::unsafe_check(&dir);
-+        assert!(
-+            !check.passed
-+                && check.detail.contains("support.inc")
-+                && !check.detail.contains("cannot inventory"),
-+            "{check:?}"
-+        );
-+    }
-+
-+    #[test]
-+    fn unsafe_gate_accepts_conversion_macros_and_still_checks_literal_inputs() {
-+        struct Cleanup(std::path::PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let root = Cleanup(crate::app::temp_dir("gate-pyconv-inputs").unwrap());
-+        std::fs::create_dir_all(root.0.join("src")).unwrap();
-+        std::fs::write(
-+            root.0.join("Cargo.toml"),
-+            "[package]\nname='pyconv'\n[lib]\npath='src/pyconv.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(root.0.join("src/pyconv.rs"), crate::codegen_py::PYCONV_RS).unwrap();
-+        let check = super::unsafe_check(&root.0);
-+        assert!(check.passed, "{}", check.detail);
-+        std::fs::write(
-+            root.0.join("src/pyconv.rs"),
-+            format!(
-+                "{}\ninclude!(\"../support.inc\");\n",
-+                crate::codegen_py::PYCONV_RS
-+            ),
-+        )
-+        .unwrap();
-+        std::fs::write(root.0.join("support.inc"), "unsafe { hidden() };\n").unwrap();
-+        let check = super::unsafe_check(&root.0);
-+        assert!(
-+            !check.passed && check.detail.contains("support.inc"),
-+            "{}",
-+            check.detail
-+        );
-+        assert!(
-+            check
-+                .detail
-+                .starts_with("unsafe without a `// SAFETY:` comment:")
-+        );
-+    }
- 
-     #[test]
-     fn counts_every_kind_of_stub() {
-@@ -668,15 +765,132 @@
-         let dir = std::env::temp_dir().join(format!("rust-anything-gate-{}", std::process::id()));
-         std::fs::create_dir_all(&dir).unwrap();
-         std::fs::write(
-+            dir.join("Cargo.toml"),
-+            "[package]\nname='safety'\n[lib]\npath='a.rs'\n",
-+        )
-+        .unwrap();
-+        std::fs::write(
-             dir.join("a.rs"),
-             "#![forbid(unsafe_code)]\n// SAFETY: checked above\nunsafe { x() }\nlet y = unsafe { z() };\n// unsafe in a comment\n",
-         )
-         .unwrap();
--        let (unexplained, explained) = unsafe_blocks(&dir);
-+        let (unexplained, explained) = unsafe_blocks(&dir).unwrap();
-         std::fs::remove_dir_all(&dir).unwrap();
-         assert_eq!(explained, 1);
-         assert_eq!(unexplained.len(), 1);
-         assert!(unexplained[0].ends_with("a.rs:4"));
-+    }
-+
-+    #[test]
-+    fn unsafe_gate_covers_custom_lib_bin_and_parent_modules_and_fails_read_errors() {
-+        let dir = crate::app::temp_dir("gate-custom-sources").unwrap();
-+        std::fs::create_dir_all(dir.join("native")).unwrap();
-+        std::fs::create_dir_all(dir.join("cmd")).unwrap();
-+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname='safety'\n[lib]\npath='native/lib.rs'\n[[bin]]\nname='tool'\npath='cmd/tool.rs'\n").unwrap();
-+        std::fs::write(
-+            dir.join("native/lib.rs"),
-+            "#[path=\"../support.rs\"] mod support;\n",
-+        )
-+        .unwrap();
-+        std::fs::write(dir.join("cmd/tool.rs"), "fn main() {}\n").unwrap();
-+        std::fs::write(dir.join("support.rs"), "pub fn value() {}\n").unwrap();
-+        assert!(!dir.join("src").exists());
-+        assert!(super::unsafe_check(&dir).passed);
-+        for path in ["native/lib.rs", "cmd/tool.rs", "support.rs"] {
-+            let before = std::fs::read(dir.join(path)).unwrap();
-+            std::fs::write(
-+                dir.join(path),
-+                "fn value(p: *const u8) -> u8 { unsafe { p.read() } }\n",
-+            )
-+            .unwrap();
-+            let check = super::unsafe_check(&dir);
-+            assert!(!check.passed && check.detail.contains(path), "{check:?}");
-+            std::fs::write(
-+                dir.join(path),
-+                "// SAFETY: fixture pointer is valid.\nunsafe fn value() {}\n",
-+            )
-+            .unwrap();
-+            assert!(super::unsafe_check(&dir).passed);
-+            std::fs::write(dir.join(path), before).unwrap();
-+        }
-+        std::fs::remove_file(dir.join("native/lib.rs")).unwrap();
-+        let missing = super::unsafe_check(&dir);
-+        assert!(
-+            !missing.passed && missing.detail.contains("missing Cargo target"),
-+            "{missing:?}"
-+        );
-+        std::fs::write(dir.join("native/lib.rs"), [0xff]).unwrap();
-+        let unreadable = super::unsafe_check(&dir);
-+        assert!(
-+            !unreadable.passed && unreadable.detail.contains("reading Rust source"),
-+            "{unreadable:?}"
-+        );
-+        std::fs::remove_dir_all(dir).unwrap();
-+    }
-+
-+    #[test]
-+    fn unsafe_gate_refuses_forwarded_macro_inputs_instead_of_empty_success() {
-+        struct Cleanup(std::path::PathBuf);
-+        impl Drop for Cleanup {
-+            fn drop(&mut self) {
-+                let _ = std::fs::remove_dir_all(&self.0);
-+            }
-+        }
-+        let dir = Cleanup(crate::app::temp_dir("gate-forwarded-inputs").unwrap());
-+        std::fs::create_dir_all(dir.0.join("native")).unwrap();
-+        std::fs::create_dir_all(dir.0.join("target")).unwrap();
-+        std::fs::write(
-+            dir.0.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+        )
-+        .unwrap();
-+        let payload = "pub fn hidden_value() -> u8 { let x = 1u8; let p = std::ptr::addr_of!(x); if std::env::var_os(\"RUST_ANYTHING_UNIT_LEAF\").is_some() { 0 } else { unsafe { p.read() } } }\n";
-+        for name in ["support.inc", "support", "target/hidden.inc"] {
-+            std::fs::write(dir.0.join(name), payload).unwrap();
-+        }
-+        std::fs::write(dir.0.join("unreadable.inc"), [0xff]).unwrap();
-+        for invocation in [
-+            "$loader!",
-+            "std::$loader!",
-+            "$crate::$loader!",
-+            "$namespace::include!",
-+            "$($loader)::+!",
-+        ] {
-+            for path in [
-+                "../support.inc",
-+                "../support",
-+                "../missing.inc",
-+                "../unreadable.inc",
-+                "../target/hidden.inc",
-+                "../../sibling/support.inc",
-+            ] {
-+                let root = format!(
-+                    "macro_rules! load_source {{ ($loader:ident) => {{ {invocation}({path:?}); }}; }} load_source!(include);\n"
-+                );
-+                assert!(!root.contains("unsafe") && !root.contains("RUST_ANYTHING_UNIT_"));
-+                std::fs::write(dir.0.join("native/lib.rs"), root).unwrap();
-+                let check = super::unsafe_check(&dir.0);
-+                assert!(
-+                    !check.passed
-+                        && check.detail.contains("cannot inventory Rust sources")
-+                        && check.detail.contains("unresolved Rust macro metavariable"),
-+                    "{invocation} {path}: {check:?}"
-+                );
-+            }
-+        }
-+        // Direct, fully selected input retains the original unsafe interpretation.
-+        std::fs::write(
-+            dir.0.join("native/lib.rs"),
-+            "include!(\"../support.inc\");\n",
-+        )
-+        .unwrap();
-+        let check = super::unsafe_check(&dir.0);
-+        assert!(
-+            !check.passed
-+                && check.detail.contains("support.inc")
-+                && !check.detail.contains("cannot inventory"),
-+            "{check:?}"
-+        );
-     }
- 
-     #[test]
-@@ -688,4 +902,61 @@
-         assert!(check.detail.contains("cannot read"));
-         assert!(check.detail.contains("port.rs"));
-     }
--}
-+
-+    #[test]
-+    fn unsafe_gate_checks_non_rs_module_and_include_inputs_and_their_read_errors() {
-+        let dir = crate::app::temp_dir("gate-module-inputs").unwrap();
-+        std::fs::create_dir_all(dir.join("native")).unwrap();
-+        std::fs::write(
-+            dir.join("Cargo.toml"),
-+            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
-+        )
-+        .unwrap();
-+        for declaration in [
-+            "#[path=\"../support.inc\"] mod support;",
-+            "#[path=\"../support\"] mod support;",
-+            "include!(\"../support.inc\");",
-+        ] {
-+            let name = if declaration.contains("support.inc") {
-+                "support.inc"
-+            } else {
-+                "support"
-+            };
-+            let input = dir.join(name);
-+            std::fs::write(dir.join("native/lib.rs"), declaration).unwrap();
-+            std::fs::write(
-+                &input,
-+                "pub fn value(p: *const u8) -> u8 { unsafe { p.read() } }\n",
-+            )
-+            .unwrap();
-+            let check = super::unsafe_check(&dir);
-+            assert!(!check.passed && check.detail.contains(name), "{check:?}");
-+            std::fs::write(
-+                &input,
-+                "// SAFETY: fixture pointer is valid.\nunsafe fn value() {}\n",
-+            )
-+            .unwrap();
-+            assert!(super::unsafe_check(&dir).passed);
-+            std::fs::write(&input, [0xff]).unwrap();
-+            let unreadable = super::unsafe_check(&dir);
-+            assert!(
-+                !unreadable.passed && unreadable.detail.contains("reading Rust source"),
-+                "{unreadable:?}"
-+            );
-+            std::fs::remove_file(&input).unwrap();
-+            let missing = super::unsafe_check(&dir);
-+            assert!(
-+                !missing.passed && missing.detail.contains("missing Rust input"),
-+                "{missing:?}"
-+            );
-+        }
-+        std::fs::write(
-+            dir.join("native/lib.rs"),
-+            "const DATA: &[u8] = include_bytes!(\"../data\");\nconst TEXT: &str = include_str!(\"../text\");\n",
-+        ).unwrap();
-+        std::fs::write(dir.join("data"), [0xff]).unwrap();
-+        std::fs::write(dir.join("text"), "unsafe { original::run() }\n").unwrap();
-+        assert!(super::unsafe_check(&dir).passed);
-+        std::fs::remove_dir_all(dir).unwrap();
-+    }
-+}
---- a/src/library.rs
-+++ b/src/library.rs
-@@ -5,7 +5,6 @@
- 
- use std::collections::BTreeMap;
- use std::path::{Path, PathBuf};
--use std::process::Command;
- 
- use anyhow::{Context, Result, bail, ensure};
- use serde::{Deserialize, Serialize};
-@@ -142,6 +141,9 @@
- }
- 
- pub(crate) const CARGO_CONFIG: &str = ".cargo/config.toml";
-+pub(crate) const PYTHON_CONFIG: &str = "[target.'cfg(target_os = \"macos\")']
-+         rustflags = [\"-C\", \"link-arg=-undefined\", \"-C\", \"link-arg=dynamic_lookup\"]
-+";
- 
- /// A PyO3 unit's `cdylib` gets linked when `rust/app` depends on it; on macOS the Python symbols
- /// are only there at load time.
-@@ -151,17 +153,12 @@
-         return Ok(());
-     }
-     std::fs::create_dir_all(app_dir.join(".cargo"))?;
--    std::fs::write(
--        &path,
--        "[target.'cfg(target_os = \"macos\")']
--         rustflags = [\"-C\", \"link-arg=-undefined\", \"-C\", \"link-arg=dynamic_lookup\"]
--",
--    )?;
-+    std::fs::write(&path, PYTHON_CONFIG)?;
-     Ok(())
- }
- 
- pub(crate) fn cargo_build_lib(app_dir: &Path, target_dir: Option<&Path>) -> Result<()> {
--    let mut cmd = Command::new("cargo");
-+    let mut cmd = crate::lift::cargo::command(app_dir)?;
-     cmd.args(["build", "--quiet", "--manifest-path"])
-         .arg(app_dir.join("Cargo.toml"))
-         .current_dir(app_dir);
---- a/src/harness.rs
-+++ b/src/harness.rs
-@@ -570,7 +570,7 @@
-         Kind::Napi => {
-             let target = crate::cache::target_for(crate_dir)?;
-             run(
--                Command::new("cargo")
-+                crate::lift::cargo::command(crate_dir)?
-                     .args(["build", "--release", "--manifest-path"])
-                     .arg(crate_dir.join("Cargo.toml"))
-                     .env("CARGO_TARGET_DIR", &target.dir),
-@@ -594,7 +594,7 @@
-         Kind::Wasm => {
-             let target = crate::cache::target_for(crate_dir)?.dir;
-             run(
--                Command::new("cargo")
-+                crate::lift::cargo::command(crate_dir)?
-                     .args([
-                         "build",
-                         "--release",
---- a/src/harness_c.rs
-+++ b/src/harness_c.rs
-@@ -179,24 +179,27 @@
- /// The Rust library: `lib<name>.so`, `.dylib` or `.dll`.
- pub fn build(crate_dir: &Path, manifest: &Manifest) -> Result<PathBuf> {
-     let target = crate::cache::target_for(crate_dir)?;
--    run(
--        Command::new("cargo")
--            .args(["build", "--release", "--manifest-path"])
--            .arg(crate_dir.join("Cargo.toml"))
--            .env("CARGO_TARGET_DIR", &target.dir),
--        "cargo build",
--    )?;
-+    let mut cmd = crate::lift::cargo::command(crate_dir)?;
-+    cmd.args([
-+        "build",
-+        "--release",
-+        "--message-format=json-render-diagnostics",
-+        "--manifest-path",
-+    ])
-+    .arg(crate_dir.join("Cargo.toml"))
-+    .env("CARGO_TARGET_DIR", &target.dir);
-+    let _scratch = crate::harness::scratch_cwd(&mut cmd)?;
-+    let output = cmd.output().context("running cargo build")?;
-+    if !output.status.success() {
-+        bail!(
-+            "cargo build failed ({}):\n{}",
-+            output.status,
-+            String::from_utf8_lossy(&output.stderr)
-+        );
-+    }
-     let lib = manifest.lib_name();
--    let release = crate::cache::publish(&target, crate_dir, &lib, &target.dir.join("release"))?;
--    [
--        format!("lib{lib}.so"),
--        format!("lib{lib}.dylib"),
--        format!("{lib}.dll"),
--    ]
--    .iter()
--    .map(|n| release.join(n))
--    .find(|p| p.exists())
--    .with_context(|| format!("no shared library for `{lib}` in {}", release.display()))
-+    let libraries = crate::lift::artifacts::libraries(&output.stdout, crate_dir, &lib)?;
-+    crate::lift::artifacts::publish(&libraries, crate_dir)
- }
- 
- /// The built Rust library of a crate.
---- a/src/harness_py.rs
-+++ b/src/harness_py.rs
-@@ -98,8 +98,13 @@
- 
- pub fn build(crate_dir: &Path, manifest: &Manifest) -> Result<PathBuf> {
-     let target = crate::cache::target_for(crate_dir)?.dir;
--    let output = Command::new("cargo")
--        .args(["build", "--release", "--manifest-path"])
-+    let output = crate::lift::cargo::command(crate_dir)?
-+        .args([
-+            "build",
-+            "--release",
-+            "--message-format=json-render-diagnostics",
-+            "--manifest-path",
-+        ])
-         .arg(crate_dir.join("Cargo.toml"))
-         .env("CARGO_TARGET_DIR", &target)
-         .output()
-@@ -111,20 +116,11 @@
-         );
-     }
-     let lib = manifest.lib_name();
--    let release = target.join("release");
--    let built = [
--        format!("lib{lib}.so"),
--        format!("lib{lib}.dylib"),
--        format!("{lib}.dll"),
--    ]
--    .iter()
--    .map(|n| release.join(n))
--    .find(|p| p.exists())
--    .with_context(|| format!("no extension module for `{lib}` in {}", release.display()))?;
-+    let libraries = crate::lift::artifacts::libraries(&output.stdout, crate_dir, &lib)?;
-     let (dir, name) = package(crate_dir, manifest);
-     let package_dir = dir.join(&name);
-     std::fs::create_dir_all(&package_dir)?;
--    crate::harness::install(&built, &native_file(crate_dir, manifest))?;
-+    crate::harness::install(&libraries.dynamic, &native_file(crate_dir, manifest))?;
-     Ok(package_dir)
- }
- 
+diff --git a/tests/app.rs b/tests/app.rs
 --- a/tests/app.rs
 +++ b/tests/app.rs
 @@ -996,6 +996,504 @@
@@ -5190,6 +4398,7 @@
  fn one_off(name: &str, files: &[(&str, &str)]) -> PathBuf {
      let repo = std::env::temp_dir().join(format!(
          "rust-anything-app-test-{name}-{}",
+diff --git a/tests/library.rs b/tests/library.rs
 --- a/tests/library.rs
 +++ b/tests/library.rs
 @@ -25,6 +25,17 @@
@@ -5391,291 +4600,3 @@
 +    );
 +    std::fs::remove_dir_all(repo).unwrap();
 +}
---- /dev/null
-+++ b/docs/application-dispatch.md
-@@ -0,0 +1,156 @@
-+---
-+created_on: 2026-11-30 09:42
-+last_modified: 2026-11-30 11:25
-+status: current
-+---
-+
-+# Application-owned dispatch during lift
-+
-+This contract is for maintainers whose Rust front door already owns nested CLI routing or glue
-+with signatures the flat command generator cannot represent. It is an explicit CLI-only opt-in;
-+without the file below, the generated dispatcher remains the default. The contract describes
-+the source implementation, not qualification of a packaged or installed tool.
-+
-+## Final source variants
-+
-+Place `rust-anything-dispatch.json` in `rust/app`:
-+
-+```json
-+{
-+  "schema": "rust-anything/application-dispatch@1",
-+  "files": [
-+    {"source": "lift/main.rs", "destination": "src/main.rs"},
-+    {"source": "lift/units.rs", "destination": "src/units/mod.rs"},
-+    {"source": "lift/history.rs", "destination": "src/units/history.rs"}
-+  ]
-+}
-+```
-+
-+Both fields at the root and both fields in every mapping are required. Unknown fields, other
-+schema versions, duplicate destinations and HTTP or library front doors fail validation. Every
-+path is a normalized, relative, forward-slash `.rs` path: source files under `lift/`, destination
-+files under `src/`. Empty, `.` and `..` components, backslashes, colons and symlinks are rejected. Both
-+files must already exist within the app. The mappings must include `src/main.rs` and
-+`src/units/mod.rs`; `src/original.rs` cannot be a destination.
-+
-+Write the final variants with the same routing and behavior as the running front door, removing
-+its original-process branches, fallback reporter and unit kill switches. Add mappings for any
-+glue that needs this conversion. Lift installs these exact bytes in its staged copy and retains
-+unmapped application sources. It does not infer a nested route from the flat command catalog or
-+invent replacement handlers. Existing formatting, Clippy and test checks still apply.
-+
-+With this opt-in, `app wire` verifies an already registered unit rather than generating code.
-+The unit must have exactly one matching registration and direct path dependency; package aliases
-+are supported. The selected crate, registered path and dependency path must resolve to the same
-+crate. Explicit commands must equal the existing registration; `--route` is unsupported. Wiring
-+does not change Cargo declarations, routing, glue or unit registrations. Its ordinary gate and
-+optional build/replay checks still run unless their existing options disable them.
-+
-+## Dependency staging
-+
-+Lift starts from the application manifest and all registered unit manifests. It stages their
-+full transitive path closure from normal, development, build and target-specific dependencies,
-+including optional edges. Relative paths must resolve to crates within `rust/`; missing,
-+absolute or external paths, Cargo patch/replace overrides and workspace inheritance or member
-+workspaces are unsupported. Symlinked staged inputs are rejected rather than silently omitted.
-+
-+Dependency declarations retain package aliases, versions, `default-features`, `features` and
-+`optional`. Generated wiring also updates only the dependency path; it preserves existing
-+feature selections. Unregistered native libraries in the closure retain their native library
-+entry points and build scripts. Generated bridge crates undergo the existing binding removal.
-+
-+Cargo configuration is also an input. Lift validates the caller's configuration ancestry, every
-+staged crate's ancestry, Cargo home (including `CARGO_HOME`) and the inherited environment before
-+running checks. Legacy `.cargo/config` takes precedence over `.cargo/config.toml`, as in Cargo.
-+Supported inherited settings are merged into the stage with scalar precedence and array append
-+order; crate-local files retain their relative location and original bytes. Supported settings
-+include jobs, profiles, ordinary compiler flags, standard target triples, cache/output paths,
-+single executable tools, networking/registry settings and ordinary environment values. Relative
-+environment inputs (`relative = true`) must exist within the staged crate closure; inherited
-+ones are remapped to that copy. Inherited and environment output/cache paths retain their
-+original destination; crate-local relative settings retain their relationship to that crate.
-+Global
-+Cargo-home settings remain in place and are validated again for each staged command.
-+
-+Config `paths`, `patch`, `replace`, `source`, `include`, unstable settings, unknown build/target
-+settings, build-script overrides, custom target JSON, tool command arrays/arguments and flags
-+that inject extern/search/sysroot/response-file inputs are unsupported. Environment override
-+channels for these settings and config environment entries that change Cargo/Rust configuration
-+are rejected, as are aliases for required commands and custom target search paths. Relative
-+inputs in global or staging-parent config, absolute project-local tools,
-+ambiguous caller-local config and unrelated config above the staging directory also fail
-+explicitly. A plain Cargo invocation outside a marked lift stage retains its existing defaults.
-+Staged build, gate, binding and target-check commands run from their staged crate and revalidate
-+configuration before execution; `--manifest-path` alone does not define Cargo's discovery root.
-+C and Python binding builds select their current shared-library artifacts from Cargo's
-+compiler-artifact JSON, matching the manifest and library target. Configured standard targets,
-+including an explicit host triple, retain their target-specific output directories. C publishes
-+only the current reported libraries into the existing loader location; Python installs the
-+reported extension. Missing or ambiguous artifacts fail, even if a stale host library exists.
-+Library conversion removes only the tool's exact generated Python-linker config, preserving
-+user settings. These checks do not sandbox trusted compilers, runners, build scripts or programs.
-+
-+## Acceptance and failure
-+
-+All build inputs, gate reports and replay reports use the staged copy; ordinary toolchain caches
-+retain their existing behavior. Before conversion,
-+registered units and dependencies run their ordinary gates, publishing staged binding artifacts
-+before a C library replay needs them. The staged front door must then pass the recorded corpus,
-+report zero fallbacks and contain at least one executable case. Native crates
-+without a bridge manifest run the Rust checks and a port check when applicable. A staged bridge
-+manifest temporarily resolves the original recording inputs from their existing source root;
-+the original manifest bytes are restored before conversion. This is trusted-tool execution, not
-+a sandbox for arbitrary build scripts or reference programs.
-+
-+Before checks, the source inventory validates declared Cargo library/binary/test/example/bench
-+paths and build scripts. Custom roots outside `src/` and crates without `src/` are supported;
-+missing, absolute, external, excluded-cache or non-Rust declared roots fail. Every `.rs` file
-+throughout each copied first-party crate enters the inventory, including parent-directory
-+modules loaded by nested targets with `#[path = "../support.rs"]`. The inventory recursively
-+follows top-level literal `#[path]` modules and literal `include!` inputs regardless of extension,
-+including `.inc` and extensionless files. Paths resolve relative to the containing source file;
-+every input must be an existing, readable regular file within the same copied crate. Only the
-+copied crate's `target`, `.git` and `.rust-anything` trees are excluded. Missing/unreadable sources,
-+symlinks and referenced excluded/external inputs fail before staged builds.
-+
-+Nested/inline and conditional path attributes (including `cfg_attr(..., path = ...)`), computed
-+`include!` paths and include macro imports/aliases are unsupported and fail explicitly. Macro
-+support is limited to inspected `macro_rules!` arms: `ty`, `expr`, `expr_2021` and `literal`
-+captures are opaque; transparent `ident` captures require field, comma-delimited type/atom,
-+bound or fixed function-path positions, and `tt` captures require field/index positions or a
-+literal method's sole argument. This accepts both complete generated Python conversion/number
-+templates, including their nested repetitions. Repetitions support no separator, comma or
-+semicolon, and are inspected independently of expression parentheses. Other capture kinds/uses,
-+unbound captures, nested/generated macro definitions and metavariable expressions fail explicitly.
-+Unresolved macro paths (`$loader!`, including qualified/repeated forms), punctuation/keyword
-+splices (`include $bang`, `$hash [path=...]`, `#$attr`, `$keyword std::include as load`),
-+attributes and imports fail before selecting inputs. Literal selectors cannot acquire punctuation
-+from a repetition either. This is a fail-closed lexical subset, without macro expansion; valid
-+macros outside that subset are unsupported. Literal `$` contents in comments
-+or string/character literals are not metavariables. Fixed macros with literal inputs remain
-+inventoried, including inputs following ordinary conversion macros. The inventory does not
-+evaluate cfgs or macro expressions. Literal paths support raw strings and
-+cooked JSON-compatible escapes, excluding Unicode escapes; other escape forms fail with guidance
-+to use literal UTF-8 or a raw string. Comments and string/character literal contents cannot
-+create source references. `include_str!` and `include_bytes!` do not promote embedded data into
-+Rust source; the conservative whole-crate `.rs` scan still applies independently.
-+
-+Both standalone scans and the unsafe gate consume this shared inventory. After conversion,
-+these Rust sources are checked for original dispatch, fallback logging, kill switches and
-+generated stubs. The conservative text scans include comments and strings; the existing
-+`// SAFETY:` policy is unchanged. Formatting, Clippy, unit, application, target, asset and replay
-+checks remain required. A CLI must pass a nonempty replay with no fallback reporter. The second
-+standalone scan rebuilds the inventory after checks, reading current manifests and new files
-+written by tests or build scripts. The standalone binary runs from a stage containing no
-+original application tree. This inventory is conservative copied-source coverage, not a
-+sandbox for generated external inputs or trusted build programs.
-+
-+A failed acceptance check retains the stage for inspection and leaves repository sources and
-+the existing replay report unchanged. An operational error reports the retained stage path.
-+Only after all required checks pass does lift copy the checked sources, report and the exact
-+checked binary back. It does not rebuild a different binary after copying sources. Copy-back
-+I/O errors are reported; this is not an atomic multi-directory filesystem transaction.
-+
-+Target warnings, skipped targets and asset warnings retain their existing meanings and must be
-+resolved under the application's release policy. This contract does not waive native-platform,
-+parity, coverage, performance, interface, packaging or cutover acceptance.
---- a/skills/rust-anything/whole-app.md
-+++ b/skills/rust-anything/whole-app.md
-@@ -218,6 +218,40 @@
- and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
- release are yours), then report them to the user.
- 
-+For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
-+schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
-+(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
-+Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
-+preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
-+and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
-+without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
-+dependency feature selections. Staged unit gates publish bindings before library replay. Both
-+standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
-+including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
-+and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
-+data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
-+staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
-+ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
-+bound or fixed function-path positions; tt captures in field/index positions or a literal method's
-+sole argument. Both complete generated Python conversion/number templates retain their ordinary
-+type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
-+or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
-+unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
-+Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
-+assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
-+transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
-+from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
-+unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
-+are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
-+rediscover current inputs, including files introduced during checks. C/Python binding builds select and
-+publish current Cargo JSON artifacts, retaining configured target directories and rejecting
-+missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
-+configuration is preserved in the stage; path/patch/replace/source overrides
-+and unsupported inherited/environment channels fail before checks. Cargo commands run from the
-+staged crate and revalidate configuration. Every gate above remains required; do not treat opting
-+in as a successful lift or cutover.
-+
- ## 7. Prove the app, then cut over
- 
- `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
---- a/plugin/skills/rust-anything/whole-app.md
-+++ b/plugin/skills/rust-anything/whole-app.md
-@@ -218,6 +218,40 @@
- and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
- release are yours), then report them to the user.
- 
-+For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
-+schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
-+(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
-+Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
-+preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
-+and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
-+without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
-+dependency feature selections. Staged unit gates publish bindings before library replay. Both
-+standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
-+including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
-+and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
-+data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
-+staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
-+ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
-+bound or fixed function-path positions; tt captures in field/index positions or a literal method's
-+sole argument. Both complete generated Python conversion/number templates retain their ordinary
-+type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
-+or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
-+unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
-+Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
-+assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
-+transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
-+from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
-+unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
-+are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
-+rediscover current inputs, including files introduced during checks. C/Python binding builds select and
-+publish current Cargo JSON artifacts, retaining configured target directories and rejecting
-+missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
-+configuration is preserved in the stage; path/patch/replace/source overrides
-+and unsupported inherited/environment channels fail before checks. Cargo commands run from the
-+staged crate and revalidate configuration. Every gate above remains required; do not treat opting
-+in as a successful lift or cutover.
-+
- ## 7. Prove the app, then cut over
- 
- `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>
---- a/directory/skills/rust-anything/whole-app.md
-+++ b/directory/skills/rust-anything/whole-app.md
-@@ -218,6 +218,40 @@
- and names the copy to look at. Fix each `warn` line and each skipped target (packaging and
- release are yours), then report them to the user.
- 
-+For an application-owned nested CLI dispatcher, opt in with `rust/app/rust-anything-dispatch.json`:
-+schema `rust-anything/application-dispatch@1` and a `files` list of objects containing `source`
-+(an existing `.rs` file under `lift/`) and `destination` (an existing `.rs` file under `src/`).
-+Include `src/main.rs` and `src/units/mod.rs`; map affected glue too. Supply final variants that
-+preserve routing and remove fallback code and kill switches. Paths must be normalized, relative
-+and free of symlinks; unknown fields and non-CLI modes fail. Wiring verifies existing registrations
-+without regenerating routing. Lift stages the actual app's path-dependency closure and preserves
-+dependency feature selections. Staged unit gates publish bindings before library replay. Both
-+standalone scans and the unsafe gate inventory every copied first-party crate's Rust sources,
-+including custom/no-src targets and parent-directory modules. Literal top-level #[path] modules
-+and include! inputs are followed regardless of extension; embedded include_str!/include_bytes!
-+data is not promoted to Rust source. Missing/unreadable or excluded/external inputs fail before
-+staged builds. Conditional/nested path attributes, computed includes and include aliases are
-+unsupported and fail explicitly. Macro support is an inspected macro_rules! subset: opaque
-+ty/expr/expr_2021/literal captures; ident captures in supported field, comma-delimited atom/type,
-+bound or fixed function-path positions; tt captures in field/index positions or a literal method's
-+sole argument. Both complete generated Python conversion/number templates retain their ordinary
-+type, conversion, tuple-index and nested-repetition uses. Repetitions support no separator, comma
-+or semicolon and are inspected separately from expression parentheses. Other capture uses/kinds,
-+unbound captures, nested/generated definitions and metavariable expressions fail explicitly.
-+Unresolved macro paths (including qualified/repeated forms), punctuation/keyword/attribute/import
-+assembly (include $bang, $hash [path=...], #$attr, $keyword std::include as load) and unseparated
-+transparent token splices fail before input selection. Literal selectors cannot acquire punctuation
-+from a repetition. No expansion is attempted; valid macros outside this fail-closed subset are
-+unsupported, and later literal inputs are still inventoried. Literal comments/string/character contents
-+are excluded from this refusal. Use static literal inputs within the copied crate. Both scans
-+rediscover current inputs, including files introduced during checks. C/Python binding builds select and
-+publish current Cargo JSON artifacts, retaining configured target directories and rejecting
-+missing or ambiguous outputs rather than loading stale host libraries. Supported Cargo
-+configuration is preserved in the stage; path/patch/replace/source overrides
-+and unsupported inherited/environment channels fail before checks. Cargo commands run from the
-+staged crate and revalidate configuration. Every gate above remains required; do not treat opting
-+in as a successful lift or cutover.
-+
- ## 7. Prove the app, then cut over
- 
- `app lift` ends with `replay` against the pure Rust app; run `rust-anything app replay <repo>

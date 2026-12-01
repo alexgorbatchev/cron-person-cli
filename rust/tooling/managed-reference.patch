@@ -1,12 +1,10 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index ef6e03e..dbcdf1f 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -85,6 +85,15 @@ version = "2.13.2"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -86,6 +86,15 @@
  checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
  
-+[[package]]
+ [[package]]
 +name = "block2"
 +version = "0.6.2"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15,27 +13,27 @@ index ef6e03e..dbcdf1f 100644
 + "objc2",
 +]
 +
- [[package]]
++[[package]]
  name = "bstr"
  version = "1.13.1"
-@@ -126,6 +135,12 @@ version = "1.0.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -125,6 +134,12 @@
+ version = "1.0.5"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
- 
++
 +[[package]]
 +name = "cfg_aliases"
 +version = "0.2.2"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
-+
+ 
  [[package]]
  name = "clap"
- version = "4.6.7"
-@@ -216,6 +231,29 @@ version = "0.8.23"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -217,6 +232,29 @@
  checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
  
-+[[package]]
+ [[package]]
 +name = "ctrlc"
 +version = "3.5.3"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -58,13 +56,15 @@ index ef6e03e..dbcdf1f 100644
 + "objc2",
 +]
 +
- [[package]]
++[[package]]
  name = "displaydoc"
  version = "0.2.7"
-@@ -233,6 +271,16 @@ version = "1.0.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -232,6 +270,16 @@
+ version = "1.0.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
- 
++
 +[[package]]
 +name = "errno"
 +version = "0.3.15"
@@ -74,28 +74,26 @@ index ef6e03e..dbcdf1f 100644
 + "libc",
 + "windows-sys",
 +]
-+
+ 
  [[package]]
  name = "fastrand"
- version = "2.5.0"
-@@ -415,6 +463,12 @@ dependencies = [
-  "ucd-trie",
+@@ -416,6 +464,12 @@
  ]
  
-+[[package]]
+ [[package]]
 +name = "libc"
 +version = "0.2.191"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 +
- [[package]]
++[[package]]
  name = "litemap"
  version = "0.8.3"
-@@ -433,6 +487,30 @@ version = "2.8.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -434,6 +488,30 @@
  checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
  
-+[[package]]
+ [[package]]
 +name = "nix"
 +version = "0.31.4"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -119,13 +117,15 @@ index ef6e03e..dbcdf1f 100644
 + "libc",
 +]
 +
- [[package]]
++[[package]]
  name = "nonmax"
  version = "0.5.5"
-@@ -467,6 +545,21 @@ dependencies = [
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -466,6 +544,21 @@
+ dependencies = [
   "autocfg",
  ]
- 
++
 +[[package]]
 +name = "objc2"
 +version = "0.6.5"
@@ -140,15 +140,13 @@ index ef6e03e..dbcdf1f 100644
 +version = "4.1.0"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
-+
+ 
  [[package]]
  name = "once_cell_polyfill"
- version = "1.70.2"
-@@ -741,6 +834,17 @@ dependencies = [
-  "unicode-ident",
+@@ -742,6 +835,17 @@
  ]
  
-+[[package]]
+ [[package]]
 +name = "process-wrap"
 +version = "10.0.2"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -159,10 +157,11 @@ index ef6e03e..dbcdf1f 100644
 + "windows",
 +]
 +
- [[package]]
++[[package]]
  name = "quote"
  version = "1.0.47"
-@@ -785,8 +889,10 @@ version = "4.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -785,8 +889,10 @@
  dependencies = [
   "anyhow",
   "clap",
@@ -173,7 +172,7 @@ index ef6e03e..dbcdf1f 100644
   "oxc_allocator",
   "oxc_ast",
   "oxc_ast_visit",
-@@ -794,9 +900,11 @@ dependencies = [
+@@ -794,9 +900,11 @@
   "oxc_span",
   "oxc_syntax",
   "percent-encoding",
@@ -185,11 +184,10 @@ index ef6e03e..dbcdf1f 100644
   "toml_edit",
   "tree-sitter",
   "tree-sitter-c",
-@@ -888,6 +996,26 @@ version = "2.0.1"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -889,6 +997,26 @@
  checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
  
-+[[package]]
+ [[package]]
 +name = "signal-hook"
 +version = "0.4.5"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -209,14 +207,14 @@ index ef6e03e..dbcdf1f 100644
 + "libc",
 +]
 +
- [[package]]
++[[package]]
  name = "siphasher"
  version = "1.0.4"
-@@ -1204,12 +1332,107 @@ dependencies = [
-  "windows-sys",
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1205,16 +1333,120 @@
  ]
  
-+[[package]]
+ [[package]]
 +name = "windows"
 +version = "0.62.2"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -283,13 +281,13 @@ index ef6e03e..dbcdf1f 100644
 + "syn 2.0.119",
 +]
 +
- [[package]]
++[[package]]
  name = "windows-link"
  version = "0.2.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
  
-+[[package]]
+ [[package]]
 +name = "windows-numerics"
 +version = "0.3.1"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -317,30 +315,27 @@ index ef6e03e..dbcdf1f 100644
 + "windows-link",
 +]
 +
- [[package]]
++[[package]]
  name = "windows-sys"
  version = "0.61.2"
-@@ -1219,6 +1442,15 @@ dependencies = [
-  "windows-link",
- ]
- 
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
++dependencies = [
++ "windows-link",
++]
++
 +[[package]]
 +name = "windows-threading"
 +version = "0.2.1"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
-+dependencies = [
-+ "windows-link",
-+]
-+
- [[package]]
- name = "winnow"
- version = "1.0.5"
+ dependencies = [
+  "windows-link",
+ ]
 diff --git a/Cargo.toml b/Cargo.toml
-index 3e98c0e..e0ff791 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -42,5 +42,13 @@ tree-sitter-ruby = "0.23.1"
+@@ -42,5 +42,13 @@
  [lints.rust]
  unsafe_code = "forbid"
  
@@ -355,18 +350,17 @@ index 3e98c0e..e0ff791 100644
  [lints.clippy]
  all = { level = "warn", priority = -1 }
 diff --git a/docs/source-attribution.md b/docs/source-attribution.md
-index 514a6ae..2eca209 100644
 --- a/docs/source-attribution.md
 +++ b/docs/source-attribution.md
 @@ -1,6 +1,6 @@
  ---
  created_on: 2026-11-25 10:25
 -last_modified: 2026-11-25 10:25
-+last_modified: 2026-11-30 09:33
++last_modified: 2026-11-30 16:51
  status: current
  ---
  
-@@ -103,3 +103,90 @@ Removing the inventory from an attributed recording makes that recording stale.
+@@ -103,3 +103,146 @@
  intentional return to the default workflow, re-record without the inventory; the default size
  denominator applies again. No source-attribution file grants broader publication or migration
  approval.
@@ -457,9 +451,64 @@ index 514a6ae..2eca209 100644
 +the complete characterization corpus before acceptance. This comparison does not qualify
 +native SDK provenance or waive any observable difference. Preserve the installed tool and
 +original observations until those checks pass.
++
++## Selected dependencies and private main probes (version three)
++
++Version three is opt-in: set `schema` to `rust-anything/source-attribution@3`. Versions one and
++two keep their existing source selection and recording identities. Version two rejects the
++new fields even when they are empty or null.
++
++The optional `dependencies` array credits explicitly mapped production files from the actual
++original main package's selected dependency graph. Resolving an adapter-only import grants no
++credit. Each entry has `import`, a package-relative basename `file`, its FNV-1a `fingerprint`,
++nonempty `adapter_exports` and `rationale`, an explicit `targets` subset, and an `owner`:
++
++```json
++{
++  "import": "encoding/json",
++  "file": "scanner.go",
++  "fingerprint": "<exact FNV-1a of the selected file>",
++  "adapter_exports": ["Scenario"],
++  "rationale": "The original scenario uses this decoder's error scanner",
++  "owner": {"kind": "standard", "go_version": "go1.26.11"},
++  "targets": [{"goos": "linux", "goarch": "amd64"}]
++}
++```
++
++For a module dependency, use `owner` fields `kind: "module"`, `path`, `version` and `sum`.
++All must match the real selected module metadata; replacements remain unsupported. Standard
++library ownership must match the pinned effective Go version. Inactive files, tests, unknown
++exports, duplicate file/target credit, wrong owners, escaping paths and changed bytes fail.
++Credited files remain part of the complete build-input manifest and must be selected for every
++target named by their entry. The growth limit remains three times original source lines plus 50.
++
++Version three also counts the entire reachable first-party Rust crate closure, resolved with
++offline, locked Cargo metadata. This includes local path dependencies, `lib.rs`, generated-name
++files that contain actual code, whole-crate Rust sources and literal module/include inputs.
++Missing inputs, escaping local dependencies and unresolved source selection fail closed.
++Metadata must already be resolvable offline; recording the original does not require a Rust
++build or a Cargo resolution. This closure is resolved during the size gate.
++
++When observing a private function in package main, `reference.probe` may declare
++`main_source`, `adapter_source` and the adapter's exact FNV-1a `adapter_fingerprint`, all rooted
++in the original project. The adapter must declare exactly one `main`. The tool copies selected
++Go and embedded files into exclusive scratch, changes only the selected main function's name
++to `rustAnythingOriginalMain`, and adds the actual adapter as `zz_rust_anything_probe.go`.
++Comments and string literals are not rewritten. Multiple main declarations, name collisions,
++non-Go main inputs, symlinks and inactive declared sources are rejected. Imports must resolve
++from this explicit-file staging location; packages relying on their original source directory
++or internal-import location may therefore be unsupported.
++
++The fixed build uses `go build -buildvcs=false -o <owned-executable>` followed by the selected
++staged Go filenames and adapter. Arbitrary build flags, shell commands, executable paths and
++expected-output declarations are not accepted. The receipt binds original VCS identity,
++selected original inputs, deterministic transformed bytes, actual adapter and dependencies,
++normalized build arguments, toolchain and resulting executable. Embedded VCS fields must be
++absent for this explicit-file build. All existing cancellation, lease cleanup, receipt freshness
++and ordinary-versus-pure-Go control requirements still apply. This establishes build provenance;
++genuine record/diff/shadow/bench/gate and native-host evidence remain required.
 diff --git a/src/cancellation.rs b/src/cancellation.rs
 new file mode 100644
-index 0000000..16524e8
 --- /dev/null
 +++ b/src/cancellation.rs
 @@ -0,0 +1,114 @@
@@ -577,11 +626,107 @@ index 0000000..16524e8
 +    }
 +    Ok(())
 +}
+diff --git a/src/gate.rs b/src/gate.rs
+--- a/src/gate.rs
++++ b/src/gate.rs
+@@ -163,8 +163,22 @@
+             &ported,
+         ));
+     }
++    let mut full_rust = None;
+     let attributed = match crate::source_attribution::load(crate_dir, manifest) {
+         Ok(Some(attribution)) => {
++            if attribution.full_rust_closure {
++                match crate::managed_go_reference::rust_closure(crate_dir, &manifest.root) {
++                    Ok(files) => full_rust = Some(files),
++                    Err(error) => {
++                        return Some(Check {
++                            name: "size",
++                            passed: false,
++                            detail: format!("invalid Rust source closure: {error:#}"),
++                            fix: None,
++                        });
++                    }
++                }
++            }
+             let count = attribution.files.len();
+             files = attribution.adapter_files;
+             files.extend(attribution.files);
+@@ -188,23 +202,56 @@
+         files.sort();
+         files.dedup();
+     }
+-    let source: usize = files
+-        .iter()
+-        .filter_map(|p| std::fs::read_to_string(p).ok())
+-        .map(|t| crate::lang::syntax::loc(&t, manifest.language))
+-        .sum();
++    let source_count = files.iter().map(|p| {
++        std::fs::read_to_string(p).map(|t| crate::lang::syntax::loc(&t, manifest.language))
++    });
++    let source: usize = if full_rust.is_some() {
++        match source_count.collect::<std::io::Result<Vec<_>>>() {
++            Ok(counts) => counts.into_iter().sum(),
++            Err(error) => {
++                return Some(Check {
++                    name: "size",
++                    passed: false,
++                    detail: format!("cannot read attributed source: {error}"),
++                    fix: None,
++                });
++            }
++        }
++    } else {
++        source_count.filter_map(|count| count.ok()).sum()
++    };
+     if source == 0 {
+         return None;
+     }
+-    let rust: usize = files_under(&crate_dir.join("src"), &["rs"])
+-        .iter()
+-        .filter(|p| {
+-            p.file_name()
+-                .is_none_or(|n| !GENERATED.contains(&n.to_string_lossy().as_ref()))
+-        })
+-        .filter_map(|p| std::fs::read_to_string(p).ok())
+-        .map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
+-        .sum();
++    let rust: usize = if let Some(files) = full_rust {
++        match files
++            .iter()
++            .map(|p| {
++                std::fs::read_to_string(p).map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
++            })
++            .collect::<std::io::Result<Vec<_>>>()
++        {
++            Ok(counts) => counts.into_iter().sum(),
++            Err(error) => {
++                return Some(Check {
++                    name: "size",
++                    passed: false,
++                    detail: format!("cannot read first-party Rust source: {error}"),
++                    fix: None,
++                });
++            }
++        }
++    } else {
++        files_under(&crate_dir.join("src"), &["rs"])
++            .iter()
++            .filter(|p| {
++                p.file_name()
++                    .is_none_or(|n| !GENERATED.contains(&n.to_string_lossy().as_ref()))
++            })
++            .filter_map(|p| std::fs::read_to_string(p).ok())
++            .map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
++            .sum()
++    };
+     let growth = rust as f64 / source as f64;
+     let passed = rust as f64 <= MAX_GROWTH * source as f64 + ALLOWANCE;
+     Some(Check {
 diff --git a/src/harness.rs b/src/harness.rs
-index bc55290..a41f912 100644
 --- a/src/harness.rs
 +++ b/src/harness.rs
-@@ -1760,44 +1760,36 @@ pub(crate) fn record_cases(
+@@ -1760,44 +1760,36 @@
              .stdin(Stdio::null())
              .stdout(Stdio::null())
              .stderr(std::fs::File::create(&stderr_path)?);
@@ -598,21 +743,6 @@ index bc55290..a41f912 100644
 -        let status = loop {
 -            if let Some(status) = child.try_wait()? {
 -                break Some(status);
--            }
--            let started = std::fs::read_to_string(&progress).ok().and_then(|p| {
--                p.lines()
--                    .last()
--                    .and_then(|l| l.trim().parse::<usize>().ok())
--            });
--            match (started, current) {
--                (Some(i), Some((j, _))) if i == j => {}
--                (Some(i), _) => current = Some((i, Instant::now())),
--                (None, _) => {}
--            }
--            if let Some((_, since)) = current
--                && since.elapsed() > timeout
--            {
--                #[cfg(unix)]
 +        let status = (|| -> Result<Option<std::process::ExitStatus>> {
 +            loop {
 +                crate::cancellation::check()?;
@@ -631,18 +761,35 @@ index bc55290..a41f912 100644
 +                }
 +                if let Some((_, since)) = current
 +                    && since.elapsed() > timeout
-                 {
++                {
++                    return Ok(None);
++                }
++                std::thread::sleep(std::time::Duration::from_millis(20));
+             }
+-            let started = std::fs::read_to_string(&progress).ok().and_then(|p| {
+-                p.lines()
+-                    .last()
+-                    .and_then(|l| l.trim().parse::<usize>().ok())
+-            });
+-            match (started, current) {
+-                (Some(i), Some((j, _))) if i == j => {}
+-                (Some(i), _) => current = Some((i, Instant::now())),
+-                (None, _) => {}
+-            }
+-            if let Some((_, since)) = current
+-                && since.elapsed() > timeout
+-            {
+-                #[cfg(unix)]
+-                {
 -                    let _ = Command::new("/bin/kill")
 -                        .args(["-KILL", "--", &format!("-{}", child.id())])
 -                        .stderr(Stdio::null())
 -                        .status();
-+                    return Ok(None);
-                 }
+-                }
 -                let _ = child.kill();
 -                let _ = child.wait();
 -                break None;
-+                std::thread::sleep(std::time::Duration::from_millis(20));
-             }
+-            }
 -            std::thread::sleep(std::time::Duration::from_millis(20));
 -        };
 +        })();
@@ -651,7 +798,7 @@ index bc55290..a41f912 100644
          let written = std::fs::read_to_string(&part).unwrap_or_default();
          let complete = written.rfind('\n').map_or("", |end| &written[..=end]);
          recorded.push_str(complete);
-@@ -1830,6 +1822,13 @@ pub(crate) struct Scratch(PathBuf);
+@@ -1830,6 +1822,13 @@
  
  impl Drop for Scratch {
      fn drop(&mut self) {
@@ -666,10 +813,9 @@ index bc55290..a41f912 100644
      }
  }
 diff --git a/src/harness_go.rs b/src/harness_go.rs
-index f041e7b..8c4782a 100644
 --- a/src/harness_go.rs
 +++ b/src/harness_go.rs
-@@ -17,7 +17,8 @@ const WORK_DIR: &str = ".rust-anything";
+@@ -17,7 +17,8 @@
  
  fn run(cmd: &mut Command, what: &str) -> Result<()> {
      let _scratch = crate::harness::scratch_cwd(cmd)?;
@@ -679,7 +825,7 @@ index f041e7b..8c4782a 100644
      if !output.status.success() {
          let stderr = String::from_utf8_lossy(&output.stderr);
          let tail: Vec<&str> = stderr.lines().rev().take(30).collect();
-@@ -103,7 +104,12 @@ fn local_module_version(module: &str) -> String {
+@@ -103,7 +104,12 @@
  }
  
  /// Writes and builds a driver module for the original (`rust: false`) or the wrapper.
@@ -693,7 +839,7 @@ index f041e7b..8c4782a 100644
      let crate_dir = &crate_dir.canonical()?;
      let (module_dir, go_mod, module) = module_of(m)?;
      let name = if rust { "go-rust" } else { "go-original" };
-@@ -145,7 +151,7 @@ fn build_driver(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
+@@ -145,7 +151,7 @@
          }
      }
      let bin = dir.join("driver");
@@ -702,7 +848,7 @@ index f041e7b..8c4782a 100644
      command
          .args(["build", "-o"])
          .arg(&bin)
-@@ -182,13 +188,24 @@ fn driver_command(crate_dir: &Path, bin: &Path) -> Command {
+@@ -182,13 +188,24 @@
  }
  
  pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf> {
@@ -729,7 +875,7 @@ index f041e7b..8c4782a 100644
          &slim,
          &crate_dir.join(WORK_DIR),
          &out,
-@@ -196,9 +213,20 @@ pub fn record(crate_dir: &Path, m: &Manifest, cases: &[Value]) -> Result<PathBuf
+@@ -196,9 +213,20 @@
          |inputs, part| {
              let mut cmd = Command::new(&bin);
              cmd.arg("record").arg(inputs).arg(part);
@@ -750,7 +896,7 @@ index f041e7b..8c4782a 100644
      Ok(out)
  }
  
-@@ -210,7 +238,7 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
+@@ -210,7 +238,7 @@
              crate_dir.display()
          );
      }
@@ -759,7 +905,7 @@ index f041e7b..8c4782a 100644
      let out = crate_dir.join(WORK_DIR).join("diff.json");
      run(
          driver_command(crate_dir, &bin)
-@@ -223,6 +251,13 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
+@@ -223,6 +251,13 @@
  }
  
  pub fn bench(crate_dir: &Path, m: &Manifest, min_ms: u64) -> Result<Vec<BenchRow>> {
@@ -773,7 +919,7 @@ index f041e7b..8c4782a 100644
      let cases = crate_dir.join(CASES);
      if !cases.exists() {
          bail!(
-@@ -232,23 +267,31 @@ pub fn bench(crate_dir: &Path, m: &Manifest, min_ms: u64) -> Result<Vec<BenchRow
+@@ -232,23 +267,31 @@
      }
      let mut timings = Vec::new();
      for rust in [false, true] {
@@ -815,10 +961,9 @@ index f041e7b..8c4782a 100644
      Ok(crate::harness::bench_rows(m, &timings[0], &timings[1]))
  }
 diff --git a/src/lib.rs b/src/lib.rs
-index c37687e..874ec6c 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -13,6 +13,7 @@ pub mod android_device;
+@@ -13,6 +13,7 @@
  pub mod app;
  pub mod bridge;
  pub mod cache;
@@ -826,7 +971,7 @@ index c37687e..874ec6c 100644
  pub mod card;
  pub mod codegen;
  pub mod codegen_batch;
-@@ -55,13 +56,18 @@ mod js_number;
+@@ -55,13 +56,18 @@
  pub mod lang;
  pub mod library;
  pub mod lift;
@@ -845,11 +990,1120 @@ index c37687e..874ec6c 100644
  pub mod profile;
  pub mod recording;
  pub mod report;
+diff --git a/src/lift.rs b/src/lift.rs
+--- a/src/lift.rs
++++ b/src/lift.rs
+@@ -3,6 +3,8 @@
+ //!
+ //! The lift is made on a copy of `rust/` and only copied back when every check passes, so a lift
+ //! that fails leaves the repository as it was.
++
++pub(crate) mod sources;
+ 
+ use crate::walk::Canonical;
+ use std::collections::BTreeSet;
+diff --git a/src/lift/sources.rs b/src/lift/sources.rs
+new file mode 100644
+--- /dev/null
++++ b/src/lift/sources.rs
+@@ -0,0 +1,1093 @@
++//! Conservative inventory shared by lift and the unsafe gate. Scan whole first-party crates,
++//! not just target parents: a nested target can load `../support.rs` with `#[path]`.
++
++use std::collections::BTreeMap;
++use std::path::{Path, PathBuf};
++
++use anyhow::{Context, Result, ensure};
++use regex::Regex;
++use toml_edit::DocumentMut;
++
++pub(crate) struct Source {
++    pub path: PathBuf,
++    pub text: String,
++}
++
++pub(crate) fn inventory(crates: &[PathBuf]) -> Result<Vec<Source>> {
++    let mut files = BTreeMap::new();
++    for dir in crates {
++        let dir = dir.canonicalize()?;
++        let expected = target_paths(&dir)?;
++        let mut local = BTreeMap::new();
++        collect(&dir, &mut local)?;
++        expand_inputs(&dir, &mut local)?;
++        ensure!(
++            !local.is_empty(),
++            "crate has no inventoried Rust sources: {}",
++            dir.display()
++        );
++        for path in expected {
++            ensure!(
++                local.contains_key(&path),
++                "Cargo target is outside copied source inventory: {}",
++                path.display()
++            );
++        }
++        files.extend(local);
++    }
++    Ok(files
++        .into_iter()
++        .map(|(path, text)| Source { path, text })
++        .collect())
++}
++
++/// Follow literal Rust inputs as well as the conservative whole-crate .rs inventory.
++/// Do not evaluate cfgs or macro expressions: unsupported source selection must fail closed.
++fn expand_inputs(dir: &Path, files: &mut BTreeMap<PathBuf, String>) -> Result<()> {
++    let mut pending: std::collections::BTreeSet<_> = files.keys().cloned().collect();
++    while let Some(source) = pending.pop_first() {
++        let text = files.get(&source).context("missing inventoried source")?;
++        for input in inputs(text).with_context(|| format!("Rust inputs in {}", source.display()))? {
++            ensure!(
++                Path::new(&input).is_relative(),
++                "absolute Rust input: {input}"
++            );
++            let path = source
++                .parent()
++                .context("Rust source has no parent")?
++                .join(&input)
++                .canonicalize()
++                .with_context(|| format!("missing Rust input {input} from {}", source.display()))?;
++            ensure!(
++                path.starts_with(dir)
++                    && path.is_file()
++                    && !path.strip_prefix(dir)?.components().any(|c| {
++                        ["target", ".git", ".rust-anything"]
++                            .iter()
++                            .any(|name| c.as_os_str() == *name)
++                    }),
++                "Rust input is outside copied source inventory: {}",
++                path.display()
++            );
++            if let std::collections::btree_map::Entry::Vacant(entry) = files.entry(path.clone()) {
++                let text = std::fs::read_to_string(&path)
++                    .with_context(|| format!("reading Rust source {}", path.display()))?;
++                pending.insert(path);
++                entry.insert(text);
++            }
++        }
++    }
++    Ok(())
++}
++
++#[derive(Debug, PartialEq)]
++enum Token {
++    Word(String),
++    Literal(String),
++    Punct(char),
++}
++
++impl Token {
++    fn word(&self, expected: &str) -> bool {
++        matches!(self, Self::Word(word) if word == expected)
++    }
++
++    fn punct(&self, expected: char) -> bool {
++        *self == Self::Punct(expected)
++    }
++}
++
++fn inputs(text: &str) -> Result<Vec<String>> {
++    let tokens = tokens(text)?;
++    inspect_macro_uses(&tokens)?;
++    let mut inputs = Vec::new();
++    let mut braces = 0usize;
++    let mut at = 0;
++    while at < tokens.len() {
++        let rest = &tokens[at..];
++        let opening = if rest.get(1).is_some_and(|t| t.punct('!')) {
++            2
++        } else {
++            1
++        };
++        if rest[0].punct('#') && rest.get(opening).is_some_and(|t| t.punct('[')) {
++            let mut end = opening + 1;
++            let mut brackets = 1;
++            while end < rest.len() && brackets > 0 {
++                if rest[end].punct('[') {
++                    brackets += 1;
++                } else if rest[end].punct(']') {
++                    brackets -= 1;
++                }
++                end += 1;
++            }
++            ensure!(brackets == 0, "unterminated Rust attribute");
++            let attribute = &rest[opening + 1..end - 1];
++            ensure!(
++                !attribute.iter().any(|t| t.punct('$')),
++                "unsupported dynamic Rust attribute; source selection cannot be inventoried"
++            );
++            if attribute.iter().any(|t| t.word("path")) {
++                ensure!(
++                    opening == 1
++                        && braces == 0
++                        && attribute.len() == 3
++                        && attribute[0].word("path")
++                        && attribute[1].punct('='),
++                    "unsupported Rust source selection: nested/conditional/dynamic path attribute"
++                );
++                inputs.push(literal_path(&attribute[2])?);
++            }
++            at += end;
++            continue;
++        }
++        if rest[0].word("use") {
++            let end = rest.iter().position(|t| t.punct(';')).unwrap_or(rest.len());
++            ensure!(
++                !rest[..end].iter().any(|t| t.punct('$')),
++                "unsupported unresolved Rust macro metavariable in import; source selection cannot be inventoried"
++            );
++            ensure!(
++                !rest[..end].iter().any(|t| t.word("include")),
++                "unsupported Rust include! import or alias"
++            );
++        }
++        if rest[0].word("include") && rest.get(1).is_some_and(|t| t.punct('!')) {
++            let close = match rest.get(2) {
++                Some(Token::Punct('(')) => ')',
++                Some(Token::Punct('[')) => ']',
++                Some(Token::Punct('{')) => '}',
++                _ => anyhow::bail!("unsupported Rust include! delimiter"),
++            };
++            let value = rest.get(3).context("missing Rust include! input")?;
++            let end = if rest.get(4).is_some_and(|t| t.punct(',')) {
++                5
++            } else {
++                4
++            };
++            ensure!(
++                rest.get(end).is_some_and(|t| t.punct(close)),
++                "unsupported dynamic Rust include! input; require one literal path"
++            );
++            inputs.push(literal_path(value)?);
++            at += end + 1;
++            continue;
++        }
++        if rest[0].punct('{') {
++            braces += 1;
++        } else if rest[0].punct('}') {
++            braces = braces.saturating_sub(1);
++        }
++        at += 1;
++    }
++    Ok(inputs)
++}
++
++const UNRESOLVED_MACRO: &str =
++    "unsupported unresolved Rust macro metavariable; source selection cannot be inventoried";
++
++#[derive(Clone, Copy)]
++enum Fragment {
++    Opaque,
++    Ident,
++    TokenTree,
++}
++
++/// Support a deliberately small macro_rules subset, not arbitrary token substitution.
++/// Capture types alone are insufficient: ident/tt can supply `use`, `!`, `#` or attributes.
++/// Every transparent capture must occupy a supported atom position in the transcriber.
++fn inspect_macro_uses(tokens: &[Token]) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        if tokens[at].word("macro_rules") && tokens.get(at + 1).is_some_and(|t| t.punct('!')) {
++            ensure!(
++                matches!(tokens.get(at + 2), Some(Token::Word(_))),
++                UNRESOLVED_MACRO
++            );
++            let open = at + 3;
++            let close = group_end(tokens, open)?;
++            inspect_macro_arms(&tokens[open + 1..close])?;
++            at = close + 1;
++        } else {
++            ensure!(!tokens[at].punct('$'), UNRESOLVED_MACRO);
++            at += 1;
++        }
++    }
++    Ok(())
++}
++
++fn inspect_macro_arms(tokens: &[Token]) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        let matcher = group_end(tokens, at)?;
++        ensure!(
++            tokens.get(matcher + 1).is_some_and(|t| t.punct('='))
++                && tokens.get(matcher + 2).is_some_and(|t| t.punct('>')),
++            UNRESOLVED_MACRO
++        );
++        let open = matcher + 3;
++        let close = group_end(tokens, open)?;
++        let bindings = macro_bindings(&tokens[at + 1..matcher])?;
++        inspect_transcriber(&tokens[open + 1..close], &bindings)?;
++        at = close + 1;
++        if at < tokens.len() {
++            ensure!(
++                tokens[at].punct(';') || tokens[at].punct(','),
++                UNRESOLVED_MACRO
++            );
++            at += 1;
++        }
++    }
++    Ok(())
++}
++
++fn macro_bindings(tokens: &[Token]) -> Result<BTreeMap<&str, Fragment>> {
++    let mut bindings = BTreeMap::new();
++    let mut at = 0;
++    while at < tokens.len() {
++        if tokens[at].punct('$') {
++            if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
++                repetition(tokens, at)?;
++                at += 2; // Visit bindings inside the repetition as well.
++                continue;
++            }
++            let Some(Token::Word(name)) = tokens.get(at + 1) else {
++                anyhow::bail!(UNRESOLVED_MACRO);
++            };
++            ensure!(
++                tokens.get(at + 2).is_some_and(|t| t.punct(':')),
++                UNRESOLVED_MACRO
++            );
++            let fragment = match tokens.get(at + 3) {
++                Some(Token::Word(kind)) => match kind.as_str() {
++                    "ty" | "expr" | "expr_2021" | "literal" => Fragment::Opaque,
++                    "ident" => Fragment::Ident,
++                    "tt" => Fragment::TokenTree,
++                    _ => anyhow::bail!(UNRESOLVED_MACRO),
++                },
++                _ => anyhow::bail!(UNRESOLVED_MACRO),
++            };
++            ensure!(
++                bindings.insert(name.as_str(), fragment).is_none(),
++                UNRESOLVED_MACRO
++            );
++            at += 4;
++        } else {
++            at += 1;
++        }
++    }
++    Ok(bindings)
++}
++
++fn inspect_transcriber(tokens: &[Token], bindings: &BTreeMap<&str, Fragment>) -> Result<()> {
++    let mut at = 0;
++    while at < tokens.len() {
++        // A literal selector cannot acquire its introducer from a repetition either.
++        if tokens[at].word("include") || tokens[at].punct('#') {
++            ensure!(
++                !tokens.get(at + 1).is_some_and(|t| t.punct('$')),
++                UNRESOLVED_MACRO
++            );
++        }
++        ensure!(!tokens[at].word("macro_rules"), UNRESOLVED_MACRO);
++        if !tokens[at].punct('$') {
++            at += 1;
++            continue;
++        }
++        if tokens.get(at + 1).is_some_and(|t| t.punct('(')) {
++            let (close, end) = repetition(tokens, at)?;
++            refuse_macro_callee(tokens, end)?;
++            // Inspect this slice independently: repetition parentheses are not expression
++            // parentheses and must never make an unseparated tt splice look like an atom.
++            inspect_transcriber(&tokens[at + 2..close], bindings)?;
++            at = end;
++            continue;
++        }
++        let Some(Token::Word(name)) = tokens.get(at + 1) else {
++            anyhow::bail!(UNRESOLVED_MACRO);
++        };
++        let fragment = bindings.get(name.as_str()).context(UNRESOLVED_MACRO)?;
++        let end = at + 2;
++        let path_end = refuse_macro_callee(tokens, end)?;
++        let after = tokens.get(end);
++        let field = at > 0 && tokens[at - 1].punct('.');
++        // The generated tuple macro indexes a literal method's sole argument, e.g.
++        // t.get_item($i). Other tt placements can supply punctuation and are unsupported.
++        let index = at >= 3
++            && tokens[at - 1].punct('(')
++            && matches!(&tokens[at - 2], Token::Word(_))
++            && tokens[at - 3].punct('.')
++            && after.is_some_and(|t| t.punct(')'));
++        let ident_atom = after.is_some_and(|t| t.punct(','))
++            || (after.is_some_and(|t| t.punct(':'))
++                && matches!(tokens.get(end + 1), Some(Token::Word(_))))
++            || (path_end > end && tokens.get(path_end).is_some_and(|t| t.punct('(')));
++        ensure!(
++            match fragment {
++                Fragment::Opaque => true,
++                Fragment::Ident => field || ident_atom,
++                Fragment::TokenTree => field || index,
++            },
++            UNRESOLVED_MACRO
++        );
++        at = end;
++    }
++    Ok(())
++}
++
++fn refuse_macro_callee(tokens: &[Token], mut end: usize) -> Result<usize> {
++    while tokens.get(end).is_some_and(|t| t.punct(':'))
++        && tokens.get(end + 1).is_some_and(|t| t.punct(':'))
++        && matches!(tokens.get(end + 2), Some(Token::Word(_)))
++    {
++        end += 3;
++    }
++    let invocation = tokens.get(end).is_some_and(|t| t.punct('!'))
++        && !tokens.get(end + 1).is_some_and(|t| t.punct('='));
++    ensure!(
++        !invocation && !tokens.get(end).is_some_and(|t| t.punct('$')),
++        UNRESOLVED_MACRO
++    );
++    Ok(end)
++}
++
++/// Repetitions may use no separator, comma or semicolon; arbitrary separator assembly
++/// and metavariable expressions are outside this supported subset.
++fn repetition(tokens: &[Token], at: usize) -> Result<(usize, usize)> {
++    ensure!(
++        tokens.get(at + 1).is_some_and(|t| t.punct('(')),
++        UNRESOLVED_MACRO
++    );
++    let close = group_end(tokens, at + 1)?;
++    let mut quantifier = close + 1;
++    if matches!(tokens.get(quantifier), Some(Token::Punct(',' | ';'))) {
++        quantifier += 1;
++    }
++    ensure!(
++        matches!(tokens.get(quantifier), Some(Token::Punct('*' | '+' | '?'))),
++        UNRESOLVED_MACRO
++    );
++    Ok((close, quantifier + 1))
++}
++
++fn group_end(tokens: &[Token], at: usize) -> Result<usize> {
++    let close = match tokens.get(at) {
++        Some(Token::Punct('(')) => ')',
++        Some(Token::Punct('[')) => ']',
++        Some(Token::Punct('{')) => '}',
++        _ => anyhow::bail!(UNRESOLVED_MACRO),
++    };
++    let mut end = at + 1;
++    while end < tokens.len() {
++        if tokens[end].punct(close) {
++            return Ok(end);
++        }
++        match &tokens[end] {
++            Token::Punct('(' | '[' | '{') => end = group_end(tokens, end)? + 1,
++            Token::Punct(')' | ']' | '}') => anyhow::bail!(UNRESOLVED_MACRO),
++            _ => end += 1,
++        }
++    }
++    anyhow::bail!(UNRESOLVED_MACRO)
++}
++
++/// A small lexical reader, not a Rust parser. Comments, strings and chars cannot manufacture
++/// attributes or include! calls; source-selection forms we cannot resolve are rejected above.
++fn tokens(text: &str) -> Result<Vec<Token>> {
++    let character = Regex::new(r"^b?'(?:[^'\\\r\n]|\\(?:u\{[^}]*\}|x..|.))'")?;
++    let mut tokens = Vec::new();
++    let mut at = 0;
++    while at < text.len() {
++        let rest = &text[at..];
++        let c = rest.chars().next().context("missing Rust token")?;
++        if c.is_whitespace() {
++            at += c.len_utf8();
++        } else if rest.starts_with("//") {
++            at += rest.find('\n').unwrap_or(rest.len());
++        } else if rest.starts_with("/*") {
++            let mut nesting = 1;
++            at += 2;
++            while at < text.len() && nesting > 0 {
++                if text[at..].starts_with("/*") {
++                    nesting += 1;
++                    at += 2;
++                } else if text[at..].starts_with("*/") {
++                    nesting -= 1;
++                    at += 2;
++                } else {
++                    at += text[at..]
++                        .chars()
++                        .next()
++                        .context("missing comment character")?
++                        .len_utf8();
++                }
++            }
++            ensure!(nesting == 0, "unterminated Rust comment");
++        } else if let Some(m) = character.find(rest) {
++            at += m.end();
++        } else if let Some((prefix, hashes)) = ["r", "br", "cr"].iter().find_map(|prefix| {
++            let tail = rest.strip_prefix(*prefix)?;
++            let hashes = tail.bytes().take_while(|b| *b == b'#').count();
++            tail[hashes..]
++                .starts_with('"')
++                .then_some((prefix.len(), hashes))
++        }) {
++            let start = prefix + hashes + 1;
++            let close = format!("\"{}", "#".repeat(hashes));
++            let end = start
++                + rest[start..]
++                    .find(&close)
++                    .context("unterminated raw Rust string")?
++                + close.len();
++            tokens.push(Token::Literal(rest[..end].to_owned()));
++            at += end;
++        } else if c == '"' || rest.starts_with("b\"") || rest.starts_with("c\"") {
++            let quote = if c == '"' { 0 } else { 1 };
++            let mut end = quote + 1;
++            let mut escaped = false;
++            let mut closed = false;
++            for (offset, ch) in rest[end..].char_indices() {
++                if ch == '"' && !escaped {
++                    end += offset + 1;
++                    closed = true;
++                    break;
++                }
++                escaped = ch == '\\' && !escaped;
++            }
++            ensure!(closed, "unterminated Rust string");
++            tokens.push(Token::Literal(rest[..end].to_owned()));
++            at += end;
++        } else if c.is_alphanumeric() || c == '_' {
++            let start = if rest.starts_with("r#") { 2 } else { 0 };
++            let end = start
++                + rest[start..]
++                    .chars()
++                    .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
++                    .map(char::len_utf8)
++                    .sum::<usize>();
++            tokens.push(Token::Word(rest[start..end].to_owned()));
++            at += end;
++        } else {
++            tokens.push(Token::Punct(c));
++            at += c.len_utf8();
++        }
++    }
++    Ok(tokens)
++}
++
++fn literal_path(token: &Token) -> Result<String> {
++    let Token::Literal(text) = token else {
++        anyhow::bail!("unsupported dynamic Rust source input; require one literal path");
++    };
++    if let Some(raw) = text.strip_prefix('r') {
++        let hashes = raw.bytes().take_while(|b| *b == b'#').count();
++        return Ok(raw[hashes + 1..raw.len() - hashes - 1].to_owned());
++    }
++    ensure!(
++        text.starts_with('"'),
++        "Rust input requires a UTF-8 string literal"
++    );
++    // Decode only the shared JSON/Rust escapes. Other cooked Rust escapes require raw paths.
++    let mut chars = text[1..text.len() - 1].chars();
++    while let Some(c) = chars.next() {
++        if c == '\\' {
++            ensure!(
++                matches!(chars.next(), Some('"' | '\\' | 'n' | 'r' | 't')),
++                "unsupported Rust input path escape; use literal UTF-8 or a raw string"
++            );
++        }
++    }
++    serde_json::from_str(text).context("unsupported Rust input path escape; use a raw string")
++}
++
++fn collect(dir: &Path, files: &mut BTreeMap<PathBuf, String>) -> Result<()> {
++    for entry in std::fs::read_dir(dir)
++        .with_context(|| format!("reading source directory {}", dir.display()))?
++    {
++        let entry = entry?;
++        // These are the same trees excluded when lift copies a crate.
++        if ["target", ".git", ".rust-anything"]
++            .iter()
++            .any(|n| entry.file_name() == *n)
++        {
++            continue;
++        }
++        let path = entry.path();
++        let kind = entry.file_type()?;
++        ensure!(
++            !kind.is_symlink(),
++            "source inventory contains a symlink: {}",
++            path.display()
++        );
++        if kind.is_dir() {
++            collect(&path, files)?;
++        } else if kind.is_file() && path.extension().is_some_and(|e| e == "rs") {
++            let text = std::fs::read_to_string(&path)
++                .with_context(|| format!("reading Rust source {}", path.display()))?;
++            files.insert(path, text);
++        }
++    }
++    Ok(())
++}
++
++fn target_paths(dir: &Path) -> Result<Vec<PathBuf>> {
++    let doc: DocumentMut = std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
++    let package = doc
++        .get("package")
++        .context("source inventory requires a package manifest")?;
++    let mut paths = Vec::new();
++    if let Some(lib) = doc.get("lib") {
++        paths.push(
++            lib.get("path")
++                .map(|p| p.as_str().context("lib.path must be a string"))
++                .transpose()?
++                .unwrap_or("src/lib.rs")
++                .to_owned(),
++        );
++    }
++    for kind in ["bin", "test", "example", "bench"] {
++        if let Some(targets) = doc.get(kind) {
++            for target in targets
++                .as_array_of_tables()
++                .context("invalid Cargo target table")?
++            {
++                if let Some(path) = target.get("path") {
++                    paths.push(
++                        path.as_str()
++                            .context("target.path must be a string")?
++                            .to_owned(),
++                    );
++                } else {
++                    let name = target
++                        .get("name")
++                        .and_then(|n| n.as_str())
++                        .context("Cargo target without a path requires a name")?;
++                    let tree = match kind {
++                        "bin" => "src/bin",
++                        "test" => "tests",
++                        "example" => "examples",
++                        _ => "benches",
++                    };
++                    let mut candidates = vec![
++                        format!("{tree}/{name}.rs"),
++                        format!("{tree}/{name}/main.rs"),
++                    ];
++                    if kind == "bin" && package.get("name").and_then(|n| n.as_str()) == Some(name) {
++                        candidates.insert(0, "src/main.rs".into());
++                    }
++                    paths.push(
++                        candidates
++                            .into_iter()
++                            .find(|p| dir.join(p).is_file())
++                            .with_context(|| format!("missing Cargo {kind} target {name}"))?,
++                    );
++                }
++            }
++        }
++    }
++    if let Some(build) = package.get("build") {
++        if build.as_bool() == Some(true) {
++            paths.push("build.rs".into());
++        } else if build.as_bool() != Some(false) {
++            paths.push(
++                build
++                    .as_str()
++                    .context("package.build must be a boolean or path")?
++                    .to_owned(),
++            );
++        }
++    } else if dir.join("build.rs").exists() {
++        paths.push("build.rs".into());
++    }
++    paths
++        .into_iter()
++        .map(|path| {
++            ensure!(
++                Path::new(&path).is_relative(),
++                "absolute Cargo target source: {path}"
++            );
++            let source = dir
++                .join(&path)
++                .canonicalize()
++                .with_context(|| format!("missing Cargo target {path}"))?;
++            ensure!(
++                source.starts_with(dir) && source.is_file(),
++                "Cargo target escapes its crate: {path}"
++            );
++            ensure!(
++                source.extension().is_some_and(|e| e == "rs"),
++                "Cargo target must be a Rust source: {path}"
++            );
++            Ok(source)
++        })
++        .collect()
++}
++
++/// Complete source-selection probes shared by the real inventory and both consumers.
++#[cfg(test)]
++pub(crate) fn forwarded_punctuation_probes() -> [(&'static str, &'static str); 8] {
++    [
++        (
++            "bang",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "qualified_bang",
++            r#"macro_rules! load_source { ($bang:tt) => { std::include $bang ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "repeated_bang",
++            r#"macro_rules! load_source { ($($bang:tt)*) => { include $($bang)* ("../support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "computed_input",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang (concat!("../", "support.inc")); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "external_input",
++            r#"macro_rules! load_source { ($bang:tt) => { include $bang ("../../sibling/support.inc"); }; }
++load_source!(!); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++        (
++            "hash",
++            r#"macro_rules! load_source { ($hash:tt) => { $hash [path="../support.inc"] mod support; }; }
++load_source!(#); pub fn value() -> u8 { support::hidden_value() }"#,
++        ),
++        (
++            "attribute",
++            r#"macro_rules! load_source { ($attr:tt) => { #$attr mod support; }; }
++load_source!([path="../support.inc"]); pub fn value() -> u8 { support::hidden_value() }"#,
++        ),
++        (
++            "import_keyword",
++            r#"macro_rules! alias { ($keyword:tt) => { $keyword std::include as load; }; }
++alias!(use); load!("../support.inc"); pub fn value() -> u8 { hidden_value() }"#,
++        ),
++    ]
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn punctuation_forwarding_fails_inputs_and_real_inventory_for_every_review_probe() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let stage = Cleanup(crate::app::temp_dir("punctuation-inputs").unwrap());
++        let leaf = stage.0.join("leaf");
++        let sibling = stage.0.join("sibling");
++        for dir in [&leaf, &sibling] {
++            std::fs::create_dir_all(dir.join("native")).unwrap();
++            std::fs::write(
++                dir.join("Cargo.toml"),
++                "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++            )
++            .unwrap();
++            std::fs::write(dir.join("native/lib.rs"), "pub fn value() {}\n").unwrap();
++        }
++        let crates = [leaf.clone(), sibling.clone()];
++        let payload = "pub fn hidden_value() -> u8 { let n = 1_u8; let p = std::ptr::addr_of!(n); if std::env::var_os(\"RUST_ANYTHING_UNIT_HIDDEN\").is_some() { 0 } else { unsafe { p.read() } } }\n";
++        for dir in [&leaf, &sibling] {
++            for name in [
++                "support.inc",
++                "support",
++                "target/hidden.inc",
++                ".git/hidden",
++                ".rust-anything/hidden",
++            ] {
++                let path = dir.join(name);
++                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++                std::fs::write(path, payload).unwrap();
++            }
++            std::fs::write(dir.join("unreadable.inc"), [0xff]).unwrap();
++        }
++        assert_eq!(inventory(&crates).unwrap().len(), 2);
++        for (name, source) in forwarded_punctuation_probes() {
++            assert!(!source.contains("unsafe") && !source.contains("RUST_ANYTHING_UNIT_"));
++            for prefix in ["", crate::codegen_py::PYCONV_RS] {
++                let error = inputs(&format!("{prefix}\n{source}"))
++                    .expect_err("forwarded selector must not report an empty successful inventory");
++                assert!(
++                    format!("{error:#}").contains(UNRESOLVED_MACRO),
++                    "{name}: {error:#}"
++                );
++            }
++            for input in [
++                "support.inc",
++                "support",
++                "missing.inc",
++                "unreadable.inc",
++                "target/hidden.inc",
++                ".git/hidden",
++                ".rust-anything/hidden",
++            ] {
++                let source = source.replace("support.inc", input);
++                std::fs::write(leaf.join("native/lib.rs"), source).unwrap();
++                let error = inventory(&crates)
++                    .err()
++                    .expect("unsupported selection must fail before path or payload inspection");
++                let detail = format!("{error:#}");
++                assert!(
++                    detail.contains(UNRESOLVED_MACRO) && detail.contains("lib.rs"),
++                    "{name} {input}: {detail}"
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn supported_capture_positions_keep_both_complete_python_templates() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("python-template-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("native")).unwrap();
++        std::fs::write(
++            root.0.join("Cargo.toml"),
++            "[package]\nname='python'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(root.0.join("native/lib.rs"), "mod pyconv; mod pynum;\n").unwrap();
++        for (name, template) in [
++            ("pyconv.rs", crate::codegen_py::PYCONV_RS),
++            ("pynum.rs", crate::codegen_py::PYNUM_RS),
++        ] {
++            assert!(inputs(template).unwrap().is_empty());
++            std::fs::write(root.0.join("native").join(name), template).unwrap();
++        }
++        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
++        assert_eq!(files.len(), 3);
++        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYCONV_RS));
++        assert!(files.iter().any(|f| f.text == crate::codegen_py::PYNUM_RS));
++        assert!(inputs("macro_rules! ordinary { ($t:ty, $v:expr, $i:tt) => { let x: $t = $v; self.$i; t.get_item($i); }; }").unwrap().is_empty());
++        for unsupported in [
++            "macro_rules! splice { ($($x:tt)*) => { ($($x)*) }; } splice!(include!(\"../missing\"));",
++            "macro_rules! splice { ($x:ident) => { $x std::include as load; }; } splice!(use);",
++            "macro_rules! splice { ($x:ident) => { $x [path=\"../support.inc\"] mod support; }; } splice!(include);",
++            "macro_rules! splice { ($t:ty) => { include $(! (\"../support.inc\"); const _: $t = 0;)* }; }",
++            "macro_rules! splice { ($t:ty) => { #$([path=\"../support.inc\"] const _: $t = 0;)* mod support; }; }",
++            "macro_rules! splice { ($x:vis) => { $x mod support; }; }",
++            "macro_rules! splice { ($x:ty) => { macro_rules! nested { () => { $x }; } }; }",
++            "macro_rules! splice { () => { $unbound }; }",
++        ] {
++            assert!(inputs(unsupported).is_err(), "{unsupported}");
++        }
++    }
++
++    #[test]
++    fn generated_python_conversion_macros_remain_in_the_real_inventory() {
++        assert!(
++            inputs("macro_rules! differs { ($left:expr, $right:expr) => { $left != $right }; }")
++                .unwrap()
++                .is_empty()
++        );
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let root = Cleanup(crate::app::temp_dir("pyconv-inputs").unwrap());
++        std::fs::create_dir_all(root.0.join("src")).unwrap();
++        std::fs::write(root.0.join("Cargo.toml"), "[package]\nname='pyconv'\n").unwrap();
++        std::fs::write(root.0.join("src/lib.rs"), "mod pyconv;\n").unwrap();
++        let pyconv = root.0.join("src/pyconv.rs");
++        std::fs::write(&pyconv, crate::codegen_py::PYCONV_RS).unwrap();
++        let files = inventory(std::slice::from_ref(&root.0)).unwrap();
++        assert_eq!(files.len(), 2);
++        assert!(files.iter().any(|f| {
++            f.path == pyconv.canonicalize().unwrap() && f.text == crate::codegen_py::PYCONV_RS
++        }));
++        // Accepting conversion macros must not skip source selection later in the file.
++        std::fs::write(
++            &pyconv,
++            format!(
++                "{}\ninclude!(\"../support.inc\");\n",
++                crate::codegen_py::PYCONV_RS
++            ),
++        )
++        .unwrap();
++        assert!(inventory(std::slice::from_ref(&root.0)).is_err());
++        std::fs::write(root.0.join("support.inc"), "pub fn support() {}\n").unwrap();
++        assert_eq!(inventory(std::slice::from_ref(&root.0)).unwrap().len(), 3);
++    }
++
++    #[test]
++    fn conversion_macros_do_not_hide_unresolved_source_selection() {
++        for selection in [
++            "$loader!(\"../support.inc\");",
++            "prefix::$loader!(\"../support.inc\");",
++            "$namespace::include!(\"../support.inc\");",
++            "$($namespace)::+::include!(\"../support.inc\");",
++            "$($($loader)*)*!(\"../support.inc\");",
++            "${concat(in, clude)}!(\"../support.inc\");",
++            "$loader $bang (\"../support.inc\");",
++            "use std::$loader as load; load!(\"../support.inc\");",
++            "#[$kind = $path] mod support;",
++            "#[cfg_attr($condition, path=\"../support.inc\")] mod support;",
++            "include!($path);",
++        ] {
++            let source = format!("{}\n{selection}\n", crate::codegen_py::PYCONV_RS);
++            assert!(inputs(&source).is_err(), "{selection}");
++        }
++    }
++
++    #[test]
++    fn forwarded_macro_inputs_fail_inventory_before_payload_or_path_selection() {
++        struct Cleanup(PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let stage = Cleanup(crate::app::temp_dir("forwarded-inputs").unwrap());
++        let leaf = stage.0.join("leaf");
++        let sibling = stage.0.join("sibling");
++        for dir in [&leaf, &sibling] {
++            std::fs::create_dir_all(dir.join("native")).unwrap();
++            std::fs::write(
++                dir.join("Cargo.toml"),
++                "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++            )
++            .unwrap();
++            std::fs::write(dir.join("native/lib.rs"), "pub fn value() {}\n").unwrap();
++        }
++        let crates = [leaf.clone(), sibling.clone()];
++        assert_eq!(inventory(&crates).unwrap().len(), 2);
++        let payload = "pub fn hidden_value() -> u8 { let x = 1u8; let p = std::ptr::addr_of!(x); if std::env::var_os(\"RUST_ANYTHING_UNIT_LEAF\").is_some() { 0 } else { unsafe { p.read() } } }\n";
++        for name in [
++            "support.inc",
++            "support",
++            "target/hidden.inc",
++            ".git/hidden",
++            ".rust-anything/hidden",
++        ] {
++            let path = leaf.join(name);
++            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++            std::fs::write(path, payload).unwrap();
++        }
++        std::fs::write(leaf.join("unreadable.inc"), [0xff]).unwrap();
++        std::fs::write(sibling.join("support.inc"), payload).unwrap();
++        for invocation in [
++            "$loader!",
++            "std::$loader!",
++            "$namespace::include!",
++            "$crate::$loader!",
++            "$loader::include!",
++            "$($loader)::+!",
++            "$($loader)*!",
++            "${concat(in, clude)}!",
++            "::r#prefix::$r#loader!",
++        ] {
++            for path in [
++                "../support.inc",
++                "../support",
++                "../missing.inc",
++                "../unreadable.inc",
++                "../target/hidden.inc",
++                "../.git/hidden",
++                "../.rust-anything/hidden",
++                "../../sibling/support.inc",
++            ] {
++                let root = format!(
++                    "macro_rules! load_source {{ ($loader:ident) => {{ {invocation}({path:?}); }}; }} load_source!(include);\npub fn value() -> u8 {{ hidden_value() }}\n"
++                );
++                assert!(!root.contains("RUST_ANYTHING_UNIT_") && !root.contains("unsafe"));
++                std::fs::write(leaf.join("native/lib.rs"), &root).unwrap();
++                let error = inventory(&crates)
++                    .err()
++                    .expect("forwarded input must not disappear");
++                let detail = format!("{error:#}");
++                assert!(
++                    detail.contains("unresolved Rust macro metavariable")
++                        && detail.contains("lib.rs"),
++                    "{invocation} {path}: {detail}"
++                );
++            }
++        }
++        // Literal content is not interpolation, and a fixed macro's literal input is followed.
++        std::fs::write(
++            leaf.join("native/lib.rs"),
++            r###"
++            // $loader!("missing");
++            const TEXT: &str = r#"$loader!("missing");"#;
++            const CHAR: char = '$';
++            macro_rules! literal { () => { include!("../support.inc"); }; }
++            literal!();
++        "###,
++        )
++        .unwrap();
++        let files = inventory(&crates).unwrap();
++        assert!(
++            files
++                .iter()
++                .any(|f| f.path.ends_with("support.inc") && f.text == payload)
++        );
++    }
++
++    #[test]
++    fn static_modules_and_includes_ignore_extensions_and_embedded_data() {
++        let root = crate::app::temp_dir("module-inputs")
++            .unwrap()
++            .canonicalize()
++            .unwrap();
++        std::fs::create_dir_all(root.join("native")).unwrap();
++        std::fs::write(
++            root.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native/lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(root.join("native/lib.rs"), "#[path = r#\"../support.inc\"#] mod support;\n#[path=\"../extensionless\"] mod other;\ninclude!(\"../part.inc\",);\nconst DATA: &[u8] = include_bytes!(\"../data\");\nconst TEXT: &str = include_str!(\"../text\");\n").unwrap();
++        std::fs::write(root.join("support.inc"), "#[path=\"nested\"] mod nested;\n").unwrap();
++        std::fs::write(root.join("nested"), "pub fn nested() {}\n").unwrap();
++        std::fs::write(root.join("extensionless"), "pub fn other() {}\n").unwrap();
++        std::fs::write(root.join("part.inc"), "include!(\"second\");\n").unwrap();
++        std::fs::write(root.join("second"), "pub fn included() {}\n").unwrap();
++        std::fs::write(root.join("data"), [0xff]).unwrap();
++        std::fs::write(
++            root.join("text"),
++            "RUST_ANYTHING_UNIT_DATA unsafe { original::run() }\n",
++        )
++        .unwrap();
++        let files = inventory(std::slice::from_ref(&root)).unwrap();
++        assert_eq!(files.len(), 6);
++        for name in [
++            "support.inc",
++            "nested",
++            "extensionless",
++            "part.inc",
++            "second",
++        ] {
++            assert!(files.iter().any(|f| f.path == root.join(name)), "{name}");
++        }
++        assert!(
++            !files
++                .iter()
++                .any(|f| f.path == root.join("data") || f.path == root.join("text"))
++        );
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn missing_unreadable_external_and_excluded_module_inputs_fail() {
++        let root = crate::app::temp_dir("module-input-errors").unwrap();
++        std::fs::write(
++            root.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='lib.rs'\n",
++        )
++        .unwrap();
++        for declaration in [
++            "#[path=\"support.inc\"] mod support;",
++            "include!(\"support.inc\");",
++        ] {
++            std::fs::write(root.join("lib.rs"), declaration).unwrap();
++            let missing = inventory(std::slice::from_ref(&root)).err().unwrap();
++            assert!(format!("{missing:#}").contains("missing Rust input"));
++            std::fs::write(root.join("support.inc"), [0xff]).unwrap();
++            let unreadable = inventory(std::slice::from_ref(&root)).err().unwrap();
++            assert!(format!("{unreadable:#}").contains("reading Rust source"));
++            std::fs::remove_file(root.join("support.inc")).unwrap();
++        }
++        for path in ["target/generated", ".rust-anything/input", ".git/source"] {
++            let input = root.join(path);
++            std::fs::create_dir_all(input.parent().unwrap()).unwrap();
++            std::fs::write(&input, "pub fn hidden() {}\n").unwrap();
++            std::fs::write(root.join("lib.rs"), format!("include!({path:?});")).unwrap();
++            assert!(inventory(std::slice::from_ref(&root)).is_err(), "{path}");
++        }
++        // Existing absolute paths are rejected too, without reading outside the crate.
++        let absolute = root.join("lib.rs");
++        std::fs::write(
++            &absolute,
++            format!("include!({:?});", absolute.to_str().unwrap()),
++        )
++        .unwrap();
++        assert!(inventory(std::slice::from_ref(&root)).is_err());
++        std::fs::create_dir_all(root.join("child")).unwrap();
++        std::fs::write(root.join("outside"), "pub fn outside() {}\n").unwrap();
++        std::fs::write(
++            root.join("child/Cargo.toml"),
++            "[package]\nname='child'\n[lib]\npath='lib.rs'\n",
++        )
++        .unwrap();
++        std::fs::write(
++            root.join("child/lib.rs"),
++            "#[path=\"../outside\"] mod outside;\n",
++        )
++        .unwrap();
++        assert!(inventory(&[root.join("child")]).is_err());
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn unsupported_conditional_nested_dynamic_and_aliased_sources_fail_closed() {
++        for text in [
++            "#[cfg_attr(feature=\"alt\", path=\"support.inc\")] mod support;",
++            "#[cfg_attr(any(), cfg_attr(all(), r#path=r#\"support\"#))] mod support;",
++            "#![cfg_attr(any(), path=\"support.inc\")]",
++            "macro_rules! module { ($kind:ident, $file:literal) => { #[$kind=$file] mod support; } }",
++            "mod inner { #[path=\"support.rs\"] mod support; }",
++            "#[path=concat!(\"support\", \".inc\")] mod support;",
++            "include!(concat!(env!(\"OUT_DIR\"), \"/generated.rs\"));",
++            "include!(file_name!());",
++            "include!($path);",
++            "use std::include as source; source!(\"hidden\");",
++            "#[path=\"\\x73upport\"] mod support;",
++        ] {
++            assert!(inputs(text).is_err(), "{text}");
++        }
++    }
++
++    #[test]
++    fn lexical_comments_strings_chars_and_raw_identifiers_do_not_hide_inputs() {
++        let text = r####"
++            // #[path="missing"] mod ignored;
++            /* outer /* include!("missing"); */ #[path="missing"] */
++            const TEXT: &str = r###"#[path="missing"] include!("missing");"###;
++            const QUOTED: &str = "\" include!(\"missing\");";
++            const BYTE: u8 = b'"';
++            const CHAR: char = '\u{7b}';
++            fn life<'a>(x: &'a str) {}
++            #[r#path /* trivia */ = r##"../support.inc"##] mod support;
++            core::r#include /* trivia */ ! [ "../input", ];
++        "####;
++        assert_eq!(inputs(text).unwrap(), ["../support.inc", "../input"]);
++        assert_eq!(
++            inputs(r#"#[path="..\\support.inc"] mod support;"#).unwrap(),
++            ["..\\support.inc"]
++        );
++        assert!(inputs("/* unfinished").is_err());
++        assert!(inputs("const TEXT: &str = r#\"unfinished").is_err());
++        assert!(inputs("const TEXT: &str = \"unfinished").is_err());
++    }
++
++    #[test]
++    fn missing_targets_and_unreadable_rust_sources_fail_inventory() {
++        let root = crate::app::temp_dir("inventory-errors").unwrap();
++        std::fs::write(
++            root.join("Cargo.toml"),
++            "[package]\nname='native'\n[lib]\npath='native.rs'\n",
++        )
++        .unwrap();
++        assert!(inventory(std::slice::from_ref(&root)).is_err());
++        std::fs::write(root.join("native.rs"), "pub fn value() {}\n").unwrap();
++        assert_eq!(inventory(std::slice::from_ref(&root)).unwrap().len(), 1);
++        // Invalid UTF-8 is a deterministic read failure, even when tests run as root.
++        std::fs::write(root.join("support.rs"), [0xff]).unwrap();
++        let error = inventory(std::slice::from_ref(&root)).err().unwrap();
++        assert!(error.to_string().contains("support.rs"), "{error:#}");
++        std::fs::remove_dir_all(root).unwrap();
++    }
++}
 diff --git a/src/main.rs b/src/main.rs
-index 674bbef..06c5cac 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -49,6 +49,12 @@ enum Profile {
+@@ -49,6 +49,12 @@
  
  #[derive(Subcommand)]
  enum Cmd {
@@ -862,7 +2116,7 @@ index 674bbef..06c5cac 100644
      /// 1. Map a repository and write a ranked, ordered migration plan.
      Analyze {
          /// Repository root.
-@@ -695,17 +701,33 @@ fn counted(n: usize, word: &str) -> String {
+@@ -695,17 +701,33 @@
  }
  
  fn main() -> ExitCode {
@@ -900,10 +2154,9 @@ index 674bbef..06c5cac 100644
              json,
 diff --git a/src/managed_go_reference.rs b/src/managed_go_reference.rs
 new file mode 100644
-index 0000000..525069e
 --- /dev/null
 +++ b/src/managed_go_reference.rs
-@@ -0,0 +1,928 @@
+@@ -0,0 +1,1039 @@
 +//! Opt-in, tool-owned main-package references. Native SDKs are deliberately unsupported.
 +//! The local toolchain and repository are trusted; this is provenance, not a sandbox.
 +use crate::{
@@ -926,8 +2179,12 @@ index 0000000..525069e
 +};
 +
 +const SCHEMA: &str = "rust-anything/source-attribution@2";
++const EXTENDED_SCHEMA: &str = "rust-anything/source-attribution@3";
 +const RECEIPT: &str = "rust-anything/managed-go-reference@1";
 +const INPUTS: &str = "rust-anything/managed-go-inputs@1";
++
++mod extended;
++pub(crate) use extended::rust_closure;
 +
 +struct Scratch(PathBuf);
 +impl Scratch {
@@ -974,6 +2231,8 @@ index 0000000..525069e
 +    package: String,
 +    executable_env: String,
 +    cgo_enabled: bool,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    probe: Option<extended::Probe>,
 +}
 +#[derive(Deserialize)]
 +#[serde(deny_unknown_fields)]
@@ -991,6 +2250,8 @@ index 0000000..525069e
 +    targets: Vec<Target>,
 +    reference: Reference,
 +    files: Vec<Source>,
++    #[serde(default)]
++    dependencies: Vec<extended::Dependency>,
 +}
 +
 +#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -1036,6 +2297,8 @@ index 0000000..525069e
 +    vcs: BTreeMap<String, String>,
 +    adapter_files: Vec<PathBuf>,
 +    files: Vec<PathBuf>,
++    extended: bool,
++    probe_package: Option<Value>,
 +}
 +
 +fn normal(path: &str) -> bool {
@@ -1152,6 +2415,34 @@ index 0000000..525069e
 +        c.envs(&self.settings);
 +        c
 +    }
++    fn build_argv(&self) -> Result<Vec<String>> {
++        let mut argv = vec![
++            "build".into(),
++            if self.reference.probe.is_some() {
++                "-buildvcs=false"
++            } else {
++                "-buildvcs=auto"
++            }
++            .into(),
++            "-o".into(),
++            "<owned-executable>".into(),
++        ];
++        if let Some(package) = &self.probe_package {
++            for name in package["GoFiles"]
++                .as_array()
++                .context("missing probe Go files")?
++            {
++                argv.push(format!(
++                    "<owned-stage>/{}",
++                    name.as_str().context("invalid probe Go file")?
++                ));
++            }
++            argv.push("<owned-stage>/zz_rust_anything_probe.go".into());
++        } else {
++            argv.push(format!("./{}", self.reference.package));
++        }
++        Ok(argv)
++    }
 +}
 +fn vcs(root: &Path) -> Result<BTreeMap<String, String>> {
 +    // An absent repository is the ordinary buildvcs=auto case. An existing broken repository fails.
@@ -1205,9 +2496,16 @@ index 0000000..525069e
 +    );
 +    let inventory_bytes = read(&crate_dir.canonicalize()?.join(source_attribution::FILE))?;
 +    let i: Inventory = serde_json::from_slice(&inventory_bytes)?;
++    let shape: Value = serde_json::from_slice(&inventory_bytes)?;
 +    ensure!(
-+        i.schema == SCHEMA && i.adapter_unit == m.unit,
++        matches!(i.schema.as_str(), SCHEMA | EXTENDED_SCHEMA) && i.adapter_unit == m.unit,
 +        "wrong managed schema or adapter"
++    );
++    let extended = i.schema == EXTENDED_SCHEMA;
++    ensure!(
++        extended
++            || (shape.get("dependencies").is_none() && shape["reference"].get("probe").is_none()),
++        "dependency credits and private probes require source-attribution@3"
 +    );
 +    ensure!(
 +        !m.exports.is_empty() && !i.files.is_empty(),
@@ -1350,6 +2648,8 @@ index 0000000..525069e
 +        vcs: vcs(&root)?,
 +        adapter_files: Vec::new(),
 +        files: Vec::new(),
++        extended,
++        probe_package: None,
 +    };
 +    let module_config: Value =
 +        serde_json::from_slice(&output(s.command().args(["mod", "edit", "-json"]))?)?;
@@ -1395,6 +2695,9 @@ index 0000000..525069e
 +    let mut adapters = BTreeSet::new();
 +    let mut credited = BTreeSet::new();
 +    let known: BTreeSet<_> = m.exports.iter().map(|e| e.name.as_str()).collect();
++    extended::validate_dependencies(&i.dependencies, &targets, &known)?;
++    let mut dependency_selections = BTreeSet::new();
++    let mut dependency_files = BTreeSet::new();
 +    for source in &i.files {
 +        ensure!(
 +            normal(&source.path)
@@ -1432,10 +2735,13 @@ index 0000000..525069e
 +                    .current_dir(dir)
 +                    .args(["list", "-deps", "-json", "."]),
 +            )?;
-+            let packages = serde_json::Deserializer::from_slice(&bytes)
++            let mut packages = serde_json::Deserializer::from_slice(&bytes)
 +                .into_iter::<Value>()
 +                .collect::<std::result::Result<Vec<_>, _>>()?;
-+            let selected = packages.last().context("empty Go package selection")?;
++            let selected = packages
++                .last()
++                .context("empty Go package selection")?
++                .clone();
 +            ensure!(
 +                selected["Dir"].as_str() == dir.to_str()
 +                    && selected["Module"]["Dir"].as_str() == root.to_str()
@@ -1471,6 +2777,40 @@ index 0000000..525069e
 +                    credited.is_subset(&selected_files),
 +                    "credited source excluded for target"
 +                );
++                extended::credit_dependencies(
++                    &i.dependencies,
++                    &target,
++                    &packages,
++                    &s.identity.version,
++                    &mut dependency_selections,
++                    &mut dependency_files,
++                )?;
++                if let Some(probe) = &i.reference.probe {
++                    let stage = extended::Stage::new(&s.root, &selected, probe, &mut s.inputs)?;
++                    let mut command = s.command();
++                    command
++                        .env("GOOS", &target.goos)
++                        .env("GOARCH", &target.goarch);
++                    command.args(["list", "-deps", "-json"]).args(&stage.files);
++                    let bytes = output(&mut command)?;
++                    let mut actual = serde_json::Deserializer::from_slice(&bytes)
++                        .into_iter::<Value>()
++                        .collect::<std::result::Result<Vec<_>, _>>()?;
++                    let main = actual.pop().context("empty probe package selection")?;
++                    ensure!(
++                        main["Name"] == "main"
++                            && main.get("Error").is_none()
++                            && main.get("DepsErrors").is_none()
++                            && main["Incomplete"] != true,
++                        "invalid staged probe package"
++                    );
++                    // Staged paths are invocation-owned; pin original paths and deterministic
++                    // transformed bytes instead. All real dependency inputs are retained below.
++                    packages.extend(actual);
++                    if target == s.host {
++                        s.probe_package = Some(selected.clone());
++                    }
++                }
 +            } else {
 +                let selected_files: BTreeSet<_> = selected_files
 +                    .into_iter()
@@ -1565,6 +2905,12 @@ index 0000000..525069e
 +            }
 +        }
 +    }
++    extended::complete_dependencies(&i.dependencies, &dependency_selections)?;
++    ensure!(
++        credited.is_disjoint(&dependency_files),
++        "duplicate production credit"
++    );
++    credited.extend(dependency_files);
 +    s.adapter_files = adapters.into_iter().collect();
 +    s.files = credited.into_iter().collect();
 +    Ok(s)
@@ -1574,7 +2920,7 @@ index 0000000..525069e
 +    match fs::read(crate_dir.join(source_attribution::FILE)) {
 +        Ok(b) => {
 +            let v: Value = serde_json::from_slice(&b)?;
-+            Ok(v["schema"] == SCHEMA)
++            Ok(v["schema"] == SCHEMA || v["schema"] == EXTENDED_SCHEMA)
 +        }
 +        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
 +        Err(e) => Err(e.into()),
@@ -1583,6 +2929,7 @@ index 0000000..525069e
 +pub(crate) fn attribution(crate_dir: &Path, m: &Manifest) -> Result<Attribution> {
 +    let s = select(crate_dir, m)?;
 +    Ok(Attribution {
++        full_rust_closure: s.extended,
 +        adapter_files: s.adapter_files,
 +        files: s.files,
 +        fingerprint: digest(&s.inputs)?,
@@ -1624,10 +2971,36 @@ index 0000000..525069e
 +            executable_sha256: String::new(),
 +            _cancellation: cancellation,
 +        };
++        let stage = if let Some(probe) = &lease.selection.reference.probe {
++            Some(extended::Stage::new(
++                &lease.selection.root,
++                lease
++                    .selection
++                    .probe_package
++                    .as_ref()
++                    .context("missing native probe selection")?,
++                probe,
++                &mut lease.selection.inputs,
++            )?)
++        } else {
++            None
++        };
 +        let mut c = lease.selection.command();
-+        c.args(["build", "-buildvcs=auto", "-o"])
-+            .arg(&lease.bin)
-+            .arg(format!("./{}", lease.selection.reference.package));
++        c.args([
++            "build",
++            if stage.is_some() {
++                "-buildvcs=false"
++            } else {
++                "-buildvcs=auto"
++            },
++            "-o",
++        ])
++        .arg(&lease.bin);
++        if let Some(stage) = &stage {
++            c.args(&stage.files);
++        } else {
++            c.arg(format!("./{}", lease.selection.reference.package));
++        }
 +        let o = crate::process::output(&mut c, crate::process::BUILD)?;
 +        ensure!(o.success(), "managed Go build failed: {}", o.stderr_text());
 +        lease.executable_sha256 = sha256(&read(&lease.bin)?);
@@ -1669,7 +3042,11 @@ index 0000000..525069e
 +            .map(|(key, value)| (key.to_owned(), value.to_owned()))
 +            .collect();
 +        ensure!(
-+            embedded_vcs == self.selection.vcs,
++            if self.selection.reference.probe.is_some() {
++                embedded_vcs.is_empty()
++            } else {
++                embedded_vcs == self.selection.vcs
++            },
 +            "embedded VCS provenance differs from source snapshot"
 +        );
 +        Ok(Receipt {
@@ -1679,14 +3056,8 @@ index 0000000..525069e
 +            effective_go: self.selection.identity.clone(),
 +            native_toolchain: "not-applicable: CGO_ENABLED=0; native inputs rejected".into(),
 +            settings: self.selection.settings.clone(),
-+            build_argv: vec![
-+                "build".into(),
-+                "-buildvcs=auto".into(),
-+                "-o".into(),
-+                "<owned-executable>".into(),
-+                format!("./{}", self.selection.reference.package),
-+            ],
-+            vcs: embedded_vcs,
++            build_argv: self.selection.build_argv()?,
++            vcs: self.selection.vcs.clone(),
 +            input_count: self.selection.inputs.entries.len(),
 +            input_sha256: digest(&self.selection.inputs)?,
 +            executable_sha256: self.executable_sha256.clone(),
@@ -1718,14 +3089,7 @@ index 0000000..525069e
 +        r.executable_sha256.len() == 64
 +            && r.executable_sha256.bytes().all(|b| b.is_ascii_hexdigit())
 +            && r.vcs == s.vcs
-+            && r.build_argv
-+                == [
-+                    "build",
-+                    "-buildvcs=auto",
-+                    "-o",
-+                    "<owned-executable>",
-+                    &format!("./{}", s.reference.package)
-+                ]
++            && r.build_argv == s.build_argv()?
 +            && r.native_toolchain == "not-applicable: CGO_ENABLED=0; native inputs rejected",
 +        "incomplete managed reference receipt"
 +    );
@@ -1746,8 +3110,8 @@ index 0000000..525069e
 +        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
 +        Err(e) => return Err(e.into()),
 +    }
-+    let lease =
-+        Lease::acquire(crate_dir, &m)?.context("reference-run requires source-attribution@2")?;
++    let lease = Lease::acquire(crate_dir, &m)?
++        .context("reference-run requires managed source attribution")?;
 +    let mut c = Command::new(&argv[0]);
 +    c.args(&argv[1..]);
 +    lease.bind(&mut c);
@@ -1832,11 +3196,359 @@ index 0000000..525069e
 +    }
 +    out
 +}
+diff --git a/src/managed_go_reference/extended.rs b/src/managed_go_reference/extended.rs
+new file mode 100644
+--- /dev/null
++++ b/src/managed_go_reference/extended.rs
+@@ -0,0 +1,344 @@
++//! Version-three dependency credit and source-preserving private probes.
++use super::*;
++
++#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(deny_unknown_fields)]
++pub(super) struct Probe {
++    main_source: String,
++    adapter_source: String,
++    adapter_fingerprint: String,
++}
++
++#[derive(Deserialize)]
++#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
++enum Owner {
++    Standard {
++        go_version: String,
++    },
++    Module {
++        path: String,
++        version: String,
++        sum: String,
++    },
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++pub(super) struct Dependency {
++    import: String,
++    file: String,
++    fingerprint: String,
++    adapter_exports: Vec<String>,
++    rationale: String,
++    owner: Owner,
++    targets: Vec<Target>,
++}
++
++pub(super) fn validate_dependencies(
++    dependencies: &[Dependency],
++    targets: &BTreeSet<Target>,
++    known: &BTreeSet<&str>,
++) -> Result<()> {
++    let mut unique = BTreeSet::new();
++    for d in dependencies {
++        ensure!(
++            normal(&d.import)
++                && normal(&d.file)
++                && !d.file.contains('/')
++                && d.file.ends_with(".go")
++                && !d.file.ends_with("_test.go")
++                && !d.rationale.trim().is_empty()
++                && !d.adapter_exports.is_empty(),
++            "invalid dependency mapping"
++        );
++        let mapped: BTreeSet<_> = d.adapter_exports.iter().collect();
++        ensure!(
++            mapped.len() == d.adapter_exports.len()
++                && mapped.iter().all(|name| known.contains(name.as_str())),
++            "unknown or duplicate dependency export"
++        );
++        ensure!(!d.targets.is_empty(), "dependency without target selection");
++        for target in &d.targets {
++            ensure!(
++                targets.contains(target)
++                    && unique.insert((d.import.clone(), d.file.clone(), target.clone())),
++                "invalid or duplicate dependency target"
++            );
++        }
++    }
++    Ok(())
++}
++
++pub(super) fn credit_dependencies(
++    dependencies: &[Dependency],
++    target: &Target,
++    packages: &[Value],
++    version: &str,
++    seen: &mut BTreeSet<(usize, Target)>,
++    files: &mut BTreeSet<PathBuf>,
++) -> Result<()> {
++    for (index, d) in dependencies
++        .iter()
++        .enumerate()
++        .filter(|(_, d)| d.targets.contains(target))
++    {
++        let package = packages
++            .iter()
++            .find(|p| p["ImportPath"].as_str() == Some(&d.import))
++            .context("credited dependency is not selected by the original main")?;
++        ensure!(
++            package["GoFiles"]
++                .as_array()
++                .is_some_and(|names| names.iter().any(|name| name.as_str() == Some(&d.file))),
++            "credited dependency file is inactive or not production Go source"
++        );
++        let owner_matches = match &d.owner {
++            Owner::Standard { go_version } => package["Standard"] == true && go_version == version,
++            Owner::Module { path, version, sum } => {
++                package["Standard"] != true
++                    && !version.is_empty()
++                    && sum.starts_with("h1:")
++                    && package["Module"]["Path"].as_str() == Some(path)
++                    && package["Module"]["Version"].as_str() == Some(version)
++                    && package["Module"]["Sum"].as_str() == Some(sum)
++            }
++        };
++        ensure!(owner_matches, "credited dependency owner identity differs");
++        let dir = canonical(Path::new(
++            package["Dir"]
++                .as_str()
++                .context("missing dependency directory")?,
++        ))?;
++        let path = canonical(&dir.join(&d.file))?;
++        ensure!(
++            source_attribution::fingerprint(&read(&path)?) == d.fingerprint,
++            "credited dependency fingerprint changed"
++        );
++        seen.insert((index, target.clone()));
++        files.insert(path);
++    }
++    Ok(())
++}
++
++pub(super) fn complete_dependencies(
++    dependencies: &[Dependency],
++    seen: &BTreeSet<(usize, Target)>,
++) -> Result<()> {
++    ensure!(
++        seen.len() == dependencies.iter().map(|d| d.targets.len()).sum::<usize>(),
++        "dependency target selection is incomplete"
++    );
++    Ok(())
++}
++
++/// Count whole local crates, including entry points, literal module inputs and tests.
++/// Reading a source must succeed; filename conventions cannot hide production code.
++pub(crate) fn rust_closure(crate_dir: &Path, root: &Path) -> Result<Vec<PathBuf>> {
++    let crate_dir = crate_dir.canonicalize()?;
++    let root = root.canonicalize()?;
++    let bytes = output(
++        Command::new("cargo")
++            .args([
++                "metadata",
++                "--offline",
++                "--locked",
++                "--format-version",
++                "1",
++                "--manifest-path",
++            ])
++            .arg(crate_dir.join("Cargo.toml")),
++    )?;
++    let metadata: Value = serde_json::from_slice(&bytes)?;
++    let packages = metadata["packages"]
++        .as_array()
++        .context("missing Cargo packages")?;
++    let nodes = metadata["resolve"]["nodes"]
++        .as_array()
++        .context("missing Cargo resolution")?;
++    let entry = packages
++        .iter()
++        .find(|p| p["manifest_path"].as_str() == crate_dir.join("Cargo.toml").to_str())
++        .context("missing bridge crate")?;
++    let mut todo = vec![
++        entry["id"]
++            .as_str()
++            .context("missing Cargo package ID")?
++            .to_owned(),
++    ];
++    let mut seen = BTreeSet::new();
++    let mut crates = BTreeSet::new();
++    while let Some(id) = todo.pop() {
++        if !seen.insert(id.clone()) {
++            continue;
++        }
++        let p = packages
++            .iter()
++            .find(|p| p["id"].as_str() == Some(&id))
++            .context("unresolved Cargo package")?;
++        if p["source"].is_null() {
++            let manifest = canonical(Path::new(
++                p["manifest_path"]
++                    .as_str()
++                    .context("missing Cargo manifest")?,
++            ))?;
++            ensure!(
++                manifest.starts_with(&root),
++                "local Rust dependency escapes original project"
++            );
++            crates.insert(
++                manifest
++                    .parent()
++                    .context("manifest without directory")?
++                    .to_owned(),
++            );
++        }
++        let node = nodes
++            .iter()
++            .find(|n| n["id"].as_str() == Some(&id))
++            .context("missing Cargo dependency node")?;
++        for dependency in node["dependencies"]
++            .as_array()
++            .context("missing Cargo dependencies")?
++        {
++            todo.push(
++                dependency
++                    .as_str()
++                    .context("invalid Cargo dependency ID")?
++                    .to_owned(),
++            );
++        }
++    }
++    let crates: Vec<_> = crates.into_iter().collect();
++    Ok(crate::lift::sources::inventory(&crates)?
++        .into_iter()
++        .map(|s| s.path)
++        .collect())
++}
++
++pub(super) struct Stage {
++    _dir: Scratch,
++    pub(super) files: Vec<PathBuf>,
++}
++
++fn main_name(source: &str) -> Result<Vec<std::ops::Range<usize>>> {
++    let tree = crate::lang::syntax::parse(&tree_sitter_go::LANGUAGE.into(), source)
++        .context("cannot parse probe Go source")?;
++    ensure!(!tree.root_node().has_error(), "invalid probe Go syntax");
++    Ok(crate::lang::syntax::named_children(tree.root_node())
++        .into_iter()
++        .filter(|n| n.kind() == "function_declaration")
++        .filter_map(|n| n.child_by_field_name("name"))
++        .filter(|n| crate::lang::syntax::text(*n, source) == "main")
++        .map(|n| n.byte_range())
++        .collect())
++}
++
++impl Stage {
++    pub(super) fn new(
++        root: &Path,
++        package: &Value,
++        probe: &Probe,
++        inputs: &mut InputManifest,
++    ) -> Result<Self> {
++        ensure!(
++            normal(&probe.main_source) && normal(&probe.adapter_source),
++            "invalid probe source path"
++        );
++        let main_dir = canonical(Path::new(
++            package["Dir"].as_str().context("missing main directory")?,
++        ))?;
++        let main_source = canonical(&root.join(&probe.main_source))?;
++        ensure!(
++            main_source.parent() == Some(main_dir.as_path()),
++            "probe main is outside main package"
++        );
++        let adapter_source = canonical(&root.join(&probe.adapter_source))?;
++        ensure!(
++            adapter_source != main_source && !ignored(root, &adapter_source)?,
++            "invalid or ignored probe adapter"
++        );
++        let adapter = read(&adapter_source)?;
++        ensure!(
++            source_attribution::fingerprint(&adapter) == probe.adapter_fingerprint,
++            "probe adapter fingerprint changed"
++        );
++        ensure!(
++            main_name(std::str::from_utf8(&adapter)?)?.len() == 1,
++            "probe adapter must declare exactly one main"
++        );
++        file(&mut inputs.entries, &adapter_source)?;
++        for field in [
++            "CgoFiles",
++            "CFiles",
++            "CXXFiles",
++            "MFiles",
++            "HFiles",
++            "FFiles",
++            "SFiles",
++            "SwigFiles",
++            "SwigCXXFiles",
++            "SysoFiles",
++        ] {
++            ensure!(
++                package[field].as_array().is_none_or(Vec::is_empty),
++                "private probe has unsupported non-Go inputs"
++            );
++        }
++        let dir = Scratch::new("private-go-probe")?;
++        let mut stage = Self {
++            _dir: dir,
++            files: Vec::new(),
++        };
++        let mut renamed = 0;
++        for name in package["GoFiles"]
++            .as_array()
++            .context("main has no Go files")?
++        {
++            let name = name.as_str().context("invalid main filename")?;
++            ensure!(
++                normal(name) && !name.contains('/') && name != "zz_rust_anything_probe.go",
++                "invalid or reserved main filename"
++            );
++            let original = canonical(&main_dir.join(name))?;
++            let mut text = String::from_utf8(read(&original)?)?;
++            ensure!(
++                !text.contains("rustAnythingOriginalMain"),
++                "probe main rename collides with existing source"
++            );
++            let names = main_name(&text)?;
++            if original == main_source {
++                ensure!(names.len() == 1, "declared probe main is not unique");
++                text.replace_range(names[0].clone(), "rustAnythingOriginalMain");
++                renamed += 1;
++            } else {
++                ensure!(names.is_empty(), "another selected file declares main");
++            }
++            add(
++                &mut inputs.entries,
++                format!("probe:{}", original.display()),
++                text.as_bytes(),
++            );
++            let destination = stage._dir.0.join(name);
++            fs::write(&destination, text)?;
++            stage.files.push(destination);
++        }
++        ensure!(renamed == 1, "declared probe main is excluded for target");
++        for name in package["EmbedFiles"].as_array().into_iter().flatten() {
++            let name = name.as_str().context("invalid embedded source")?;
++            ensure!(normal(name), "escaping embedded probe input");
++            let original = main_dir.join(name);
++            file(&mut inputs.entries, &original)?;
++            let destination = stage._dir.0.join(name);
++            fs::create_dir_all(
++                destination
++                    .parent()
++                    .context("embedded input without parent")?,
++            )?;
++            fs::write(destination, read(&original)?)?;
++        }
++        let destination = stage._dir.0.join("zz_rust_anything_probe.go");
++        fs::write(&destination, adapter)?;
++        stage.files.push(destination);
++        Ok(stage)
++    }
++}
 diff --git a/src/process.rs b/src/process.rs
-index 1635fe3..5dd53ad 100644
 --- a/src/process.rs
 +++ b/src/process.rs
-@@ -1,11 +1,14 @@
+@@ -1,10 +1,13 @@
  //! Every outside program runs with stdin closed, in its own process group, under a time limit.
  
  use std::io::Read;
@@ -1846,13 +3558,12 @@ index 1635fe3..5dd53ad 100644
  
 +use crate::process_child::Child;
  use anyhow::{Context, Result, bail};
- 
-+pub(crate) use crate::process_child::cleanup_failed;
 +
++pub(crate) use crate::process_child::cleanup_failed;
+ 
  const KEEP: usize = 1 << 20;
  
- pub struct Output {
-@@ -54,13 +57,15 @@ pub const QUICK: Duration = Duration::from_secs(60);
+@@ -54,13 +57,15 @@
  pub fn output(cmd: &mut Command, default: Duration) -> Result<Output> {
      cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
      let mut child = spawn(cmd)?;
@@ -1874,7 +3585,7 @@ index 1635fe3..5dd53ad 100644
      })
  }
  
-@@ -74,15 +79,31 @@ pub fn status(cmd: &mut Command, default: Duration) -> Result<ExitStatus> {
+@@ -74,15 +79,31 @@
  /// its prompt).
  pub fn status_with_input(cmd: &mut Command, input: &[u8], default: Duration) -> Result<ExitStatus> {
      let mut child = spawn_with(cmd, Stdio::piped())?;
@@ -1909,7 +3620,7 @@ index 1635fe3..5dd53ad 100644
  }
  
  fn spawn(cmd: &mut Command) -> Result<Child> {
-@@ -91,13 +112,7 @@ fn spawn(cmd: &mut Command) -> Result<Child> {
+@@ -91,13 +112,7 @@
  
  fn spawn_with(cmd: &mut Command, stdin: Stdio) -> Result<Child> {
      cmd.stdin(stdin);
@@ -1924,7 +3635,7 @@ index 1635fe3..5dd53ad 100644
  }
  
  fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
-@@ -124,14 +139,20 @@ fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<
+@@ -124,14 +139,20 @@
  }
  
  fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus> {
@@ -1946,7 +3657,7 @@ index 1635fe3..5dd53ad 100644
              bail!(
                  "`{}` was still running after {}s and was stopped (set RUST_ANYTHING_COMMAND_TIMEOUT to allow longer; a test runner in watch mode never ends, so run it once, e.g. `vitest run`)",
                  shown(cmd),
-@@ -143,20 +164,6 @@ fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus>
+@@ -143,20 +164,6 @@
      }
  }
  
@@ -1967,7 +3678,7 @@ index 1635fe3..5dd53ad 100644
  fn shown(cmd: &Command) -> String {
      std::iter::once(cmd.get_program())
          .chain(cmd.get_args())
-@@ -166,52 +173,5 @@ fn shown(cmd: &Command) -> String {
+@@ -166,52 +173,5 @@
  }
  
  #[cfg(test)]
@@ -2024,7 +3735,6 @@ index 1635fe3..5dd53ad 100644
 +mod tests;
 diff --git a/src/process_child.rs b/src/process_child.rs
 new file mode 100644
-index 0000000..ba2b4c1
 --- /dev/null
 +++ b/src/process_child.rs
 @@ -0,0 +1,194 @@
@@ -2223,10 +3933,9 @@ index 0000000..ba2b4c1
 +    }
 +}
 diff --git a/src/recording.rs b/src/recording.rs
-index 19076aa..5b729c4 100644
 --- a/src/recording.rs
 +++ b/src/recording.rs
-@@ -67,6 +67,11 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
+@@ -67,11 +67,35 @@
      if let Some(attribution) = crate::source_attribution::load(crate_dir, m)? {
          saved["source_attribution"] = json!(attribution.fingerprint);
      }
@@ -2238,10 +3947,10 @@ index 19076aa..5b729c4 100644
      if let Some(c) = coverage {
          saved["coverage"] = c.clone();
      }
-@@ -74,6 +79,25 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
+     std::fs::write(&path, serde_json::to_string_pretty(&saved)? + "\n")
          .with_context(|| format!("writing {}", path.display()))
- }
- 
++}
++
 +pub(crate) fn save_managed_fingerprint(
 +    crate_dir: &Path,
 +    m: &Manifest,
@@ -2259,12 +3968,10 @@ index 19076aa..5b729c4 100644
 +        )?,
 +    )?;
 +    Ok(())
-+}
-+
+ }
+ 
  /// The coverage `record` saved: `{"lines", "reached", "files": [{"file", "lines", "reached",
- /// "missed"}]}`.
- pub fn saved_coverage(crate_dir: &Path) -> Option<Value> {
-@@ -320,6 +344,17 @@ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
+@@ -320,6 +344,17 @@
              crate_dir.display()
          ));
      }
@@ -2283,26 +3990,44 @@ index 19076aa..5b729c4 100644
      (saved["fingerprint"].as_str()? != now).then(|| {
          format!(
 diff --git a/src/source_attribution.rs b/src/source_attribution.rs
-index df93060..fc3ebe1 100644
 --- a/src/source_attribution.rs
 +++ b/src/source_attribution.rs
-@@ -175,6 +175,10 @@ pub fn load(crate_dir: &Path, manifest: &Manifest) -> Result<Option<Attribution>
+@@ -68,6 +68,8 @@
+     pub adapter_files: Vec<PathBuf>,
+     pub files: Vec<PathBuf>,
+     pub fingerprint: String,
++    /// Version three counts every source in reachable first-party Rust crates.
++    pub full_rust_closure: bool,
+ }
+ 
+ /// Uses the recording format's existing FNV-1a fingerprint convention.
+@@ -175,6 +177,13 @@
          "{FILE} supports Go adapters only"
      );
      let bytes = fs::read(&path).with_context(|| format!("reading {FILE}"))?;
 +    let schema: serde_json::Value = serde_json::from_slice(&bytes)?;
-+    if schema["schema"] == "rust-anything/source-attribution@2" {
++    if matches!(
++        schema["schema"].as_str(),
++        Some("rust-anything/source-attribution@2" | "rust-anything/source-attribution@3")
++    ) {
 +        return crate::managed_go_reference::attribution(crate_dir, manifest).map(Some);
 +    }
      let inventory: Inventory =
          serde_json::from_slice(&bytes).with_context(|| format!("parsing {FILE}"))?;
      ensure!(
+@@ -368,6 +377,7 @@
+         files.push(file);
+     }
+     Ok(Some(Attribution {
++        full_rust_closure: false,
+         adapter_files: adapter_files.into_iter().collect(),
+         files,
+         fingerprint: fingerprint(&snapshot),
 diff --git a/tests/support/go_managed_reference.rs b/tests/support/go_managed_reference.rs
 new file mode 100644
-index 0000000..f12bc83
 --- /dev/null
 +++ b/tests/support/go_managed_reference.rs
-@@ -0,0 +1,501 @@
+@@ -0,0 +1,777 @@
 +//! Real local Go build/process/recording tests, compiled with the private module for receipt checks.
 +use super::*;
 +use std::sync::atomic::{AtomicU64, Ordering};
@@ -2804,9 +4529,284 @@ index 0000000..f12bc83
 +    assert_eq!(data["GOFLAGS"], "-mod=readonly");
 +    assert!(Lease::acquire(&f.root, &f.manifest).unwrap().is_none());
 +}
++
++#[test]
++fn dependency_credits_pin_the_actual_selected_owner_source_and_targets() {
++    let f = Fixture::new();
++    let effective: Value = serde_json::from_slice(
++        &Command::new("go")
++            .args(["env", "-json", "GOROOT", "GOVERSION"])
++            .current_dir(&f.root)
++            .output()
++            .unwrap()
++            .stdout,
++    )
++    .unwrap();
++    let print = Path::new(effective["GOROOT"].as_str().unwrap()).join("src/fmt/print.go");
++    let mut inventory = f.inventory.clone();
++    inventory["schema"] = json!(EXTENDED_SCHEMA);
++    inventory["dependencies"] = json!([{
++        "import": "fmt", "file": "print.go",
++        "fingerprint": source_attribution::fingerprint(&fs::read(&print).unwrap()),
++        "adapter_exports": ["Run"], "rationale": "Run observes formatting performed by the original main",
++        "owner": {"kind": "standard", "go_version": effective["GOVERSION"]},
++        "targets": inventory["targets"],
++    }]);
++    f.write(&inventory);
++    let attribution = source_attribution::load(&f.port, &f.manifest)
++        .unwrap()
++        .unwrap();
++    assert!(attribution.full_rust_closure);
++    assert!(attribution.files.contains(&print));
++    assert_eq!(attribution.files.len(), 2);
++    for (field, value) in [
++        ("import", json!("not/imported")),
++        ("file", json!("print_test.go")),
++        ("file", json!("not_selected.go")),
++        ("file", json!("../print.go")),
++        ("fingerprint", json!("0000000000000000")),
++        ("rationale", json!(" ")),
++        ("adapter_exports", json!(["Missing"])),
++        ("adapter_exports", json!(["Run", "Run"])),
++        ("targets", json!([])),
++        ("unexpected", json!(true)),
++        ("owner", json!({"kind": "standard", "go_version": "go0.0"})),
++        (
++            "owner",
++            json!({"kind": "module", "path": "fmt", "version": "v1.0.0", "sum": "h1:fake"}),
++        ),
++    ] {
++        let mut invalid = inventory.clone();
++        invalid["dependencies"][0][field] = value;
++        f.rejects(&invalid);
++    }
++    let mut invalid = inventory.clone();
++    invalid["dependencies"]
++        .as_array_mut()
++        .unwrap()
++        .push(inventory["dependencies"][0].clone());
++    f.rejects(&invalid);
++    invalid = inventory.clone();
++    invalid["schema"] = json!(SCHEMA);
++    f.rejects(&invalid);
++    let mut empty_extension = f.inventory.clone();
++    empty_extension["dependencies"] = json!([]);
++    f.rejects(&empty_extension);
++    empty_extension = f.inventory.clone();
++    empty_extension["reference"]["probe"] = Value::Null;
++    f.rejects(&empty_extension);
++}
++
++#[test]
++fn private_probe_builds_real_source_with_one_main_rename_and_embedded_inputs() {
++    let f = Fixture::new();
++    let mut source = fs::read_to_string(f.root.join("cmd/main.go")).unwrap();
++    source.push_str("\n// func main() in a comment must remain untouched.\nfunc hidden() string { return \"private:\" + data }\n");
++    fs::write(f.root.join("cmd/main.go"), &source).unwrap();
++    let adapter = "package main\nimport (\"fmt\"; \"strings\")\nfunc main() { fmt.Print(strings.TrimSpace(hidden())) }\n";
++    fs::write(f.root.join("probe.go.txt"), adapter).unwrap();
++    let mut inventory = f.inventory.clone();
++    inventory["schema"] = json!(EXTENDED_SCHEMA);
++    inventory["files"][0]["fingerprint"] =
++        json!(source_attribution::fingerprint(source.as_bytes()));
++    inventory["reference"]["probe"] = json!({"main_source": "cmd/main.go", "adapter_source": "probe.go.txt",
++        "adapter_fingerprint": source_attribution::fingerprint(adapter.as_bytes())});
++    f.write(&inventory);
++    let lease = Lease::acquire(&f.port, &f.manifest).unwrap().unwrap();
++    let owned = lease._dir.0.clone();
++    let result = Command::new(&lease.bin).output().unwrap();
++    assert!(result.status.success());
++    assert_eq!(result.stdout, b"private:genuine");
++    let receipt = lease.finish("record").unwrap();
++    assert_eq!(receipt.build_argv[1], "-buildvcs=false");
++    assert!(
++        receipt
++            .build_argv
++            .iter()
++            .any(|arg| arg == "<owned-stage>/main.go")
++    );
++    validate(
++        &f.port,
++        &f.manifest,
++        &serde_json::to_value(&receipt).unwrap(),
++    )
++    .unwrap();
++    assert_eq!(
++        fs::read_to_string(f.root.join("cmd/main.go")).unwrap(),
++        source
++    );
++    assert_eq!(
++        fs::read_to_string(f.root.join("probe.go.txt")).unwrap(),
++        adapter
++    );
++    assert_eq!(
++        fs::read(f.root.join("cmd/asset.txt")).unwrap(),
++        b"genuine\n"
++    );
++    drop(lease);
++    assert!(!owned.exists());
++    for (field, value) in [
++        ("main_source", json!("cmd/asset.txt")),
++        ("main_source", json!("other/value.go")),
++        ("adapter_source", json!("../outside.go")),
++        ("adapter_source", json!("cmd/main.go")),
++        ("adapter_fingerprint", json!("0000000000000000")),
++        ("build_args", json!(["-trimpath"])),
++    ] {
++        let mut invalid = inventory.clone();
++        invalid["reference"]["probe"][field] = value;
++        f.rejects(&invalid);
++    }
++    f.write(&inventory);
++    fs::write(
++        f.root.join("probe.go.txt"),
++        "package main\nfunc wrong() {}\n",
++    )
++    .unwrap();
++    assert!(select(&f.port, &f.manifest).is_err());
++}
++
++#[test]
++fn full_rust_closure_counts_entry_points_path_dependencies_and_non_rs_modules() {
++    let f = Fixture::new();
++    for dir in ["port/src", "helper/src"] {
++        fs::create_dir_all(f.root.join(dir)).unwrap();
++    }
++    fs::write(f.port.join("Cargo.toml"), "[package]\nname=\"bridge-probe\"\nversion=\"0.1.0\"\nedition=\"2024\"\n[dependencies]\nhelper={path=\"../helper\"}\n").unwrap();
++    fs::write(
++        f.root.join("helper/Cargo.toml"),
++        "[package]\nname=\"helper\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
++    )
++    .unwrap();
++    fs::write(f.port.join("Cargo.lock"), "version = 4\n[[package]]\nname = \"bridge-probe\"\nversion = \"0.1.0\"\ndependencies = [\"helper\"]\n[[package]]\nname = \"helper\"\nversion = \"0.1.0\"\n").unwrap();
++    fs::write(
++        f.port.join("src/lib.rs"),
++        "include!(\"actual.inc\");\npub fn run() -> u8 { helper::value() + payload() }\n",
++    )
++    .unwrap();
++    fs::write(f.port.join("src/actual.inc"), "fn payload() -> u8 { 2 }\n").unwrap();
++    fs::write(
++        f.root.join("helper/src/lib.rs"),
++        "mod wire;\npub fn value() -> u8 { wire::value() }\n",
++    )
++    .unwrap();
++    fs::write(
++        f.root.join("helper/src/wire.rs"),
++        "pub fn value() -> u8 { 3 }\n",
++    )
++    .unwrap();
++    let files: BTreeSet<_> = rust_closure(&f.port, &f.root)
++        .unwrap()
++        .into_iter()
++        .collect();
++    let expected: BTreeSet<_> = [
++        "port/src/lib.rs",
++        "port/src/actual.inc",
++        "helper/src/lib.rs",
++        "helper/src/wire.rs",
++    ]
++    .iter()
++    .map(|p| f.root.join(p))
++    .collect();
++    assert_eq!(files, expected);
++    // The actual gate must count helper code rather than accepting the bridge alone.
++    let code =
++        "pub fn value() -> u8 {\n".to_owned() + &"    let _ = 1u8;\n".repeat(400) + "    3\n}\n";
++    fs::write(f.root.join("helper/src/wire.rs"), code).unwrap();
++    let mut inventory = f.inventory.clone();
++    inventory["schema"] = json!(EXTENDED_SCHEMA);
++    f.write(&inventory);
++    let check = crate::gate::size_check(&f.port, &f.manifest).unwrap();
++    assert!(!check.passed, "path dependency escaped the real size gate");
++    assert!(check.detail.contains("lines of Rust"));
++    assert!(
++        rust_closure(&f.port, &f.port).is_err(),
++        "accepted a local dependency outside the original project"
++    );
++    fs::write(f.port.join("src/lib.rs"), "include!(\"missing.inc\");\n").unwrap();
++    assert!(
++        rust_closure(&f.port, &f.root).is_err(),
++        "ignored a missing compiler input"
++    );
++    fs::write(
++        f.port.join("src/lib.rs"),
++        "include!(\"../../helper/src/wire.rs\");\n",
++    )
++    .unwrap();
++    assert!(
++        rust_closure(&f.port, &f.root).is_err(),
++        "accepted a compiler input outside its crate"
++    );
++}
++
++#[test]
++fn private_probe_refuses_ambiguous_main_inputs_before_building() {
++    let f = Fixture::new();
++    let adapter = "package main\nfunc main() {}\n";
++    fs::write(f.root.join("probe.go.txt"), adapter).unwrap();
++    let probe: extended::Probe = serde_json::from_value(json!({
++        "main_source": "cmd/main.go", "adapter_source": "probe.go.txt",
++        "adapter_fingerprint": source_attribution::fingerprint(adapter.as_bytes()),
++    }))
++    .unwrap();
++    let package =
++        json!({"Dir": f.root.join("cmd"), "GoFiles": ["main.go"], "EmbedFiles": ["asset.txt"]});
++    let mut inputs = InputManifest {
++        schema: INPUTS.into(),
++        entries: BTreeMap::new(),
++    };
++    let stage = extended::Stage::new(&f.root, &package, &probe, &mut inputs).unwrap();
++    let staged = fs::read_to_string(&stage.files[0]).unwrap();
++    assert!(staged.contains("func rustAnythingOriginalMain()"));
++    assert_eq!(
++        fs::read(stage.files[0].parent().unwrap().join("asset.txt")).unwrap(),
++        b"genuine\n"
++    );
++    drop(stage);
++    for source in [
++        "package main\nfunc main( {\n",
++        "package main\nfunc main() {}\nfunc main() {}\n",
++        "package main\nfunc rustAnythingOriginalMain() {}\nfunc main() {}\n",
++        "package main\nfunc another() {}\n",
++    ] {
++        fs::write(f.root.join("cmd/main.go"), source).unwrap();
++        assert!(extended::Stage::new(&f.root, &package, &probe, &mut inputs).is_err());
++    }
++    fs::write(f.root.join("cmd/main.go"), "package main\nfunc main() {}\n").unwrap();
++    for (field, value) in [
++        ("GoFiles", json!(["../main.go"])),
++        ("GoFiles", json!(["zz_rust_anything_probe.go"])),
++        ("GoFiles", json!([])),
++        ("CgoFiles", json!(["native.go"])),
++        ("SFiles", json!(["native.s"])),
++        ("EmbedFiles", json!(["../outside.txt"])),
++        ("EmbedFiles", json!(["missing.txt"])),
++    ] {
++        let mut invalid = package.clone();
++        invalid[field] = value;
++        assert!(extended::Stage::new(&f.root, &invalid, &probe, &mut inputs).is_err());
++    }
++    fs::write(
++        f.root.join("cmd/another.go"),
++        "package main\nfunc main() {}\n",
++    )
++    .unwrap();
++    let mut duplicate = package.clone();
++    duplicate["GoFiles"] = json!(["main.go", "another.go"]);
++    assert!(extended::Stage::new(&f.root, &duplicate, &probe, &mut inputs).is_err());
++    fs::write(
++        f.root.join("probe.go.txt"),
++        "package main\nfunc different() {}\n",
++    )
++    .unwrap();
++    let no_main: extended::Probe = serde_json::from_value(json!({
++        "main_source": "cmd/main.go", "adapter_source": "probe.go.txt",
++        "adapter_fingerprint": source_attribution::fingerprint(&fs::read(f.root.join("probe.go.txt")).unwrap()),
++    })).unwrap();
++    assert!(extended::Stage::new(&f.root, &package, &no_main, &mut inputs).is_err());
++}
 diff --git a/tests/support/process_owned.rs b/tests/support/process_owned.rs
 new file mode 100644
-index 0000000..5fbc02d
 --- /dev/null
 +++ b/tests/support/process_owned.rs
 @@ -0,0 +1,144 @@

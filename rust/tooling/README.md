@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-28 08:02
+last_modified: 2026-11-30 16:51
 status: current
 ---
 
@@ -52,3 +52,19 @@ The activated patch passes 374 upstream library tests and all-target Clippy
 with warnings denied. Independent review exercised 100 isolated source-selection
 and provenance checks. Each application crate still needs its own gate, native
 tests and whole-application replay.
+
+The separate opt-in [`managed-reference.patch`](managed-reference.patch) supports
+tool-owned Go main-package references. Its complete source identities are in
+[`managed-reference-manifest.json`](managed-reference-manifest.json). Version-three
+inventories select pinned files from the original main's actual Go dependency
+graph and count the full local Rust crate closure under the same size limit.
+Private-main probes preserve selected source except for one declared main-function
+rename and add a fingerprinted adapter in owned scratch. The packaged
+`docs/source-attribution.md` defines the complete contract and rejection rules.
+
+Apply patches in the order and at the exact digests recorded in
+[`application-lift-manifest.json`](application-lift-manifest.json) when also using
+[`application-lift.patch`](application-lift.patch). The managed patch includes the
+shared source scanner, and the lift patch uses that preimage. These opt-in tool
+extensions require their own hosted qualification; they do not change the
+installed tool, application defaults or acceptance of any migration unit.

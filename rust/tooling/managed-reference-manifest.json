@@ -2,7 +2,7 @@
   "schema": "cron-person/replay-tool-patch@1",
   "upstreamCommit": "93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b",
   "basePatchSha256": "369f02623187f49d6fc5e5cb15415f79b43a1379e8d10c844111d012af1a60eb",
-  "patchSha256": "93faafb73584e5eac9fe7b89ce9e5d116b2838f63cb935948c74010757cb3603",
+  "patchSha256": "742a44e6fb6b6d1e274f9a097e2222e4a7496885081c1decfa8e5a631f2e8473",
   "files": [
     {
       "path": "Cargo.lock",
@@ -19,14 +19,20 @@
     {
       "path": "docs/source-attribution.md",
       "beforeSha256": "4f2606165f6d56e069af2790feeb064de78de49ac71824e90d834e882f9f9c62",
-      "afterSha256": "068277c9ef5d5455dad0e5601d600cfa109afb1b856d26610289c9799795c205",
-      "bytes": 11076
+      "afterSha256": "ae9b62cfecd46f2bd0dd34eebeaf8785d463f05c7c3735943e3172a9c550da25",
+      "bytes": 14727
     },
     {
       "path": "src/cancellation.rs",
       "beforeSha256": null,
       "afterSha256": "997487ae50cfb4d5d4354fb438a3eafa479a02a2d75f33f4dd8579a9fee29109",
       "bytes": 3616
+    },
+    {
+      "path": "src/gate.rs",
+      "beforeSha256": "b71e5bc5d719fe8cc365cabce2f6bb416d7b921e98efdcba262975eaf7e449e7",
+      "afterSha256": "5cf7804e8e664289c1db697f3d29f9b15e52f81e5df0c894a28159a1e1d33b5b",
+      "bytes": 25575
     },
     {
       "path": "src/harness.rs",
@@ -47,6 +53,18 @@
       "bytes": 1807
     },
     {
+      "path": "src/lift.rs",
+      "beforeSha256": "f0ccabb852b16eba95d3230734bbf9b8b799144f1bd60185c258e85b32ed8462",
+      "afterSha256": "2610d83694202937c12116667af5678c5218c2704a9ccce43ae3ea35862ced31",
+      "bytes": 38962
+    },
+    {
+      "path": "src/lift/sources.rs",
+      "beforeSha256": null,
+      "afterSha256": "0224ee5abc6bacdc88424b0ee6a34e33853ed4e0b51fca513d94addb57f95f60",
+      "bytes": 43861
+    },
+    {
       "path": "src/main.rs",
       "beforeSha256": "899f3f76a432285033eba0f3fb67616216363e6380a7bbd4316d7060e97ad177",
       "afterSha256": "5c3fcb12e89f2a103fe53bc17c8f9c00729e85cfdd8d2978bae1acc4e53372df",
@@ -55,8 +73,14 @@
     {
       "path": "src/managed_go_reference.rs",
       "beforeSha256": null,
-      "afterSha256": "00c39edfba41301bbf04df4f2c54cfd0ddd5492cbf4c05c3aaf178b7d7601ad2",
-      "bytes": 32763
+      "afterSha256": "1f4dd5ca6c84734221d046228a5cac3b29436e4256c71a445d2d53e3e0035b92",
+      "bytes": 37194
+    },
+    {
+      "path": "src/managed_go_reference/extended.rs",
+      "beforeSha256": null,
+      "afterSha256": "f8cf215f8b23e43504d936f351ada616f1ccc16fdad783eab08cf90187122752",
+      "bytes": 11903
     },
     {
       "path": "src/process.rs",
@@ -79,14 +103,14 @@
     {
       "path": "src/source_attribution.rs",
       "beforeSha256": "4fecb15a6c89cc58e80ee03a0d1bff7fd561f7ebb5dc743ec597ad2ea0950a80",
-      "afterSha256": "9b3dbed814dd19eaac4a9e80648d966e1d5834925209961bff4a57cadde57959",
-      "bytes": 27215
+      "afterSha256": "73ce7f78501c7a0ee6bf825a698dab546ffd8b83d3968cb982eee5478a6ecc22",
+      "bytes": 27446
     },
     {
       "path": "tests/support/go_managed_reference.rs",
       "beforeSha256": null,
-      "afterSha256": "57b79131b7713fe4bcb3e8074e0dd8e7fd41d271bd0cab6b29efc574c5a95654",
-      "bytes": 17807
+      "afterSha256": "11f114e8899bd7a13da6185f4ed5d474f7f70f827ba019f623dc6bd3bc7583aa",
+      "bytes": 28676
     },
     {
       "path": "tests/support/process_owned.rs",
@@ -96,10 +120,10 @@
     }
   ],
   "packaging": {
-    "applyCheck": true,
+    "applyCheck": "strict in-memory unified patch application",
     "appliedBytesMatch": true,
-    "manifest": "Upstream Git Cargo.toml plus the reviewed platform dependencies; registry normalization is not published.",
-    "privateTests": "Relocated below tests/support with assertions byte-identical to the reviewed snapshot. Only module path attributes change.",
-    "runtime": "Other reviewed production modules are byte-identical to the final snapshot. Tool remains uninstalled; hosted packaging/native validation pending."
+    "manifest": "Original upstream Git Cargo.toml and locked dependencies unchanged.",
+    "runtime": "Version-three source extension is uncompiled and inactive; hosted qualification required.",
+    "sharedScanner": "Qualified source scanner moved from lift into managed without byte changes."
   }
 }
