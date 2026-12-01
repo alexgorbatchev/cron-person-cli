@@ -1,0 +1,12 @@
+{
+  "schema": "rust-anything/application-dispatch@1",
+  "files": [
+    {"source": "lift/main.rs", "destination": "src/main.rs"},
+    {"source": "lift/units/mod.rs", "destination": "src/units/mod.rs"},
+    {"source": "lift/units/hook.rs", "destination": "src/units/hook.rs"},
+    {"source": "lift/units/store.rs", "destination": "src/units/store.rs"},
+    {"source": "lift/units/inspection.rs", "destination": "src/units/inspection.rs"},
+    {"source": "lift/units/history.rs", "destination": "src/units/history.rs"},
+    {"source": "lift/units/crontab.rs", "destination": "src/units/crontab.rs"}
+  ]
+}
