@@ -63,7 +63,9 @@ class Audit:
         paths = lockfiles(ROOT)
         before = {str(path.relative_to(ROOT)): digest(path) for path in paths}
         version = self.command('cargo-audit-version', ['cargo', 'audit', '--version'])
-        if version is None or version.decode().strip() != 'cargo-audit ' + AUDIT_VERSION:
+        # Cargo passes the subcommand name to cargo-audit. The pinned release
+        # reports that invocation as `cargo-audit-audit`, including under --version.
+        if version is None or version.decode().strip() != 'cargo-audit-audit ' + AUDIT_VERSION:
             raise ValueError('install the pinned scanner: cargo install --locked cargo-audit --version '
                              + AUDIT_VERSION)
         database = ROOT / '.cache/rustsec-advisory-db'

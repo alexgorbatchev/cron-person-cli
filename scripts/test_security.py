@@ -40,7 +40,7 @@ class NativeSecurityCommand(unittest.TestCase):
         return audit, result
 
     def success(self, argv, **_options):
-        output = (b'cargo-audit 0.23.0\n' if argv[1:3] == ['audit', '--version'] else
+        output = (b'cargo-audit-audit 0.23.0\n' if argv[1:3] == ['audit', '--version'] else
                   b'a' * 40 + b'\n' if argv[0] == 'git' else b'{"vulnerabilities":{}}\n')
         return subprocess.CompletedProcess(argv, 0, output, b'')
 
@@ -91,7 +91,7 @@ class NativeSecurityCommand(unittest.TestCase):
     def test_wrong_scanner_version_prevents_audit(self):
         def command(argv, **_options):
             self.assertEqual(argv, ['cargo', 'audit', '--version'])
-            return subprocess.CompletedProcess(argv, 0, b'cargo-audit 0.22.0\n', b'')
+            return subprocess.CompletedProcess(argv, 0, b'cargo-audit-audit 0.22.0\n', b'')
 
         with self.assertRaisesRegex(ValueError, 'pinned scanner'):
             self.run_audit(command)
