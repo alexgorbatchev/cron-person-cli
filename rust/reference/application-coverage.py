@@ -296,16 +296,8 @@ def validate_http_replay(result, native):
             or result["total"] != DASHBOARD.REQUESTS or result["passed"] != DASHBOARD.REQUESTS
             or result["skipped"] != 0 or result.get("failures") != []):
         raise ValueError("unchanged 337-request HTTP replay did not pass in full")
-    fallback = result.get("fallback")
-    if native:
-        if (not isinstance(fallback, dict) or type(fallback.get("cases")) is not int
-                or fallback["cases"] != 0 or type(fallback.get("total")) is not int
-                or fallback["total"] != DASHBOARD.REQUESTS
-                or type(fallback.get("rate")) not in (int, float) or fallback["rate"] != 0
-                or fallback.get("names") != []):
-            raise ValueError("native HTTP replay did not report all 337 cases with zero fallback")
-    elif fallback is not None:
-        raise ValueError("fresh Go HTTP replay unexpectedly reported fallback measurement")
+    if "fallback" not in result or result["fallback"] is not None:
+        raise ValueError("standalone HTTP replay must retain the absent runtime fallback report")
 
 
 def retain_profiles(state, scratch):
@@ -463,8 +455,7 @@ class Qualification(CoverageExporter, DASHBOARD.Qualification):
             raise RuntimeError("replay tool identity was not verified")
         if executable is None:
             raise ValueError("HTTP replay prerequisite executable did not build")
-        # Keep the dashboard corpus isolation, but validate the native app's
-        # measured fallback report separately from the genuine Go observation.
+        # Preserve the complete dashboard corpus and raw comparator report.
         with tempfile.TemporaryDirectory(prefix="application-http-replay-", dir=ROOT / ".tmp") as directory:
             project = Path(directory)
             copied = project / "rust/app-cases"
@@ -472,6 +463,8 @@ class Qualification(CoverageExporter, DASHBOARD.Qualification):
             before = {str(path.relative_to(copied)): DASHBOARD.digest(path)
                 for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
             build = shlex.join(["bun", str(ROOT / "rust/reference/http-run.mjs"), str(executable), "{port}"])
+            if native:
+                environment = REPLAY.standalone_environment(environment or self.run.env, project)
             try:
                 output = self.command(name, [self.tool, "app", "replay", project, "--build", build, "--json"],
                     timeout=600, env=environment)
@@ -487,13 +480,14 @@ class Qualification(CoverageExporter, DASHBOARD.Qualification):
                     for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
                 if before != after:
                     raise ValueError("replay changed its copied original inputs or expectations")
+                if native:
+                    REPLAY.validate_standalone_environment(environment)
 
     def native_http_replay(self, candidate):
         environment = dict(self.run.env,
             CRON_PERSON_GO_REFERENCE=str(self.run.state / "absent-http-go-reference"))
-        # HTTP replay overrides FALLBACK_LOG with its own server-owned trap.
-        # validate_http_replay requires that actual measurement for all 337
-        # requests; an unrelated outer file is neither created nor evidence.
+        # replay gives the standalone server an unavailable runtime Go path
+        # and rejects any emitted fallback receipt while retaining raw null.
         self.replay("native-http-replay", candidate, environment, native=True)
 
     def process_consumer(self, reference, candidate):
@@ -534,13 +528,14 @@ class Qualification(CoverageExporter, DASHBOARD.Qualification):
                 stable = {key: record.get(key) for key in (
                     "task_id", "dir", "command", "trigger", "status", "exit_code",
                     "error", "warnings", "truncated")}
-                if name == "rust" and (not fallback.exists() or fallback.read_bytes()):
-                    raise ValueError("real exec consumer did not measure zero Go fallbacks")
+                if name == "rust":
+                    REPLAY.validate_standalone_environment(environment)
                 self.write("consumer-" + name + "-history.json", record)
                 results.append((status, out, err, stable))
             if results[0] != results[1] or results[0][0] != 0:
                 raise ValueError("real exec/stdin/environment/history contract differs from genuine Go")
-            self.write("process-consumer.json", {"equal": True, "native_fallbacks": 0,
+            self.write("process-consumer.json", {"equal": True, "runtime_go_reference": "absent",
+                "fallback_receipt": "absent-or-empty",
                 "status": results[1][0], "history": results[1][3]})
 
     def consumers(self, reference):

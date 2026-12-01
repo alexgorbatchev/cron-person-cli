@@ -368,38 +368,31 @@ class ApplicationCoverageContracts(unittest.TestCase):
                 self.assertEqual(json.loads(gzip.decompress(
                     (qualification.run.state / "coverage.json.gz").read_bytes())), report)
 
-    def test_r3_http_schema_requires_full_replay_and_actual_server_owned_measurement(self):
+    def test_r3_http_schema_requires_full_replay_and_raw_absent_bridge_report(self):
         result = {"build": ["bun", "http-run.mjs", "cron-person", "{port}"],
             "passed": 337, "total": 337, "skipped": 0, "failures": [],
-            "fallback": {"cases": 0, "total": 337, "rate": 0.0, "names": []},
+            "fallback": None,
             "report": "owned/rust/app-cases/replay-report.md"}
         COVERAGE.validate_http_replay(result, native=True)
-        original = dict(result, fallback=None)
-        COVERAGE.validate_http_replay(original, native=False)
-        with self.assertRaises(ValueError):
-            COVERAGE.validate_http_replay(result, native=False)
+        COVERAGE.validate_http_replay(result, native=False)
         for key, value in (("passed", 336), ("total", 336), ("skipped", 1), ("skipped", False),
-                           ("failures", ["changed bytes"]), ("failures", None), ("fallback", None)):
+                           ("failures", ["changed bytes"]), ("failures", None), ("fallback", {})):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 COVERAGE.validate_http_replay(dict(result, **{key: value}), native=True)
-        for key, value in (("cases", 1), ("cases", False), ("total", 0), ("total", 336),
-                           ("rate", 0.01), ("names", ["fallback-case"]), ("names", None)):
-            with self.subTest(fallback_key=key, value=value), self.assertRaises(ValueError):
-                COVERAGE.validate_http_replay(dict(result, fallback=dict(result["fallback"],
-                    **{key: value})), native=True)
-        for key in result["fallback"]:
-            fallback = dict(result["fallback"])
-            del fallback[key]
-            with self.subTest(missing=key), self.assertRaises(ValueError):
+        for fallback in ({"cases": 0, "total": 337, "rate": 0, "names": []}, {"cases": 1}):
+            with self.subTest(fallback=fallback), self.assertRaises(ValueError):
                 COVERAGE.validate_http_replay(dict(result, fallback=fallback), native=True)
+        absent = dict(result)
+        del absent["fallback"]
+        with self.assertRaises(ValueError):
+            COVERAGE.validate_http_replay(absent, native=True)
 
         class FixtureQualification(COVERAGE.Qualification):
             def replay(self, name, executable, environment=None, native=False):
                 self.assert_native = native
                 self.assert_environment = environment
                 COVERAGE.validate_http_replay(result, native)
-                # Actual HTTP Server::start overrides the inherited fallback
-                # path with its own trap. No outer file is created in R3.
+                # The real replay installs its invocation-owned absence guard.
 
         with tempfile.TemporaryDirectory() as directory:
             qualification = FixtureQualification(Path(directory) / "evidence", Path(directory) / "tool")
@@ -411,7 +404,7 @@ class ApplicationCoverageContracts(unittest.TestCase):
 
     def test_http_replay_keeps_original_corpus_and_failed_reports(self):
         result = {"passed": 337, "total": 337, "skipped": 0, "failures": [],
-            "fallback": {"cases": 0, "total": 337, "rate": 0.0, "names": []}}
+            "fallback": None}
 
         class FixtureQualification(COVERAGE.Qualification):
             change_corpus = False

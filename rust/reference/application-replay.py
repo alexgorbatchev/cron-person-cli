@@ -31,12 +31,30 @@ def validate_result(result, native):
         if (result.get("success") is not True or result.get("unexpected") != [] or result.get("staleApprovals") != []
                 or result.get("exact", -1) + result.get("accepted", -1) != CASES):
             raise ValueError("CLI replay has unexpected differences or stale approvals")
-        fallback = result.get("fallback")
-        if (not isinstance(fallback, dict) or fallback.get("cases") != 0
-                or fallback.get("total") != CASES or fallback.get("rate") != 0):
-            raise ValueError("CLI replay requires measured zero Go fallbacks")
+        if "fallback" not in result or result["fallback"] is not None:
+            raise ValueError("standalone CLI replay must retain the absent runtime fallback report")
     elif result.get("passed") != CASES or result.get("skipped") != 0 or result.get("failures") != []:
         raise ValueError("fresh Go no longer matches the recorded CLI corpus")
+
+
+def standalone_environment(environment, directory):
+    result = dict(environment,
+        CRON_PERSON_GO_REFERENCE=str(directory / "absent-runtime-go-reference"),
+        RUST_ANYTHING_FALLBACK_LOG=str(directory / "runtime-fallback.log"))
+    validate_standalone_environment(result)
+    return result
+
+
+def validate_standalone_environment(environment):
+    missing = Path(environment["CRON_PERSON_GO_REFERENCE"])
+    if missing.exists() or missing.is_symlink():
+        raise ValueError("standalone runtime Go reference must remain absent")
+    try:
+        output = Path(environment["RUST_ANYTHING_FALLBACK_LOG"]).read_bytes()
+    except FileNotFoundError:
+        return
+    if output:
+        raise ValueError("standalone consumer reported runtime Go fallback bytes")
 
 
 class ApplicationReplay:
@@ -77,6 +95,8 @@ class ApplicationReplay:
             # explicit per-case environment still selects human-mode observations.
             environment = dict(self.run.env, AGENT="1",
                                PATH=str(self.tool.parent) + os.pathsep + self.run.env["PATH"])
+            if native:
+                environment = standalone_environment(environment, project)
             argv = (["bun", ROOT / "rust/reference/cli-acceptance.mjs"] if native else
                     [self.tool, "app", "replay", ".", "--json"])
             try:
@@ -94,3 +114,5 @@ class ApplicationReplay:
                     shutil.copyfile(report, self.run.state / (name + "-report.md"))
                 if original != identity(copied) or original != identity(BASELINE):
                     raise ValueError("CLI replay changed its original corpus")
+                if native:
+                    validate_standalone_environment(environment)

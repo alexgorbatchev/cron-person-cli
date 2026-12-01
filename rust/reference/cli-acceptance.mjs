@@ -23,7 +23,7 @@ console.log(JSON.stringify({
   success, originalComparatorExitCode: code,
   exact: report.passed, accepted, total: report.total,
   unexpected, staleApprovals: [...remaining.keys()],
-  fallback: {cases: report.fallback.cases, total: report.fallback.total, rate: report.fallback.rate},
+  fallback: report.fallback,
   originalComparatorReport: report,
 }, null, 2));
 process.exitCode = success ? 0 : 1;
