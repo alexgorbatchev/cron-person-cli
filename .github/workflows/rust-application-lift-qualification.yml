@@ -3,9 +3,20 @@ name: Rust application lift qualification
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      phase:
+        type: string
+        default: transaction
+      tool_run:
+        type: string
+        default: ''
+      gate_units:
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: rust-application-lift-${{ github.ref }}
@@ -13,6 +24,7 @@ concurrency:
 
 jobs:
   replay-tool:
+    if: ${{ inputs.tool_run == '' }}
     uses: ./.github/workflows/rust-replay-tool.yml
     with:
       managed_reference: true
@@ -20,6 +32,7 @@ jobs:
   actual-application:
     name: Actual project lift
     needs: replay-tool
+    if: ${{ always() && !cancelled() && (needs.replay-tool.result == 'success' || inputs.tool_run != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
@@ -29,6 +42,8 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
       LIFT_EVIDENCE: .state/actual-application-lift-${{ github.run_id }}-${{ github.run_attempt }}
       LIFT_WORK: .tmp/actual-application-lift-${{ github.run_id }}-${{ github.run_attempt }}
+      LIFT_PHASE: ${{ inputs.phase || 'transaction' }}
+      LIFT_GATE_UNITS: ${{ inputs.gate_units }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,17 +82,27 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: rust-replay-tool-${{ github.run_attempt }}
+          name: rust-replay-tool-${{ inputs.tool_run != '' && '1' || github.run_attempt }}
+          run-id: ${{ inputs.tool_run || github.run_id }}
+          github-token: ${{ github.token }}
           path: .tmp/actual-application-replay-tool
 
       - name: Restore tool permission
         run: chmod +x .tmp/actual-application-replay-tool/rust-anything
 
       - name: Check controller contracts
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_actual_application_lift.py
+        run: |
+          uv run --no-project python -B -c 'import os; assert os.environ["LIFT_PHASE"] in {"transaction", "gates"}, "unknown lift phase"'
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_actual_application_lift.py
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_lift_gates.py
+
+      - name: Diagnose isolated unit gates
+        if: ${{ env.LIFT_PHASE == 'gates' }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/lift-gates.py --evidence "$LIFT_EVIDENCE" --work "$LIFT_WORK" --tool "$GITHUB_WORKSPACE/.tmp/actual-application-replay-tool/rust-anything" --units "$LIFT_GATE_UNITS"
 
       - name: Qualify the actual application transaction
         id: qualify
+        if: ${{ env.LIFT_PHASE == 'transaction' }}
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/actual-application-lift.py --evidence "$LIFT_EVIDENCE" --work "$LIFT_WORK" --tool "$GITHUB_WORKSPACE/.tmp/actual-application-replay-tool/rust-anything"
 
       - name: Retain failure evidence

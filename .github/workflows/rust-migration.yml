@@ -22,6 +22,19 @@ on:
         description: Qualify application-owned dispatch and staged lift against complete tool app/library suites
         type: boolean
         default: false
+      application_lift_phase:
+        description: Actual application transaction or isolated unit-gate diagnostics
+        type: choice
+        options: [transaction, gates]
+        default: transaction
+      application_lift_tool_run:
+        description: Reuse a qualified tool artifact from this repository; exact source identity is mandatory
+        type: string
+        default: ''
+      application_lift_gate_units:
+        description: Optional comma-separated subset of the seven failing lift units
+        type: string
+        default: ''
       managed_reference_qualification_only:
         description: Compare managed and ordinary Go dashboard references and gate the genuine Rust bridge
         type: boolean
@@ -66,6 +79,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: rust-migration-${{ github.ref }}-${{ inputs.development_only && 'development' || inputs.application_lift_qualification_only && 'application-lift' || inputs.managed_reference_qualification_only && 'managed-reference' || inputs.verifier_qualification_only && format('verifier-{0}', inputs.verifier_phase) || inputs.application_coverage_only && 'application-coverage' || inputs.application_native_only && 'application-native' || inputs.daemon_qualification_only && 'daemon' || inputs.release_qualification_only && 'release' || inputs.application_qualification_only && 'application' || inputs.dashboard_qualification_only && 'dashboard' || inputs.linux_qualification_only && 'libraries' || 'native' }}
@@ -78,6 +92,10 @@ jobs:
   application-lift-qualification:
     if: ${{ !inputs.development_only && inputs.application_lift_qualification_only }}
     uses: ./.github/workflows/rust-application-lift-qualification.yml
+    with:
+      phase: ${{ inputs.application_lift_phase || 'transaction' }}
+      tool_run: ${{ inputs.application_lift_tool_run }}
+      gate_units: ${{ inputs.application_lift_gate_units }}
   managed-reference-qualification:
     if: ${{ !inputs.development_only && !inputs.application_lift_qualification_only && inputs.managed_reference_qualification_only }}
     uses: ./.github/workflows/rust-managed-reference-qualification.yml
