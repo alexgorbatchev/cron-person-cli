@@ -1,0 +1,51 @@
+name: Capture qualified replay tool help
+
+on:
+  workflow_dispatch:
+    inputs:
+      tool_run:
+        description: Successful run containing the current qualified application lift tool
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          python-version: '3.14'
+          enable-cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-replay-tool-1
+          run-id: 46597457840
+          github-token: ${{ github.token }}
+          path: .tmp/replay-tool-ui-before
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-replay-tool-1
+          run-id: ${{ inputs.tool_run }}
+          github-token: ${{ github.token }}
+          path: .tmp/replay-tool-ui-after
+      - name: Capture actual terminal streams
+        run: |
+          uv run --no-project python -B rust/reference/test_replay_tool_ui.py
+          uv run --no-project python -B rust/reference/replay-tool-ui.py --before .tmp/replay-tool-ui-before --after .tmp/replay-tool-ui-after --evidence .state/replay-tool-ui
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: replay-tool-terminal-streams
+          path: .state/replay-tool-ui/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
