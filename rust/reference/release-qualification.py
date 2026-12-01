@@ -120,6 +120,19 @@ def qualification_version(revision):
     return RELEASE.validate_version("1.2.3-qualification.1+" + revision[:12])
 
 
+def source_version(run, revision, tag=None):
+    if not tag:
+        return qualification_version(revision)
+    if not tag.startswith("v"):
+        raise RELEASE.ReleaseError("release tag must start with v")
+    version = RELEASE.validate_version(tag[1:])
+    target = run.command("source-tag-target", ["git", "rev-parse", "--verify",
+                         "refs/tags/" + tag + "^{commit}"]).decode("ascii").strip()
+    if target != revision:
+        raise RELEASE.ReleaseError("release tag must point to the checked-out source revision")
+    return version
+
+
 def verify_packaged_notices(archives):
     expected = {name: (ROOT / name).read_bytes() for name in (
         "rust/go-timezone-rs/NOTICES.md", "rust/go-timezone-rs/LICENSE",
@@ -181,14 +194,14 @@ def identity(run, target):
             "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT")}
 
 
-def native(evidence, target_key):
+def native(evidence, target_key, tag=None):
     run = Run(evidence)
     target = RELEASE.target_for(target_key)
     result = {"target": target.key, "triple": target.triple, "profile": PROFILE,
               "complete": False, "limits": LIMITS}
     try:
         revision = run.command("source-revision", ["git", "rev-parse", "HEAD"]).decode().strip()
-        version = qualification_version(revision)
+        version = source_version(run, revision, tag)
         result.update(revision=revision, version=version, sources=source_snapshot(run))
         result["identity"] = run.attempt("native-identity", lambda: identity(run, target))
         # Use the already provisioned compiler. A stale launcher must fail the
@@ -351,12 +364,12 @@ def build_archive_verifier(run):
     return proof
 
 
-def aggregate(evidence, assets, reports):
+def aggregate(evidence, assets, reports, tag=None):
     run = Run(evidence)
     result = {"complete": False, "limits": LIMITS, "foreign_execution": False}
     try:
         revision = run.command("source-revision", ["git", "rev-parse", "HEAD"]).decode().strip()
-        version = qualification_version(revision)
+        version = source_version(run, revision, tag)
         result.update(revision=revision, version=version, sources=source_snapshot(run))
         hosts = run.attempt("native-host-proofs", lambda: host_reports(reports, revision, version))
         helper = [sys.executable, "-B", "scripts/rust_release.py"]
@@ -410,14 +423,16 @@ def main():
     host = commands.add_parser("native")
     host.add_argument("--evidence", type=Path, required=True)
     host.add_argument("--target", choices=HOSTS, required=True)
+    host.add_argument("--tag", help="Existing v-prefixed release tag pointing to this checkout")
     joined = commands.add_parser("aggregate")
     joined.add_argument("--evidence", type=Path, required=True)
     joined.add_argument("--assets", type=Path, required=True)
     joined.add_argument("--reports", type=Path, required=True)
+    joined.add_argument("--tag", help="Existing v-prefixed release tag pointing to this checkout")
     args = parser.parse_args()
     try:
-        errors = native(args.evidence, args.target) if args.phase == "native" else aggregate(
-            args.evidence, args.assets.resolve(), args.reports.resolve())
+        errors = native(args.evidence, args.target, args.tag) if args.phase == "native" else aggregate(
+            args.evidence, args.assets.resolve(), args.reports.resolve(), args.tag)
     except RELEASE.CommandCancelled as error:
         print(RELEASE.failure_message(error), file=sys.stderr)
         return 128 + error.number

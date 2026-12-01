@@ -408,6 +408,26 @@ class ControllerContracts(unittest.TestCase):
             with self.assertRaises(QUALIFY.RELEASE.ReleaseError):
                 QUALIFY.qualification_version(bad)
 
+    def test_release_version_requires_the_exact_existing_tag_target(self):
+        run = SimpleNamespace(command=mock.Mock(return_value=(REVISION + "\n").encode()))
+        self.assertEqual(QUALIFY.source_version(run, REVISION, "v2.3.4-rc.1"), "2.3.4-rc.1")
+        run.command.assert_called_once_with("source-tag-target", ["git", "rev-parse", "--verify",
+                                             "refs/tags/v2.3.4-rc.1^{commit}"])
+        run.command.return_value = b"f" * 40 + b"\n"
+        with self.assertRaisesRegex(QUALIFY.RELEASE.ReleaseError, "checked-out source revision"):
+            QUALIFY.source_version(run, REVISION, "v2.3.4")
+        run.command.side_effect = FileNotFoundError("missing tag")
+        with self.assertRaises(FileNotFoundError):
+            QUALIFY.source_version(run, REVISION, "v2.3.4")
+
+    def test_invalid_release_tag_cannot_reach_git_and_no_tag_keeps_qualification_identity(self):
+        run = SimpleNamespace(command=mock.Mock())
+        for tag in ("2.3.4", "v../main", "v2.3.4;bad", "v2.3.4\n", "v02.3.4"):
+            with self.assertRaises(QUALIFY.RELEASE.ReleaseError):
+                QUALIFY.source_version(run, REVISION, tag)
+        run.command.assert_not_called()
+        self.assertEqual(QUALIFY.source_version(run, REVISION), VERSION)
+
     def test_musl_linker_uses_only_pinned_target_objects_and_scoped_flags(self):
         target = QUALIFY.RELEASE.target_for("linux/arm64")
         host = QUALIFY.HOSTS[target.key][0]

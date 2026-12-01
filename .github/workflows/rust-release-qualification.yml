@@ -2,7 +2,16 @@ name: Rust native candidate release qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing v-prefixed tag at the checked-out revision; empty selects a candidate version
+        type: string
+        default: ''
   workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -64,12 +73,14 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-release-qualification
       RELEASE_EVIDENCE: .state/release-native-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
       - name: Preserve identical checked-out source bytes
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-go@v7
@@ -103,7 +114,10 @@ jobs:
 
       - name: Qualify normal metadata and the actual native stripped release
         if: ${{ !cancelled() }}
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py native --target '${{ matrix.target }}' --evidence "$env:RELEASE_EVIDENCE"
+        run: |
+          $tagArgs = @()
+          if ($env:RELEASE_TAG) { $tagArgs = @('--tag', $env:RELEASE_TAG) }
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py native --target '${{ matrix.target }}' --evidence "$env:RELEASE_EVIDENCE" @tagArgs
 
       - name: Retain every independent check and source identity
         if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_EVIDENCE)) != '' }}
@@ -143,9 +157,11 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-verifier-qualification
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -200,7 +216,10 @@ jobs:
 
       - name: Require six native proofs and exact Go and Rust verification of every archive
         if: ${{ !cancelled() }}
-        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py aggregate --assets .tmp/release-candidate-archives --reports .tmp/release-native-reports --evidence "$env:RELEASE_AGGREGATE"
+        run: |
+          $tagArgs = @()
+          if ($env:RELEASE_TAG) { $tagArgs = @('--tag', $env:RELEASE_TAG) }
+          uv run --no-project python -B -W error::ResourceWarning rust/reference/release-qualification.py aggregate --assets .tmp/release-candidate-archives --reports .tmp/release-native-reports --evidence "$env:RELEASE_AGGREGATE" @tagArgs
 
       - name: Retain aggregate provenance and independent failures
         if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_AGGREGATE)) != '' }}
