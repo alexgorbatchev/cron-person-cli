@@ -11,7 +11,7 @@ on:
       development_scope:
         description: Full matrix, macOS application or remaining libraries, or qualified tool terminal capture
         type: choice
-        options: [all, execution-cancellation, development-libraries, history-pipe, replay-tool-ui]
+        options: [all, execution-cancellation, development-libraries, history-pipe, replay-tool-ui, security]
         default: all
       native_unit:
         description: Library scope for the native six-host matrix
@@ -99,6 +99,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security:
+    if: ${{ inputs.development_only && inputs.development_scope == 'security' }}
+    uses: ./.github/workflows/rust-security.yml
   development:
     if: ${{ inputs.development_only && (inputs.development_scope == 'all' || !inputs.development_scope) }}
     uses: ./.github/workflows/rust-development.yml
