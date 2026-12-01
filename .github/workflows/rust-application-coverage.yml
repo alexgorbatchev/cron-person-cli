@@ -2,7 +2,16 @@ name: Rust assembled application coverage qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      go_reference:
+        description: Recheck original Go source; disable only when its unchanged input closure already passed
+        type: boolean
+        default: true
   workflow_call:
+    inputs:
+      go_reference:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,6 +23,7 @@ concurrency:
 jobs:
   go-reference:
     name: Original Go tests, vet and coverage
+    if: ${{ inputs.go_reference }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
