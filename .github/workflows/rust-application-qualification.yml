@@ -2,7 +2,16 @@ name: Rust assembled application qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      capacity_only:
+        description: Run optimized paired capacity workloads without replay or application tests
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      capacity_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,6 +22,7 @@ concurrency:
 
 jobs:
   replay-tool:
+    if: ${{ !inputs.capacity_only }}
     uses: ./.github/workflows/rust-replay-tool.yml
   application:
     name: Linux assembled CLI and fresh Go reference
@@ -42,6 +52,7 @@ jobs:
           enable-cache: true
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: ${{ !inputs.capacity_only }}
         with:
           bun-version: '1.4.5'
 
@@ -63,22 +74,31 @@ jobs:
           cargo fetch --locked --manifest-path rust/app/Cargo.toml
 
       - uses: actions/download-artifact@v8
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ !inputs.capacity_only && needs.replay-tool.result == 'success' }}
         with:
           name: rust-replay-tool-${{ github.run_attempt }}
           path: .tmp/application-replay-tool
 
       - name: Restore replay tool executable permission
-        if: ${{ needs.replay-tool.result == 'success' }}
+        if: ${{ !inputs.capacity_only && needs.replay-tool.result == 'success' }}
         run: chmod +x .tmp/application-replay-tool/rust-anything
 
-      - name: Check rejection of incomplete replay and fallback claims
+      - name: Check rejection of incomplete replay claims
+        if: ${{ !inputs.capacity_only }}
+        run: uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_replay.py
+
+      - name: Check capacity completeness and command cleanup
         run: |
-          uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_replay.py
           uv run --no-project python -B -W error::ResourceWarning rust/reference/test_application_capacity.py
+          uv run --no-project python -B -W error::ResourceWarning -m unittest discover -s scripts -p test_capacity.py
 
       - name: Qualify the assembled CLI against current Go source
+        if: ${{ !inputs.capacity_only }}
         run: uv run --no-project python -B -W error::ResourceWarning rust/reference/application-qualification.py --evidence "$APPLICATION_EVIDENCE" --tool "$GITHUB_WORKSPACE/.tmp/application-replay-tool/rust-anything"
+
+      - name: Measure optimized paired capacity workloads
+        if: ${{ inputs.capacity_only }}
+        run: uv run --no-project python -B -W error::ResourceWarning scripts/capacity.py --evidence "$APPLICATION_EVIDENCE"
 
       - name: Retain source identity and every check result
         if: ${{ !cancelled() }}
@@ -93,7 +113,7 @@ jobs:
           retention-days: 14
 
       - name: Retain candidate and reference for terminal comparisons
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.capacity_only }}
         uses: actions/upload-artifact@v7
         with:
           name: assembled-cli-comparison-binaries-${{ github.run_attempt }}
