@@ -3,11 +3,11 @@
   "driver": "recorded_cli",
   "persistent_test": "tests/app_cases.rs",
   "sources": {
-    "examples/recorded_cli.rs": "8d0bc2a43a64dad59583c7d12f8c016f800c51c2e54745851b93fd9eb7bb42b4",
+    "examples/recorded_cli.rs": "74df65d6a98e0b89d0f72aa811b31c7742e51fe811bbaf522678324150c7fe87",
     "tests/app_cases.rs": "baf351fe9253aef3b5f8ed76014c7147fd922ac248750b5e0bdbd3642434a26d",
     "tests/fixture_protocol.rs": "84978005dba49c54ff9a795a8d55cd1b2a6eb074e374a2f4f8a6ebbf788ec7c3",
     "tests/support/fixture.rs": "ce772de146bd558dc2716c76ca5d9d4206534a07b8db1077a2b2e33b57c75caa",
-    "tests/support/replay.rs": "855903d279b816bd2e09db4fa21d11f9bc7808f135406629209ae3e66db263a9"
+    "tests/support/replay.rs": "b248a12c841909941c2de25cb747aa977e37d4c54704c6d7bb3fba5eb803237d"
   },
   "approvals": {
     "path": "replay/known-diffs.json",

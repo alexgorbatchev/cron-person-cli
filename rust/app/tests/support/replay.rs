@@ -130,51 +130,58 @@ struct Case {
 }
 
 fn quoted(input: &str) -> Result<(String, usize)> {
-    let literal = |value: &str| {
-        require(
-            !value.chars().any(|c| c.is_ascii_control() && c != '\t'),
-            "unsupported control character in TOML string",
-        )
-    };
-    if let Some(body) = input.strip_prefix("'''") {
-        let end = body
-            .find("'''")
-            .ok_or_else(|| invalid("unterminated literal TOML string"))?;
-        let value = &body[..end];
-        literal(value)?;
-        require(
-            !value.contains(['\n', '\r']),
-            "multiline TOML strings are unsupported",
-        )?;
-        return Ok((value.to_owned(), end + 6));
-    }
-    if let Some(body) = input.strip_prefix('\'') {
-        let end = body
-            .find('\'')
-            .ok_or_else(|| invalid("unterminated literal TOML string"))?;
-        literal(&body[..end])?;
-        return Ok((body[..end].to_owned(), end + 2));
-    }
+    let quote = input.as_bytes().first().copied();
     require(
-        input.starts_with('"') && !input.starts_with("\"\"\""),
+        matches!(quote, Some(b'\'' | b'"')),
         "unsupported TOML string",
     )?;
-    let mut escaped = false;
-    for (index, byte) in input.bytes().enumerate().skip(1) {
-        if escaped {
-            require(
-                matches!(byte, b'"' | b'\\' | b'b' | b't' | b'n' | b'f' | b'r'),
-                "unsupported TOML escape",
-            )?;
+    let quote = char::from(quote.expect("validated quote"));
+    let triple = input.starts_with(&quote.to_string().repeat(3));
+    let mut index = if triple { 3 } else { 1 };
+    let mut value = String::new();
+    while index < input.len() {
+        let character = input[index..].chars().next().expect("nonempty suffix");
+        if character == quote {
+            let count = input[index..].chars().take_while(|c| *c == quote).count();
+            if !triple {
+                return Ok((value, index + 1));
+            }
+            if count >= 3 {
+                require(count <= 5, "too many closing TOML quotes")?;
+                // TOML permits one or two content quotes next to a triple delimiter.
+                value.extend(std::iter::repeat_n(quote, count - 3));
+                return Ok((value, index + count));
+            }
+            value.extend(std::iter::repeat_n(quote, count));
+            index += count;
+            continue;
         }
-        if byte == b'"' && !escaped {
-            literal(&input[1..index])?;
-            let value = serde_json::from_str(&input[..=index]).map_err(invalid_json)?;
-            return Ok((value, index + 1));
+        require(
+            !character.is_ascii_control() || character == '\t',
+            "unsupported control character in TOML string",
+        )?;
+        index += character.len_utf8();
+        if character == '\\' && quote == '"' {
+            let escaped = input[index..]
+                .chars()
+                .next()
+                .ok_or_else(|| invalid("unterminated TOML escape"))?;
+            value.push(match escaped {
+                '"' => '"',
+                '\\' => '\\',
+                'b' => '\u{8}',
+                't' => '\t',
+                'n' => '\n',
+                'f' => '\u{c}',
+                'r' => '\r',
+                _ => return Err(invalid("unsupported TOML escape")),
+            });
+            index += escaped.len_utf8();
+        } else {
+            value.push(character);
         }
-        escaped = byte == b'\\' && !escaped;
     }
-    Err(invalid("unterminated basic TOML string"))
+    Err(invalid("unterminated TOML string"))
 }
 
 fn scalar(input: &str) -> Result<String> {
@@ -1412,6 +1419,51 @@ mod tests {
             "[] extra",
         ] {
             assert!(arguments(unsupported).is_err(), "accepted {unsupported}");
+        }
+    }
+
+    #[test]
+    fn triple_basic_preserves_the_recorded_execution_argument() {
+        let args = arguments(r#"["exec", ".", """printf '%s' "$GREETING""""]"#).unwrap();
+        assert_eq!(args, ["exec", ".", r#"printf '%s' "$GREETING""#]);
+        let corpus = files(&corpus_root()).unwrap();
+        for agent in ["0", "1"] {
+            let name = format!("execution-281-agent-{agent}");
+            let text = std::str::from_utf8(&corpus[&format!("{name}.toml")]).unwrap();
+            let case = parse_case(&name, text, &corpus).unwrap();
+            assert_eq!(case.args, args);
+            assert_eq!(case.env["AGENT"], agent);
+        }
+    }
+
+    #[test]
+    fn triple_delimiters_preserve_content_quotes_and_array_boundaries() {
+        for quote in ["\"", "'"] {
+            let delimiter = quote.repeat(3);
+            for leading in 0..=2 {
+                for trailing in 0..=2 {
+                    let value =
+                        format!("{}middle{}", quote.repeat(leading), quote.repeat(trailing));
+                    let encoded = format!("{delimiter}{value}{delimiter}");
+                    assert_eq!(scalar(&encoded).unwrap(), value);
+                    assert_eq!(
+                        arguments(&format!("[{encoded}, \"next\"]")).unwrap(),
+                        [value, "next".into()]
+                    );
+                }
+            }
+        }
+        let basic = format!("{}a\\nb\\t\\\\c\\\"quoted\\\"{}", "\"\"\"", "\"\"\"");
+        assert_eq!(scalar(&basic).unwrap(), "a\nb\t\\c\"quoted\"");
+        assert_eq!(scalar("'''a\\nb\\t\\c'''").unwrap(), r"a\nb\t\c");
+        for invalid in [
+            "\"\"\"unfinished",
+            "'''unfinished",
+            "\"\"\"a\nline\"\"\"",
+            "\"\"\"bad\\u0041\"\"\"",
+            "\"\"\"x\"\"\"\"\"\"",
+        ] {
+            assert!(scalar(invalid).is_err(), "accepted {invalid}");
         }
     }
 

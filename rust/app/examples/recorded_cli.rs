@@ -159,7 +159,9 @@ mod signals {
             // SAFETY: the process-lifetime C handler performs only a lock-free
             // AtomicI32 operation and returns, so target pipes can drain. The
             // outer supervisor owns the finite grace and final group SIGKILL.
-            if unsafe { libc::signal(signal, record as libc::sighandler_t) } == libc::SIG_ERR {
+            if unsafe { libc::signal(signal, record as *const () as libc::sighandler_t) }
+                == libc::SIG_ERR
+            {
                 return Err(io::Error::last_os_error());
             }
         }
