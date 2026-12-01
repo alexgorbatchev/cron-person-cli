@@ -392,7 +392,9 @@ class Qualification(MANAGED.Qualification):
         evidence = self.run.state / "benchmark-fixtures"
         evidence.mkdir()
         output = self.command("fixture-benchmark", [self.tool, "bench", stage, "--min-ms", "200", "--json"],
-                              timeout=1200, env=dict(self.run.env, VERIFIER_SDK_EVIDENCE=str(evidence)))
+                              # Hosted Go/Rust passes took 335/481 seconds;
+                              # warmup, timing and FFI retries need the full workload.
+                              timeout=2400, env=dict(self.run.env, VERIFIER_SDK_EVIDENCE=str(evidence)))
         self.write("benchmark-audit.json", benchmark_audit(stage, evidence, corpus, recorded, output))
 
     def qualify(self):

@@ -60,7 +60,7 @@ jobs:
     name: Genuine verifier bridge, fresh Go controls, shadow and coverage
     needs: replay-tool
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-verifier-sdk
       VERIFIER_SDK_EVIDENCE_ROOT: .state/verifier-sdk-${{ github.run_id }}-${{ github.run_attempt }}
