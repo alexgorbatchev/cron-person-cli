@@ -17,6 +17,19 @@ spec.loader.exec_module(native_ci)
 
 
 class ControllerTests(unittest.TestCase):
+    def test_copied_crate_probes_preserve_the_canonical_transport(self):
+        root = native_ci.ROOT
+        canonical = (root / "rust/reference/native-ci/transport.rs").read_text()
+        begin = "// Shared migration transport: rust/reference/native-ci/transport.rs\n"
+        end = "// End shared migration transport.\n"
+        for unit in ("display", "hook", "cronrc", "config", "store", "hook-export", "crontab-sync"):
+            with self.subTest(unit=unit):
+                text = (root / f"rust/{unit}-rs/examples/native_ci.rs").read_text()
+                self.assertEqual(text.count(begin), 1)
+                self.assertEqual(text.count(end), 1)
+                self.assertEqual(text.split(begin, 1)[1].split(end, 1)[0], canonical)
+                self.assertNotIn('include!("../../reference/', text)
+
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix="native-ci-controller-")
         self.addCleanup(self.scratch.cleanup)
