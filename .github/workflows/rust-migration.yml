@@ -39,6 +39,10 @@ on:
         description: Compare managed and ordinary Go dashboard references and gate the genuine Rust bridge
         type: boolean
         default: false
+      managed_reference_tool_run:
+        description: Reuse an exactly source-bound qualified dashboard replay tool run
+        type: string
+        default: ''
       verifier_qualification_only:
         description: Compile and compare the standalone release verifier against two fresh Go originals
         type: boolean
@@ -99,6 +103,8 @@ jobs:
   managed-reference-qualification:
     if: ${{ !inputs.development_only && !inputs.application_lift_qualification_only && inputs.managed_reference_qualification_only }}
     uses: ./.github/workflows/rust-managed-reference-qualification.yml
+    with:
+      tool_run: ${{ inputs.managed_reference_tool_run }}
   verifier-qualification:
     if: ${{ !inputs.development_only && !inputs.application_lift_qualification_only && !inputs.managed_reference_qualification_only && inputs.verifier_qualification_only && inputs.verifier_phase != 'coverage' && inputs.verifier_phase != 'sdk' }}
     uses: ./.github/workflows/rust-verifier-qualification.yml
