@@ -1,6 +1,6 @@
 ---
 created_on: 2026-09-24 17:53
-last_modified: 2026-12-01 04:30
+last_modified: 2026-12-02 14:27
 status: current
 ---
 
@@ -14,6 +14,7 @@ Higher-order per-directory crontab manager with direnv-style shell integration
 - **Run CLI with Arguments:** `just run [args...]` (builds `bin/cron-person` and runs `./bin/cron-person`)
 - **Run CLI in Agent Mode:** `just run-ai [args...]` (`AGENT=1 ./bin/cron-person`)
 - **Run Tests:** `just test` checks the native Rust packages, Python controllers and frontend types. `just test-affected [base]` selects changed packages and transitive consumers; CI uses the same selector. `just rust <module> test` runs one native component; `just test-go-reference` runs the original Go test oracle.
+- **Test the Dashboard:** `just web check` runs frontend formatting, lint, types, unused-code analysis, Vitest unit tests and Bun Storybook play tests in Chromium. Coverage retains all production files, using Chromium counters for components and unit counters for API/schedule logic; the combined report under `.state/frontend-coverage/` requires 90% lines and functions. Run `just web build` to refresh embedded dashboard assets and dependency notices.
 - **Run Cron Daemon Integration Test:** `just test-daemon` installs generated native entries into real Debian cron inside a disposable container and waits for actual fires (about 5 minutes, needs Docker). It checks working directories, environment, literal percent signs, changed/revoked authorizations, in-place upgrades, moved binaries and uninstall. Ordinary tests use file-backed fake crontabs and never alter the user's crontab.
 - **Verify a Published Release:** `just verify-release <tag>` reads the tag's release workflow run, assets, `checksums.txt`, and each binary's embedded version from GitHub without changing anything; run it after every release.
 - **Measure Capacity:** `just bench` compares Go and Rust `status`, `task list`, `crontab show`, the prompt hook and `allow` with 10, 100 and 1000 tracked directories of ten-task `.cronrc` files. Run it before and after changes to whole-store paths.

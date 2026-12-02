@@ -3,7 +3,6 @@ import tailwind from "@tailwindcss/vite";
 const config: StorybookConfig = {
   stories: ["../components/stories/**/*.stories.tsx"],
   framework: "@storybook/react-vite",
-  addons: ["@storybook/addon-vitest"],
   staticDirs: ["../public"],
   viteFinal: (config) => ({
     ...config,
