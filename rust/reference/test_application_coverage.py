@@ -425,7 +425,8 @@ class ApplicationCoverageContracts(unittest.TestCase):
             (baseline / "case.toml").write_text("original expectation\n")
             (root / ".tmp").mkdir()
             qualification = FixtureQualification(root / "evidence", root / "tool")
-            with patch.object(COVERAGE, "ROOT", root), patch.object(COVERAGE.DASHBOARD, "BASELINE", baseline):
+            with patch.object(COVERAGE, "ROOT", root), patch.object(COVERAGE.DASHBOARD, "BASELINE", baseline), \
+                    patch.object(COVERAGE.DASHBOARD, "prepare_static_assets", return_value=[]):
                 with self.assertRaisesRegex(RuntimeError, "identity was not verified"):
                     qualification.replay("unverified", root / "candidate", native=True)
                 qualification.tool_valid = True

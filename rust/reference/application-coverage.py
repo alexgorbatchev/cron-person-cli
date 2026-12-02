@@ -460,6 +460,7 @@ class Qualification(CoverageExporter, DASHBOARD.Qualification):
             project = Path(directory)
             copied = project / "rust/app-cases"
             shutil.copytree(DASHBOARD.BASELINE, copied)
+            self.write(name + "-static-assets.json", DASHBOARD.prepare_static_assets(copied))
             before = {str(path.relative_to(copied)): DASHBOARD.digest(path)
                 for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
             build = shlex.join(["bun", str(ROOT / "rust/reference/http-run.mjs"), str(executable), "{port}"])

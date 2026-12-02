@@ -7,6 +7,7 @@ native SDK closure and the managed-reference migration gate remain unqualified.
 import argparse
 import gzip
 import hashlib
+from html.parser import HTMLParser
 import importlib.util
 import json
 from pathlib import Path
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from types import SimpleNamespace
 
 
@@ -69,6 +71,70 @@ def baseline_identity():
         raise ValueError("HTTP corpus must retain exactly the original 337 named requests")
     return {str(path.relative_to(BASELINE)): digest(path)
             for path in sorted(BASELINE.rglob("*")) if path.is_file()}
+
+
+class BundleLinks(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.links = {"style": [], "script": []}
+        self.feed(text)
+        for kind, links in self.links.items():
+            suffix = ".css" if kind == "style" else ".js"
+            if len(links) != 1 or not links[0].startswith("./"):
+                raise ValueError("dashboard index must name exactly one local " + kind)
+            name = links[0][2:]
+            if Path(name).name != name or "\\" in name or not name.endswith(suffix):
+                raise ValueError("dashboard bundle asset must be a plain filename")
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").split():
+            self.links["style"].append(attrs.get("href", ""))
+        if tag == "script" and "src" in attrs:
+            self.links["script"].append(attrs["src"])
+
+
+def prepare_static_assets(copied):
+    """Project current committed representations into a disposable replay copy.
+
+    Keep original request identities and every protocol assertion. The UI bundle
+    is the independent expected-byte source for both fresh Go and native Rust.
+    """
+    if copied.resolve() == BASELINE.resolve():
+        raise ValueError("static asset preparation requires a disposable corpus copy")
+    assets = ROOT / "cmd/cron-person/dashboard-assets"
+    index = assets / "index.html"
+    if index.is_symlink() or not index.is_file():
+        raise ValueError("dashboard index must be a regular committed asset")
+    current = BundleLinks(index.read_text())
+    original = BundleLinks((copied / "http/step-000-static-index.body").read_text())
+    cases = [("step-000-static-index", "/", "index.html"),
+        ("step-001-static-style", "/" + original.links["style"][0][2:], current.links["style"][0][2:]),
+        ("step-002-static-script", "/" + original.links["script"][0][2:], current.links["script"][0][2:]),
+        ("step-003-static-notices", "/THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES.txt")]
+    prepared = []
+    for name, old_path, asset_name in cases:
+        source = assets / asset_name
+        if source.is_symlink() or not source.is_file():
+            raise ValueError("dashboard representation must be a regular committed asset: " + asset_name)
+        request = copied / "http" / (name + ".toml")
+        body = request.with_suffix(".body")
+        text = request.read_text()
+        data = tomllib.loads(text)
+        if data["request"]["method"] != "GET" or data["request"]["path"] != old_path:
+            raise ValueError("unexpected static replay request: " + name)
+        new_path = "/" if asset_name == "index.html" else "/" + asset_name
+        before = {"request": digest(request), "body": digest(body)}
+        if old_path != new_path:
+            field = "path = " + json.dumps(old_path)
+            if text.count(field) != 1:
+                raise ValueError("ambiguous static replay request path: " + name)
+            request.write_text(text.replace(field, "path = " + json.dumps(new_path), 1))
+        body.write_bytes(source.read_bytes())
+        prepared.append({"case": name, "path": new_path, "asset": asset_name,
+            "before": before, "after": {"request": digest(request), "body": digest(body)},
+            "asset_sha256": digest(source)})
+    return prepared
 
 
 class Qualification:
@@ -185,6 +251,7 @@ class Qualification:
             project = Path(directory)
             copied = project / "rust/app-cases"
             shutil.copytree(BASELINE, copied)
+            self.write(name + "-static-assets.json", prepare_static_assets(copied))
             before = {str(path.relative_to(copied)): digest(path)
                       for path in copied.rglob("*") if path.is_file() and path.name != "replay-report.md"}
             build = shlex.join(["bun", str(ROOT / "rust/reference/http-run.mjs"), str(executable), "{port}"])
