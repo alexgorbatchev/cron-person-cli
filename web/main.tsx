@@ -4,7 +4,7 @@ import { ThemeProvider, DensityProvider } from "@alexgorbatchev/shadcn";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 createRoot(root).render(
-  <ThemeProvider defaultTheme="dark">
+  <ThemeProvider preset="shadcn" defaultTheme="dark">
     <DensityProvider density="comfortable">
       <Dashboard />
     </DensityProvider>

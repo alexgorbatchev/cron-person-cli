@@ -6,7 +6,7 @@ const preview: Preview = {
   loaders: [mswLoader()],
   decorators: [
     (Story) => (
-      <ThemeProvider defaultTheme="dark">
+      <ThemeProvider preset="shadcn" defaultTheme="dark">
         <DensityProvider density="comfortable">
           <Story />
         </DensityProvider>

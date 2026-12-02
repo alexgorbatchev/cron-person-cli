@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent } from "storybook/test";
 import { TaskEditor } from "../TaskEditor";
-import { TaskHarness } from "./helpers";
+import { TaskHarness, selectOption } from "./helpers";
 const meta: Meta<typeof TaskEditor> = {
   component: TaskEditor,
   title: "components/TaskEditor",
@@ -15,7 +15,7 @@ export const Create: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add task" }));
     await expect(canvas.getByLabelText("Shell command")).toHaveFocus();
     await userEvent.type(canvas.getByLabelText("Shell command"), "./backup.sh");
-    await userEvent.selectOptions(canvas.getByLabelText("Repeat"), "weekdays");
+    await selectOption(canvas.getByLabelText("Repeat"), "Every weekday");
     await userEvent.click(canvas.getByRole("button", { name: "Add to configuration" }));
     await expect(canvas.getByLabelText("Configuration draft")).toHaveTextContent(
       "# Backup MODE=1 0 9 * * 1-5 ./backup.sh",

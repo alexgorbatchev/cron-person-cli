@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { JSX } from "react";
-import { Button, Input, Label } from "@alexgorbatchev/shadcn";
+import { Badge, Button, Card, Input, Label } from "@alexgorbatchev/shadcn";
 import { Clock3, Plus, Terminal } from "lucide-react";
 import { describeSchedule, readTasks, saveTask } from "../schedules";
 import { ScheduleEditor } from "./ScheduleEditor";
@@ -28,7 +28,10 @@ export function TaskEditor({ content, onChange, isDisabled, onEditingChange }: I
       <div className="section-heading">
         <div>
           <h2>
-            Scheduled tasks <span className="count">{tasks.length}</span>
+            Scheduled tasks{" "}
+            <span className="count">
+              <Badge variant="secondary">{tasks.length}</Badge>
+            </span>
           </h2>
           <p>Commands and when they run.</p>
         </div>
@@ -42,7 +45,7 @@ export function TaskEditor({ content, onChange, isDisabled, onEditingChange }: I
       </div>
       <div className="task-list">
         {tasks.map((task) => (
-          <article className="task-card" key={task.index}>
+          <Card role="article" key={task.index}>
             <div className="task-card-heading">
               <div className="command-heading">
                 <Terminal size={18} aria-hidden="true" />
@@ -79,7 +82,7 @@ export function TaskEditor({ content, onChange, isDisabled, onEditingChange }: I
               <span>{describeSchedule(task.schedule)}</span>
               <code>{task.schedule}</code>
             </div>
-          </article>
+          </Card>
         ))}
       </div>
       {tasks.length === 0 && !editing && (

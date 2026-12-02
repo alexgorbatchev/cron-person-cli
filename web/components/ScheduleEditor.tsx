@@ -1,6 +1,15 @@
 import { useId, useState } from "react";
 import type { JSX } from "react";
-import { Input, Label } from "@alexgorbatchev/shadcn";
+import {
+  Checkbox,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@alexgorbatchev/shadcn";
 import { describeSchedule, frequencies, minuteIntervals, readSchedule, weekdays, writeSchedule } from "../schedules";
 import type { ISchedule } from "../schedules";
 
@@ -31,35 +40,49 @@ export function ScheduleEditor({ value, onChange, isDisabled }: IScheduleEditorP
       <div className="schedule-fields">
         <div className="field">
           <Label htmlFor={`${id}-frequency`}>Repeat</Label>
-          <select
-            id={`${id}-frequency`}
+          <Select
+            disabled={isDisabled}
             value={schedule.frequency}
-            onChange={(event) => {
-              const frequency = frequencies.find((item) => item === event.target.value);
+            onValueChange={(nextFrequency) => {
+              const frequency = frequencies.find((item) => item === nextFrequency);
               if (frequency) update({ ...schedule, frequency, custom: value });
             }}
           >
-            {frequencies.map((frequency) => (
-              <option key={frequency} value={frequency}>
-                {frequencyLabels[frequency]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id={`${id}-frequency`}>
+              <SelectValue>{frequencyLabels[schedule.frequency]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {frequencies.map((frequency) => (
+                <SelectItem key={frequency} value={frequency}>
+                  {frequencyLabels[frequency]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {schedule.frequency === "minutes" && (
           <div className="field">
             <Label htmlFor={`${id}-interval`}>Every</Label>
-            <select
-              id={`${id}-interval`}
+            <Select
+              disabled={isDisabled}
               value={schedule.interval}
-              onChange={(event) => update({ ...schedule, interval: Number(event.target.value) })}
+              onValueChange={(interval) => {
+                if (interval !== null) update({ ...schedule, interval });
+              }}
             >
-              {minuteIntervals.map((interval) => (
-                <option key={interval} value={interval}>
-                  {interval} {interval === 1 ? "minute" : "minutes"}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={`${id}-interval`}>
+                <SelectValue>
+                  {schedule.interval} {schedule.interval === 1 ? "minute" : "minutes"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {minuteIntervals.map((interval) => (
+                  <SelectItem key={interval} value={interval}>
+                    {interval} {interval === 1 ? "minute" : "minutes"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
         {schedule.frequency === "hourly" && (
@@ -91,17 +114,24 @@ export function ScheduleEditor({ value, onChange, isDisabled }: IScheduleEditorP
         {schedule.frequency === "monthly" && (
           <div className="field">
             <Label htmlFor={`${id}-day`}>Day of the month</Label>
-            <select
-              id={`${id}-day`}
+            <Select
+              disabled={isDisabled}
               value={schedule.day}
-              onChange={(event) => update({ ...schedule, day: Number(event.target.value) })}
+              onValueChange={(day) => {
+                if (day !== null) update({ ...schedule, day });
+              }}
             >
-              {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
-                <option key={day} value={day}>
-                  {day}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={`${id}-day`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                  <SelectItem key={day} value={day}>
+                    {day}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
       </div>
@@ -109,22 +139,19 @@ export function ScheduleEditor({ value, onChange, isDisabled }: IScheduleEditorP
         <fieldset className="weekday-picker">
           <legend>On these days</legend>
           {weekdays.map((day, index) => (
-            <label key={day}>
-              <input
-                type="checkbox"
+            <Label key={day}>
+              <Checkbox
                 checked={schedule.days.includes(index)}
-                disabled={schedule.days.length === 1 && schedule.days.includes(index)}
-                onChange={(event) =>
+                disabled={isDisabled || (schedule.days.length === 1 && schedule.days.includes(index))}
+                onCheckedChange={(isChecked) =>
                   update({
                     ...schedule,
-                    days: event.target.checked
-                      ? [...schedule.days, index]
-                      : schedule.days.filter((item) => item !== index),
+                    days: isChecked ? [...schedule.days, index] : schedule.days.filter((item) => item !== index),
                   })
                 }
               />
               {day.slice(0, 3)}
-            </label>
+            </Label>
           ))}
         </fieldset>
       )}

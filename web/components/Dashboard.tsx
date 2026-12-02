@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
-import { Button, Input, Label, Textarea } from "@alexgorbatchev/shadcn";
+import { Badge, Button, Input, Label, Textarea } from "@alexgorbatchev/shadcn";
 import { CalendarClock, Folder, LayoutList, ShieldCheck } from "lucide-react";
 import { readDirectories, readDocument, request } from "../api";
 import type { IDirectory, IDocument } from "../api";
@@ -92,7 +92,8 @@ export function Dashboard(): JSX.Element {
           </h2>
           <nav aria-label="Tracked directories">
             {directories.map((directory) => (
-              <button
+              <Button
+                variant="ghost"
                 key={directory.dir}
                 type="button"
                 disabled={isBusy}
@@ -103,7 +104,7 @@ export function Dashboard(): JSX.Element {
               >
                 <Folder size={16} />
                 <span title={directory.dir}>{directory.dir.split(/[\\/]/).filter(Boolean).pop() || directory.dir}</span>
-              </button>
+              </Button>
             ))}
           </nav>
           {directories.length === 0 && <p>Allowed configurations appear here. Open a directory to get started.</p>}
@@ -124,7 +125,9 @@ export function Dashboard(): JSX.Element {
             <h1>Your schedules, in plain English.</h1>
             <p>Choose when. Tell it what to run.</p>
           </div>
-          <span className="local-badge">Local dashboard</span>
+          <span className="local-badge">
+            <Badge variant="outline">Local dashboard</Badge>
+          </span>
         </header>
         <form
           className="directory-form"
@@ -154,13 +157,13 @@ export function Dashboard(): JSX.Element {
                 <h2>
                   <Folder size={18} />
                   {doc.dir.split(/[\\/]/).filter(Boolean).pop() || doc.dir}
-                  <span className="file-tag">.cronrc</span>
+                  <Badge variant="outline">.cronrc</Badge>
                 </h2>
                 <p className="directory-path">{doc.dir}</p>
               </div>
               <div className="status-badges">
-                <span className="status-badge">{doc.status}</span>
-                {hasChanges && <span className="draft-badge">Unsaved changes</span>}
+                <Badge variant="secondary">{doc.status}</Badge>
+                {hasChanges && <Badge variant="outline">Unsaved changes</Badge>}
               </div>
             </div>
             <TaskEditor

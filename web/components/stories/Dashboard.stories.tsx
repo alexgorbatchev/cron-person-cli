@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, spyOn, userEvent, waitFor } from "storybook/test";
 import { http, HttpResponse } from "msw";
 import { Dashboard } from "../Dashboard";
+import { selectOption } from "./helpers";
 import { factory_dashboardHandlers } from "./fixtures";
 const meta: Meta<typeof Dashboard> = {
   component: Dashboard,
@@ -15,7 +16,7 @@ export const SaveAndAuthorize: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "reports" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Edit ./report.sh" }));
     await expect(canvas.getByRole("button", { name: "Save configuration" })).toBeDisabled();
-    await userEvent.selectOptions(canvas.getByLabelText("Repeat"), "weekdays");
+    await selectOption(canvas.getByLabelText("Repeat"), "Every weekday");
     await userEvent.click(canvas.getByRole("button", { name: "Apply changes" }));
     await expect(canvas.getByText("Unsaved changes")).toBeVisible();
     await expect(canvas.getByRole("button", { name: /^Allow$/ })).toBeDisabled();
