@@ -312,8 +312,6 @@ async fn static_headers_ranges_and_paths() {
     let (_, d) = setup();
     for (path, want) in [
         ("/", 200),
-        ("/chunk-5m6w50kr.js", 200),
-        ("/chunk-yt31657q.css", 200),
         ("/THIRD_PARTY_NOTICES.txt", 200),
         ("/missing", 404),
         ("/index.html", 301),
@@ -376,6 +374,44 @@ async fn static_headers_ranges_and_paths() {
     assert!(text.contains("Content-Range: bytes 0-1/"));
     assert!(text.contains("Content-Range: bytes 4-5/"));
     assert!(text.ends_with(&format!("--{boundary}--\r\n")));
+}
+
+#[tokio::test]
+async fn current_bundle_assets_are_embedded_and_served() {
+    let (_root, d) = setup();
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../cmd/cron-person/dashboard-assets");
+    let index = fs::read_to_string(directory.join("index.html")).unwrap();
+    let (code, _, body) = call(&d, "GET", "/", "").await;
+    assert_eq!(code, 200);
+    assert_eq!(body, index.as_bytes());
+    let mut referenced = 0;
+    for fragment in index.split('"') {
+        if let Some(name) = fragment.strip_prefix("./") {
+            let mime = if name.ends_with(".js") {
+                "text/javascript; charset=utf-8"
+            } else if name.ends_with(".css") {
+                "text/css; charset=utf-8"
+            } else {
+                continue;
+            };
+            let path = format!("/{name}");
+            let expected = fs::read(directory.join(name)).unwrap();
+            let (code, headers, body) = call(&d, "GET", &path, "").await;
+            assert_eq!(code, 200, "{path}");
+            assert_eq!(headers["content-type"], mime);
+            assert_eq!(body, expected, "{path}");
+            let (code, headers, body) = call(&d, "HEAD", &path, "").await;
+            assert_eq!(code, 200);
+            assert_eq!(headers["content-length"], expected.len().to_string());
+            assert!(body.is_empty());
+            referenced += 1;
+        }
+    }
+    assert!(
+        referenced >= 2,
+        "index must reference both JavaScript and CSS"
+    );
 }
 
 fn network(address: std::net::SocketAddr, path: &str) -> String {

@@ -288,7 +288,25 @@ class AcceptanceTests(unittest.TestCase):
             with self.subTest(term=update), self.assertRaises(ValueError):
                 LIFT.validate_hard_kill(state | {"term_receipt": state["term_receipt"] | update}, LIFT.HARD_OUT, LIFT.HARD_ERR)
 
-    def test_lifted_archive_preserves_all_six_external_compile_inputs(self):
+    def test_frontend_compile_inputs_follow_current_bundle_names(self):
+        with tempfile.TemporaryDirectory(prefix="actual-lift-assets-") as name:
+            root = Path(name)
+            directory = root / "cmd/cron-person/dashboard-assets"
+            directory.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "index is absent"):
+                LIFT.source_inputs(root)
+            for path in ("index.html", "chunk-new.js", "chunk-new.css", "nested/extra.js"):
+                asset = directory / path
+                asset.parent.mkdir(parents=True, exist_ok=True)
+                asset.write_bytes(b"frontend")
+            inputs = LIFT.source_inputs(root)
+            self.assertIn("cmd/cron-person/dashboard-assets/chunk-new.js", inputs)
+            self.assertIn("cmd/cron-person/dashboard-assets/chunk-new.css", inputs)
+            self.assertIn("cmd/cron-person/dashboard-assets/nested/extra.js", inputs)
+            (directory / "chunk-new.js").unlink()
+            self.assertNotIn("cmd/cron-person/dashboard-assets/chunk-new.js", LIFT.source_inputs(root))
+
+    def test_lifted_archive_preserves_all_external_compile_inputs(self):
         with tempfile.TemporaryDirectory(prefix="actual-lift-inputs-") as name:
             root = Path(name)
             project, evidence = root / "project", root / "evidence"

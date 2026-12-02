@@ -6,11 +6,7 @@ use axum::{
     http::{HeaderValue, Request},
 };
 use hyper::body::Body as _;
-const INDEX: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/index.html");
-const SCRIPT: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/chunk-5m6w50kr.js");
-const STYLE: &[u8] = include_bytes!("../../../cmd/cron-person/dashboard-assets/chunk-yt31657q.css");
-const NOTICES: &[u8] =
-    include_bytes!("../../../cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt");
+include!(concat!(env!("OUT_DIR"), "/dashboard-assets.rs"));
 
 pub(crate) fn canonical(path: &str, query: &str, method: &str) -> Option<Reply> {
     let mut segments = Vec::new();
@@ -75,12 +71,9 @@ pub(crate) fn serve(request: &Request<Body>) -> Reply {
         return reply;
     }
     let file = path.trim_end_matches('/');
-    let (data, mime) = match file {
-        "" => (INDEX, "text/html; charset=utf-8"),
-        "/chunk-5m6w50kr.js" => (SCRIPT, "text/javascript; charset=utf-8"),
-        "/chunk-yt31657q.css" => (STYLE, "text/css; charset=utf-8"),
-        "/THIRD_PARTY_NOTICES.txt" => (NOTICES, "text/plain; charset=utf-8"),
-        _ => return error(404, b"404 page not found"),
+    let name = if file.is_empty() { "/index.html" } else { file };
+    let Some(&(_, data, mime)) = ASSETS.iter().find(|&&(path, _, _)| path == name) else {
+        return error(404, b"404 page not found");
     };
     if !file.is_empty() && path.ends_with('/') {
         let mut r = response(301, "", Vec::new());

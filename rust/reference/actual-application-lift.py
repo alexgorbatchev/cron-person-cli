@@ -31,14 +31,19 @@ PERSISTENT_MARKER = "CLI replay: 538 exact passes + 18 exact approved envelopes 
 HARD_OUT = b"\x00actual-cli-hard-kill-stdout\xff\n"
 HARD_ERR = b"\xffactual-cli-hard-kill-stderr\x00\n"
 KILL_GRACE_NS = 12_000_000_000
-SOURCE_INPUTS = (
-    "cmd/cron-person/dashboard-assets/index.html",
-    "cmd/cron-person/dashboard-assets/chunk-5m6w50kr.js",
-    "cmd/cron-person/dashboard-assets/chunk-yt31657q.css",
-    "cmd/cron-person/dashboard-assets/THIRD_PARTY_NOTICES.txt",
-    "rust/reference/crontab-sync/crontab.sh",
-    "rust/reference/store-inputs.jsonl",
-)
+
+
+def source_inputs(root):
+    assets = tuple(path.relative_to(root).as_posix()
+                   for path in sorted((root / "cmd/cron-person/dashboard-assets").rglob("*"))
+                   if path.is_file())
+    if "cmd/cron-person/dashboard-assets/index.html" not in assets:
+        raise ValueError("dashboard index is absent from compile inputs")
+    return (*assets, "rust/reference/crontab-sync/crontab.sh",
+            "rust/reference/store-inputs.jsonl")
+
+
+SOURCE_INPUTS = source_inputs(ROOT)
 
 
 def require(condition, message):
@@ -252,7 +257,7 @@ def validate_hard_kill(value, stdout, stderr):
 
 
 def export_source_inputs(project, destination, before):
-    """Preserve the six reviewed literal compile inputs outside Cargo crates."""
+    """Preserve the current frontend and fixture compile inputs outside Cargo crates."""
     require(all(name in before for name in SOURCE_INPUTS), "compile input missing from original tracked inventory")
     result = {}
     for name in SOURCE_INPUTS:

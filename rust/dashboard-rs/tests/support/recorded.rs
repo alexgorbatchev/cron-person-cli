@@ -199,12 +199,48 @@ fn recorded_real_handler() {
         if let Some(error) = case["error"].as_str() {
             assert_eq!(actual.unwrap_err(), error);
         } else {
-            assert_eq!(
-                actual.unwrap(),
-                case["ok"].as_str().unwrap(),
-                "{}",
-                case["args"]
-            );
+            let input: Spec = serde_json::from_str(case["args"][0].as_str().unwrap()).unwrap();
+            let expected = case["ok"].as_str().unwrap();
+            if input.requests.iter().any(|request| request.path == "/") {
+                // The UI is intentionally editable. Preserve the recorded HTTP
+                // contract while taking representation bytes from the current bundle.
+                let mut expected: serde_json::Value = serde_json::from_str(expected).unwrap();
+                let index = include_str!("../../../../cmd/cron-person/dashboard-assets/index.html");
+                for (request, reply) in input.requests.iter().zip(expected.as_array_mut().unwrap())
+                {
+                    if request.path != "/" {
+                        continue;
+                    }
+                    match reply["status"].as_u64().unwrap() {
+                        200 if request.method != "HEAD" => reply["body"] = index.into(),
+                        206 => {
+                            // These are the four ranges in the immutable recording.
+                            // Refuse additional inputs until their expectations are defined.
+                            let (start, end) = match request.headers["Range"].as_str() {
+                                "bytes=0-8" => (0, 9),
+                                "bytes=0-1" => (0, 2),
+                                "bytes=-12" => (index.len() - 12, index.len()),
+                                "bytes=-0" => (index.len(), index.len()),
+                                range => panic!("uncharacterized recorded range: {range}"),
+                            };
+                            reply["headers"]["content-range"] =
+                                format!("bytes {start}-{}/{}", end - 1, index.len()).into();
+                            if request.method != "HEAD" {
+                                reply["body"] = index[start..end].into();
+                            }
+                        }
+                        416 if reply["headers"].get("content-range").is_some() => {
+                            reply["headers"]["content-range"] =
+                                format!("bytes */{}", index.len()).into();
+                        }
+                        _ => {}
+                    }
+                }
+                let actual: serde_json::Value = serde_json::from_str(&actual.unwrap()).unwrap();
+                assert_eq!(actual, expected, "{}", case["args"]);
+            } else {
+                assert_eq!(actual.unwrap(), expected, "{}", case["args"]);
+            }
         }
     }
 }
