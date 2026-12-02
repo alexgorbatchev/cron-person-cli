@@ -1,19 +1,39 @@
 set dotenv-load := false
 
 [default]
-check: typecheck
+check: fmt-check lint typecheck unused test
 
 setup:
     bun install --frozen-lockfile
 
 build:
-    bun build.ts
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p ../.tmp
+    frontend_scratch=$(mktemp -d ../.tmp/frontend-build.XXXXXX)
+    trap 'rm -rf -- "$frontend_scratch"' EXIT
+    TMPDIR="$(cd "$frontend_scratch" && pwd)" bun build.ts
 
 typecheck:
     bun run tsc --noEmit
 
-# The asset package has no independent test harness; preserve its typecheck.
-test: typecheck
+fmt:
+    bun run --bun oxfmt --config oxfmt.config.ts .
+
+fmt-check:
+    bun run --bun oxfmt --config oxfmt.config.ts --check .
+
+lint:
+    bun run --bun oxlint --config oxlint.config.ts --deny-warnings .
+
+unused:
+    bun run --bun ts-unused check tsconfig.json
+
+test:
+    bun run --bun vitest run --coverage
+
+storybook:
+    bun run --bun storybook dev --port 6006 --no-open
 
 test-affected base="":
     just --justfile {{ quote(source_directory() / "../justfile") }} scripts test-affected {{ quote(base) }} --scope web

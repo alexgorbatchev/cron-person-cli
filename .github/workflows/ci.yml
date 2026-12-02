@@ -67,7 +67,7 @@ jobs:
 
   controllers:
     needs: plan
-    if: ${{ needs.plan.outputs.scripts == 'true' || needs.plan.outputs.reference == 'true' || needs.plan.outputs.web == 'true' }}
+    if: ${{ needs.plan.outputs.scripts == 'true' || needs.plan.outputs.reference == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -80,15 +80,6 @@ jobs:
           version: latest-known
           python-version: '3.14'
           enable-cache: true
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: ${{ needs.plan.outputs.web == 'true' }}
-        with:
-          bun-version: '1.4.5'
-      - uses: actions/cache@v6
-        if: ${{ needs.plan.outputs.web == 'true' }}
-        with:
-          path: ~/.bun/install/cache
-          key: frontend-bun-1.4.5-${{ hashFiles('web/bun.lock') }}
       - name: Check build and development controllers
         if: ${{ needs.plan.outputs.scripts == 'true' }}
         run: |
@@ -97,8 +88,28 @@ jobs:
       - name: Check original-oracle and qualification controllers
         if: ${{ needs.plan.outputs.reference == 'true' }}
         run: just rust reference test
-      - name: Check frontend types and reproducible embedded assets
-        if: ${{ needs.plan.outputs.web == 'true' }}
+  frontend:
+    needs: plan
+    if: ${{ needs.plan.outputs.web == 'true' }}
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.65.2-noble
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      STORYBOOK_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: extractions/setup-just@v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: frontend-bun-1.4.5-${{ hashFiles('web/bun.lock') }}
+      - name: Check frontend behavior, coverage and reproducible embedded assets
         run: |
           just web setup
           just web check
@@ -155,7 +166,7 @@ jobs:
     uses: ./.github/workflows/rust-security.yml
 
   build:
-    needs: [plan, controllers, native, libraries, replay-tool, application, dashboard, verifier, original, security]
+    needs: [plan, controllers, frontend, native, libraries, replay-tool, application, dashboard, verifier, original, security]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

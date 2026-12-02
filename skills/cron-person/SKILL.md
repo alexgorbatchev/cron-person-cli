@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-12-01 04:08
+  last_modified: 2026-12-02 06:50
   status: current
 ---
 
@@ -33,7 +33,9 @@ Commands over every tracked directory leave out any directory whose tasks cannot
 
 Run `cron-person dashboard` to serve the bundled browser UI at `127.0.0.1:8080`. `--port <port>` (int) changes the listening port; `--port 0` chooses an available port. Open the printed URL, including its session token fragment. Stop the server with Ctrl-C. The dashboard honors `--store` and `--config`; it does not change configuration settings or synchronize the system crontab.
 
-Open an absolute directory path to read or create its `.cronrc`. Edit task lines, environment assignments, and comments, then save. Saving validates cron syntax and detects changes since the last load. Editing the saved draft clears the save confirmation; request errors remain visible until another action. Allow explicitly approves the current file; Deny revokes its authorization. Delete configuration asks for confirmation, revokes authorization, and removes only `.cronrc`, preserving the directory. Saving never approves a file automatically. After approval, use `cron-person crontab sync` to update installed schedules. The UI and all runtime assets are embedded; Node and Bun are not needed to run it. The API requires the session token and rejects foreign origins.
+Open an absolute directory path to read or create its `.cronrc`. Task cards show commands, cron expressions and readable schedules. Add or edit a task by choosing minute intervals, hourly, daily, weekday, weekly or monthly schedules, with a 24-hour time or selected weekdays where applicable. Monthly days absent from a month are skipped. Custom cron mode preserves advanced expressions, including when only the command changes. Schedule previews use the daemon's timezone; daylight saving behavior follows the daemon as described above.
+
+Apply the task edit to the configuration draft, then save and Allow to authorize it. Apply or cancel an open task edit before changing source or saving. Configuration source exposes environment assignments, comments and raw task lines; task edits preserve other lines. Saving validates cron syntax and detects changes since the last load. Editing the draft clears feedback, and navigating away warns about unsaved changes. Allow explicitly approves the saved file; Deny revokes its authorization after draft edits are saved or discarded. Delete configuration asks for confirmation, revokes authorization, and removes only `.cronrc`, preserving the directory. Saving never approves a file automatically. After approval, use `cron-person crontab sync` to update installed schedules. The UI and all runtime assets are embedded; Node and Bun are not needed to run it. The API requires the session token and rejects foreign origins.
 
 Authorize a project and schedule its tasks:
 

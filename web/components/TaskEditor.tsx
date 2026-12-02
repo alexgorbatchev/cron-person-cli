@@ -1,119 +1,133 @@
-import { useState } from 'react';
-import type { ChangeEvent } from 'react';
-import { Button, Input, Label } from '@alexgorbatchev/shadcn';
+import { useState } from "react";
+import type { JSX } from "react";
+import { Button, Input, Label } from "@alexgorbatchev/shadcn";
+import { Clock3, Plus, Terminal } from "lucide-react";
+import { describeSchedule, readTasks, saveTask } from "../schedules";
+import { ScheduleEditor } from "./ScheduleEditor";
 
-interface TaskEditorProps {
+interface ITaskEditorProps {
   content: string;
   onChange: (content: string) => void;
-  disabled: boolean;
+  isDisabled: boolean;
+  onEditingChange: (isEditing: boolean) => void;
 }
-export function TaskEditor({ content, onChange, disabled }: TaskEditorProps) {
-  const [schedule, setSchedule] = useState('0 9 * * *');
-  const [command, setCommand] = useState('');
-  const [editing, setEditing] = useState<number | null>(null);
-  const lines = content.split('\n');
-  const tasks = lines.flatMap((line, index) => {
-    const match = line.trim().match(/^(@\S+|\S+\s+\S+\s+\S+\s+\S+\s+\S+)\s+(.+)$/);
-    if (!match || /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line.trim()) || line.trim().startsWith('#')) return [];
-    return [{ index, schedule: match[1] ?? '', command: match[2] ?? '' }];
-  });
+interface IEditingTask {
+  index: number | null;
+  schedule: string;
+  command: string;
+}
+export function TaskEditor({ content, onChange, isDisabled, onEditingChange }: ITaskEditorProps): JSX.Element {
+  const [editing, setEditing] = useState<IEditingTask | null>(null);
+  const tasks = readTasks(content);
+  function edit(next: IEditingTask | null): void {
+    setEditing(next);
+    onEditingChange(next !== null);
+  }
   return (
-    <section className="space-y-4">
-      <h2 className="font-semibold">Tasks ({tasks.length})</h2>
-      {tasks.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th className="p-2">Schedule</th>
-                <th className="p-2">Command</th>
-                <th className="p-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((task) => (
-                <tr key={task.index} className="border-b border-border">
-                  <td className="p-2 whitespace-nowrap">{task.schedule}</td>
-                  <td className="p-2 break-all">{task.command}</td>
-                  <td className="p-2">
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        disabled={disabled}
-                        onClick={() => {
-                          setEditing(task.index);
-                          setSchedule(task.schedule);
-                          setCommand(task.command);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={disabled}
-                        onClick={() => {
-                          onChange(lines.filter((_, index) => index !== task.index).join('\n'));
-                          setEditing(null);
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <section className="tasks" aria-label="Scheduled tasks" data-testid="TaskEditor">
+      <div className="section-heading">
+        <div>
+          <h2>
+            Scheduled tasks <span className="count">{tasks.length}</span>
+          </h2>
+          <p>Commands and when they run.</p>
         </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">No tasks yet. Add a schedule and a shell command.</p>
-      )}
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const line = `${schedule.trim()} ${command.trim()}`;
-          if (editing === null) onChange(`${content.trimEnd()}${content.trimEnd() ? '\n' : ''}${line}\n`);
-          else onChange(lines.map((value, index) => (index === editing ? line : value)).join('\n'));
-          setEditing(null);
-          setCommand('');
-        }}
-      >
-        <div className="space-y-2">
-          <Label htmlFor="schedule">Schedule</Label>
-          <Input
-            id="schedule"
-            required
-            value={schedule}
-            onChange={(event: ChangeEvent<HTMLInputElement>) => setSchedule(event.target.value)}
-          />
-        </div>
-        <div className="space-y-2 grow">
-          <Label htmlFor="command">Shell command</Label>
-          <Input
-            id="command"
-            required
-            value={command}
-            onChange={(event: ChangeEvent<HTMLInputElement>) => setCommand(event.target.value)}
-          />
-        </div>
-        <Button type="submit" disabled={disabled}>
-          {editing === null ? 'Add task' : 'Update task'}
+        <Button
+          disabled={isDisabled || editing !== null}
+          onClick={() => edit({ index: null, schedule: "0 9 * * *", command: "" })}
+        >
+          <Plus size={16} />
+          Add task
         </Button>
-        {editing !== null ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setEditing(null);
-              setCommand('');
-            }}
-          >
-            Cancel
-          </Button>
-        ) : null}
-      </form>
-      <p className="text-xs text-muted-foreground">Task changes are drafts until you save the configuration below.</p>
+      </div>
+      <div className="task-list">
+        {tasks.map((task) => (
+          <article className="task-card" key={task.index}>
+            <div className="task-card-heading">
+              <div className="command-heading">
+                <Terminal size={18} aria-hidden="true" />
+                <h3>{task.command}</h3>
+              </div>
+              <div className="actions">
+                <Button
+                  variant="outline"
+                  disabled={isDisabled || editing !== null}
+                  aria-label={`Edit ${task.command}`}
+                  onClick={() => edit(task)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={isDisabled || editing !== null}
+                  aria-label={`Remove ${task.command}`}
+                  onClick={() =>
+                    onChange(
+                      content
+                        .split("\n")
+                        .filter((_, index) => index !== task.index)
+                        .join("\n"),
+                    )
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            </div>
+            <div className="task-timing">
+              <Clock3 size={15} aria-hidden="true" />
+              <span>{describeSchedule(task.schedule)}</span>
+              <code>{task.schedule}</code>
+            </div>
+          </article>
+        ))}
+      </div>
+      {tasks.length === 0 && !editing && (
+        <div className="empty-state">
+          <Clock3 size={28} aria-hidden="true" />
+          <h3>No scheduled tasks yet</h3>
+          <p>Add a command and choose when it should run. No cron syntax required.</p>
+        </div>
+      )}
+      {editing && (
+        <form
+          className="task-form"
+          aria-label={editing.index === null ? "New task" : "Edit task"}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onChange(saveTask(content, editing.index, editing.schedule, editing.command));
+            edit(null);
+          }}
+        >
+          <h3>{editing.index === null ? "New task" : "Edit task"}</h3>
+          <div className="field">
+            <Label htmlFor="command">Shell command</Label>
+            <Input
+              id="command"
+              required
+              autoFocus
+              placeholder="e.g. ./scripts/backup.sh"
+              value={editing.command}
+              onChange={(event) => setEditing({ ...editing, command: event.target.value })}
+            />
+            <p className="hint">Runs from this configuration’s directory.</p>
+          </div>
+          <ScheduleEditor
+            value={editing.schedule}
+            isDisabled={isDisabled}
+            onChange={(schedule) => setEditing({ ...editing, schedule })}
+          />
+          <div className="actions">
+            <Button type="submit" disabled={isDisabled || !editing.command.trim() || !editing.schedule.trim()}>
+              {editing.index === null ? "Add to configuration" : "Apply changes"}
+            </Button>
+            <Button type="button" variant="outline" disabled={isDisabled} onClick={() => edit(null)}>
+              Cancel
+            </Button>
+            <span className="hint">Save the configuration to keep these changes.</span>
+          </div>
+        </form>
+      )}
     </section>
   );
 }
