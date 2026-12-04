@@ -1,0 +1,5 @@
+[clean]
+	path = bin/
+	path = dist/
+	path = .cache/rust-development/
+	path = coverage.out
