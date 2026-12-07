@@ -64,6 +64,7 @@ struct Job {
 #[serde(default)]
 struct Jobs {
     jobs: Vec<Job>,
+    total_count: i64,
 }
 
 impl api_json::Response for WorkflowRun {
@@ -241,22 +242,27 @@ impl api_json::Response for Jobs {
         first: &mut Option<Diagnostic>,
     ) -> Result<(), Diagnostic> {
         let slice_type = format!("[]{JOB_TYPE}");
-        let root_type = format!("struct {{ Jobs {slice_type} \"json:\\\"jobs\\\"\" }}");
+        let root_type = format!(
+            "struct {{ Jobs {slice_type} \"json:\\\"jobs\\\"\"; TotalCount int64 \"json:\\\"total_count\\\"\" }}"
+        );
         let fields = match node.object(context, &root_type) {
             Ok(fields) => fields,
             Err(error) => return api_json::record(first, Err(error)),
         };
         for (name, value) in fields {
-            if api_json::field(&name) == "jobs" {
-                response_list(
+            match api_json::field(&name).as_str() {
+                "jobs" => response_list(
                     value,
                     &context.field("", "jobs"),
                     &slice_type,
                     &mut result.jobs,
                     first,
-                )?;
-            } else {
-                value.discard();
+                )?,
+                "total_count" => api_json::record(
+                    first,
+                    value.integer(&mut result.total_count, &context.field("", "total_count")),
+                )?,
+                _ => value.discard(),
             }
         }
         Ok(())
@@ -376,7 +382,18 @@ impl<'a> Verifier<'a> {
             )
             .into());
         }
-        let jobs: Jobs = self.get_json(&format!("/repos/{REPO}/actions/runs/{}/jobs", run.id))?;
+        let jobs_path = format!("/repos/{REPO}/actions/runs/{}/jobs", run.id);
+        let mut jobs: Jobs = self.get_json(&jobs_path)?;
+        for page in 2.. {
+            if jobs.jobs.len() as i64 >= jobs.total_count {
+                break;
+            }
+            let next: Jobs = self.get_json(&format!("{jobs_path}?page={page}"))?;
+            if next.jobs.is_empty() {
+                break;
+            }
+            jobs.jobs.extend(next.jobs);
+        }
         let mut by_name = HashMap::new();
         for job in &jobs.jobs {
             by_name.insert(job.name.as_str(), job);

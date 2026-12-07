@@ -160,16 +160,29 @@ func (v *verifier) checkWorkflow(tag string) error {
 		return fmt.Errorf("%s run %d concluded %q", workflow, run.ID, run.Conclusion)
 	}
 
-	var jobs struct {
+	type jobsPage = struct {
 		Jobs []struct {
 			Name        string    `json:"name"`
 			Conclusion  string    `json:"conclusion"`
 			StartedAt   time.Time `json:"started_at"`
 			CompletedAt time.Time `json:"completed_at"`
 		} `json:"jobs"`
+		TotalCount int64 `json:"total_count"`
 	}
-	if err := v.getJSON(fmt.Sprintf("/repos/%s/actions/runs/%d/jobs", repo, run.ID), &jobs); err != nil {
+	var jobs jobsPage
+	jobsPath := fmt.Sprintf("/repos/%s/actions/runs/%d/jobs", repo, run.ID)
+	if err := v.getJSON(jobsPath, &jobs); err != nil {
 		return err
+	}
+	for page := 2; int64(len(jobs.Jobs)) < jobs.TotalCount; page++ {
+		var next jobsPage
+		if err := v.getJSON(fmt.Sprintf("%s?page=%d", jobsPath, page), &next); err != nil {
+			return err
+		}
+		if len(next.Jobs) == 0 {
+			break
+		}
+		jobs.Jobs = append(jobs.Jobs, next.Jobs...)
 	}
 	byName := map[string]int{}
 	for i, job := range jobs.Jobs {

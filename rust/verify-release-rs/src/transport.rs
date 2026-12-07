@@ -1044,11 +1044,24 @@ impl HyperRead for Stream {
                     Capture::Tls if active && self.handshake.is_some() => {
                         self.trace.record(received);
                         let wire = self.trace.0.lock().unwrap_or_else(|p| p.into_inner());
-                        if wire.bytes.starts_with(b"HTTP/") {
+                        let diagnostic = match wire.bytes.first_chunk::<5>() {
+                            Some(b"HTTP/") => {
+                                Some("http: server gave HTTP response to HTTPS client")
+                            }
+                            // Go expects an alert or handshake record with a plausible version.
+                            Some([kind, major, ..])
+                                if *kind != 0x80
+                                    && (!matches!(kind, 21 | 22) || *major >= 0x10) =>
+                            {
+                                Some("tls: first record does not look like a TLS handshake")
+                            }
+                            _ => None,
+                        };
+                        if let Some(diagnostic) = diagnostic {
                             return Poll::Ready(Err(io::Error::other(Failure::at(
                                 Phase::Tls,
                                 &wire.context,
-                                Diagnostic::from("http: server gave HTTP response to HTTPS client"),
+                                Diagnostic::from(diagnostic),
                             ))));
                         }
                     }

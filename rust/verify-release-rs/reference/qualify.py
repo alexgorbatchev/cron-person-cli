@@ -290,7 +290,29 @@ def cases() -> list[dict]:
         add("usage-" + str(len(result)), "run", args=args)
     # Preserve the complete recorded 235-case prefix. New regressions append;
     # old actual observations are never replaced by generated expectations.
-    return result + http_cases() + asset_cases() + compatibility_cases()
+    return result + http_cases() + asset_cases() + compatibility_cases() + workflow_pagination_cases()
+
+
+def workflow_pagination_cases() -> list[dict]:
+    case = next(case for case in http_cases() if case["id"] == "workflow-success")
+    jobs_path = "/repos/alexgorbatchev/cron-person-cli/actions/runs/42/jobs"
+    jobs = case["routes"][jobs_path]["json"]["jobs"]
+    case["id"] = "workflow-paginated-jobs"
+    case["routes"][jobs_path]["json"] = {"total_count": 32, "jobs": [
+        {"name": f"check {index}"} for index in range(30)
+    ]}
+    second_page = jobs_path + "?page=2"
+    cases = []
+    for suffix, response in [
+        ("", {"json": {"total_count": 32, "jobs": jobs}}),
+        ("-empty-page", {"json": {"total_count": 32, "jobs": []}}),
+        ("-unavailable-page", {"status": 503, "body": encoded(b"not available")}),
+    ]:
+        fixture = copy.deepcopy(case)
+        fixture["id"] += suffix
+        fixture["routes"][second_page] = response
+        cases.append(fixture)
+    return cases
 
 
 def http_cases() -> list[dict]:

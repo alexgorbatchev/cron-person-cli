@@ -409,7 +409,7 @@ class FixtureContracts(unittest.TestCase):
         corpus = qualify.cases()
         prefix = 233 if qualify.os.name == "nt" else 235
         self.assertEqual(len(corpus[:prefix]), prefix)
-        self.assertEqual(corpus[prefix:], qualify.compatibility_cases())
+        self.assertEqual(corpus[prefix:], qualify.compatibility_cases() + qualify.workflow_pagination_cases())
         cases = {case["id"]: case for case in corpus[prefix:]}
         self.assertEqual([cases[f"errno-{code}"]["input"]["code"] for code in (2, 3, 5, 32)], [2, 3, 5, 32])
         self.assertTrue(all(cases[f"redirect-same-host-{status}"]["observe_headers"] for status in (301, 302, 303, 307, 308)))

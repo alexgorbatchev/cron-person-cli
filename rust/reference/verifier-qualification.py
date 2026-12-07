@@ -32,7 +32,7 @@ TARGETS = {
     "windows/arm64": ("aarch64-pc-windows-msvc", "ARM64"),
 }
 TOOLCHAIN = "1.100.0"
-CASE_COUNT = 254 if os.name == "nt" else 256
+CASE_COUNT = 257 if os.name == "nt" else 259
 BINARIES = frozenset(("verify-release", "verify-release-probe", "verify-release-version-fixture"))
 SPEC = importlib.util.spec_from_file_location("verifier_qualification_native", ROOT / "rust/reference/native-ci.py")
 NATIVE = importlib.util.module_from_spec(SPEC)
