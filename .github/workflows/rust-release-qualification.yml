@@ -12,6 +12,10 @@ on:
       release_tag:
         type: string
         default: ''
+    outputs:
+      candidate_artifact_id:
+        description: Artifact containing the candidate archives and checksums
+        value: ${{ jobs.aggregate.outputs.candidate_artifact_id }}
 
 permissions:
   contents: read
@@ -152,6 +156,8 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    outputs:
+      candidate_artifact_id: ${{ steps.candidate_assets.outputs.artifact-id }}
     env:
       RELEASE_AGGREGATE: .state/release-aggregate-${{ github.run_id }}-${{ github.run_attempt }}
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
@@ -231,6 +237,7 @@ jobs:
           retention-days: 14
 
       - name: Retain candidate archives and checksums for review
+        id: candidate_assets
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

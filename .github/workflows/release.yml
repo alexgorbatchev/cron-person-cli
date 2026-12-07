@@ -28,7 +28,9 @@ jobs:
         env:
           CHECKS: ${{ needs.checks.result }}
           PACKAGES: ${{ needs.packages.result }}
-        run: test "$CHECKS" = success && test "$PACKAGES" = success
+          CANDIDATE_ARTIFACT_ID: ${{ needs.packages.outputs.candidate_artifact_id }}
+        run: |
+          test "$CHECKS" = success && test "$PACKAGES" = success && test -n "$CANDIDATE_ARTIFACT_ID"
 
   release:
     needs: [verify, packages]
@@ -43,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: rust-release-candidate-assets-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.packages.outputs.candidate_artifact_id }}
           path: .tmp/release-assets
       - name: Publish the qualified native archives from the existing tag
         env:
