@@ -32,7 +32,7 @@ func TestCLICrontabBothModes(t *testing.T) {
 			userJobs := "@weekly personal-job\n"
 			writeCLIFile(t, path, userJobs)
 			requireCLIOutput(t, []string{"--store", state, "allow", dir})
-			requireCLIOutput(t, []string{"--store", state, "crontab", "sync"}, modeText(mode, "Synchronized 1", "synced_directories: 1"))
+			requireCLIOutput(t, []string{"--store", state, "crontab", "sync"}, modeText(mode, "Installing crontab. On macOS, check the desktop", "synced_directories: 1"), modeText(mode, "Synchronized 1", "status: success"))
 			data, err := os.ReadFile(path)
 			if err != nil || !strings.HasPrefix(string(data), userJobs) || !strings.Contains(string(data), "printf scheduled") {
 				t.Fatalf("synchronized crontab=%q error=%v", data, err)

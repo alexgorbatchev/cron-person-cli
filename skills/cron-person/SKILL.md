@@ -7,7 +7,7 @@ description: >-
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-29 11:31
-  last_modified: 2026-12-02 06:50
+  last_modified: 2026-12-07 10:46
   status: current
 ---
 
@@ -126,7 +126,7 @@ Summarizes the installation and the configuration file's state (`defaults` when 
 
 ### `cron-person crontab sync`
 
-Compiles every authorized directory's tasks and replaces the managed block of the user crontab via `crontab -l` and `crontab -`, leaving other entries untouched. Each generated entry calls this binary with the absolute `--store` and `--config` paths, so rerun `crontab sync` after moving the binary or changing those paths. Fails without changing the crontab when the configuration file is invalid. Holds `crontab.lock` beside the store while it reads and installs the crontab, so concurrent `crontab sync` and `crontab uninstall` runs sharing a state directory wait for each other; a crontab installed by another program in that window can be overwritten, and a `crontab -e` session opened before a sync reinstalls the old block when saved, so rerun `crontab sync` after hand edits. Directories whose tasks cannot run are named on stderr and left out of the installed block. Agent output: `synced_directories`, `skipped_directories`, `status: success`.
+Compiles every authorized directory's tasks and replaces the managed block of the user crontab via `crontab -l` and `crontab -`, leaving other entries untouched. Each generated entry calls this binary with the absolute `--store` and `--config` paths, so rerun `crontab sync` after moving the binary or changing those paths. Fails without changing the crontab when the configuration file is invalid. Holds `crontab.lock` beside the store while it reads and installs the crontab, so concurrent `crontab sync` and `crontab uninstall` runs sharing a state directory wait for each other; a crontab installed by another program in that window can be overwritten, and a `crontab -e` session opened before a sync reinstalls the old block when saved, so rerun `crontab sync` after hand edits. Directories whose tasks cannot run are named on stderr and left out of the installed block. Human-mode stdout announces the installation before calling the system crontab and points to the Mac desktop if an approval prompt stalls it. Agent output: `synced_directories`, `skipped_directories`, `status: success`.
 
 ### `cron-person crontab show`
 

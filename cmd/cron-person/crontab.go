@@ -50,6 +50,11 @@ func newCrontabSyncCommand() *cobra.Command {
 				return fmt.Errorf("fix the configuration before syncing: %w", err)
 			}
 
+			if !cobrahelptree.IsAgentMode() {
+				if err := writeOutput(cmd, "Installing crontab. On macOS, check the desktop for an approval prompt if this pauses.\n"); err != nil {
+					return err
+				}
+			}
 			count, skipped, err := crontab.Sync(st, exePath, configPath)
 			if err != nil {
 				return fmt.Errorf("syncing crontab: %w", err)

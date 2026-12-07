@@ -21,7 +21,7 @@ const CASES: usize = 556;
 const APPROVED: usize = 18;
 const CONFIG_SHA: &str = "18e971c7260102cfd4ddbf33bffa6f6e6dd155a385792277aa84116ccb5989b6";
 const POLICY_SHA: &str = "070b1a941d540bc0fcc202e93b5424b7388c89a8cd9723a7d9b12bcadab68950";
-const CORPUS_SHA: &str = "4894f7e9c6c23de0e0844f4d09664e1fcf3154ee1facbfc5d8d7157f63169fa2";
+const CORPUS_SHA: &str = "ecd7f203393dd685ca139117ef97f00188a1ae8abd1af20fc6870568760549bf";
 const REQUEST_ENV: &str = "CRON_PERSON_CARGO_REPLAY_REQUEST";
 
 fn invalid(message: impl Into<String>) -> io::Error {

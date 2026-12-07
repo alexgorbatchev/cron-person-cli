@@ -1,6 +1,11 @@
 //! Native managed-block preview and serialized system crontab updates.
 
-use std::{ffi::OsString, path::PathBuf, process::ExitCode};
+use std::{
+    ffi::OsString,
+    io::{self, Write},
+    path::PathBuf,
+    process::ExitCode,
+};
 
 use clap::ArgMatches;
 use crontab_sync_rs::sync;
@@ -79,6 +84,10 @@ fn execute(command: &str, matches: &ArgMatches) -> Result<Vec<u8>, Failure> {
             ]
             .concat()
         })?;
+        if !output::agent_mode() {
+            writeln!(io::stdout().lock(), "Installing crontab. On macOS, check the desktop for an approval prompt if this pauses.")
+                .map_err(|error| output::write_error("/dev/stdout", error))?;
+        }
         let synced = sync::sync(&store, &executable, &config, &system())
             .map_err(|error| sync_failure(b"syncing crontab: ", error))?;
         output::warn_skipped(&synced.skipped);
