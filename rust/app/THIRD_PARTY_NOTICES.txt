@@ -10,7 +10,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
   "format": "cron-person-rust-notices/1",
   "root": "path+repository:rust/app/Cargo.toml#cron-person@0.1.0",
   "selection": "resolved normal/build dependencies, all target edges, no default root features",
-  "cargo_lock_sha256": "fe7735536595b794d0460169c318dbb0f39a97663b4a13b09af36ede39f8dd42",
+  "cargo_lock_sha256": "7eeecb73a29366527e8f60f05853a2dd13ffbdfa0cf0703ab18c2d9fa37267a1",
   "bridge_enabled": false,
   "local_packages": [
     {
@@ -1785,11 +1785,11 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       ]
     },
     {
-      "id": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin-project-lite",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crate_checksum": "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752",
+      "crate_checksum": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
       "license": "Apache-2.0 OR MIT",
       "license_file": null,
       "repository": "https://github.com/taiki-e/pin-project-lite",
@@ -2098,11 +2098,11 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       ]
     },
     {
-      "id": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crate_checksum": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
+      "crate_checksum": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
       "license": "MIT OR Apache-2.0",
       "license_file": null,
       "repository": "https://github.com/serde-rs/json",
@@ -3230,7 +3230,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/config-rs/Cargo.toml#config-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3286,7 +3286,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/cronrc-rs/Cargo.toml#cronrc-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3454,7 +3454,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/dashboard-rs/Cargo.toml#dashboard-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3503,7 +3503,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/display-rs/Cargo.toml#display-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3573,7 +3573,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/history-rs/Cargo.toml#history-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3671,7 +3671,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/runner-rs/Cargo.toml#runner-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3741,7 +3741,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "path+repository:rust/store-rs/Cargo.toml#store-rs@0.1.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
       "kind": "normal",
       "target": null
@@ -3895,7 +3895,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#axum-core@0.5.6",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4014,7 +4014,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#axum@0.8.9",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4238,7 +4238,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#futures-util@0.3.34",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4364,7 +4364,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#http-body-util@0.1.5",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4427,7 +4427,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#hyper-util@0.1.21",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4504,7 +4504,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#hyper@1.12.0",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -4888,49 +4888,49 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#foldhash@0.2.0",
       "name": "foldhash",
       "kind": "normal",
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#indexmap@2.14.2",
       "name": "indexmap",
       "kind": "normal",
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#itoa@1.0.19",
       "name": "itoa",
       "kind": "normal",
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3",
       "name": "memchr",
       "kind": "normal",
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
       "name": "serde",
       "kind": "normal",
       "target": "cfg(any())"
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229",
       "name": "serde_core",
       "kind": "normal",
       "target": null
     },
     {
-      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154",
+      "from": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "to": "registry+https://github.com/rust-lang/crates.io-index#zmij@1.0.23",
       "name": "zmij",
       "kind": "normal",
@@ -5141,7 +5141,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null
@@ -5190,7 +5190,7 @@ Each file's exact bytes appear once, addressed by SHA256 and byte length below.
     },
     {
       "from": "registry+https://github.com/rust-lang/crates.io-index#tower@0.5.3",
-      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
+      "to": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin_project_lite",
       "kind": "normal",
       "target": null

@@ -70,6 +70,10 @@ class Audit:
                              + AUDIT_VERSION)
         database = ROOT / '.cache/rustsec-advisory-db'
         for index, path in enumerate(paths):
+            # Later audits reuse the advisory database and read the local
+            # crates.io index to check for yanked versions.
+            self.command('fetch-' + path.parent.name, [
+                'cargo', 'fetch', '--locked', '--manifest-path', path.with_name('Cargo.toml')])
             # The first scan refreshes the database. Every remaining scan uses
             # that same revision; stale databases and failed fetches still fail.
             argv = ['cargo', 'audit', '--db', database, '--file', path, '--json']

@@ -22,7 +22,7 @@ These are reviewed candidate versions, not a proposed Cargo.lock. The minimum Ru
 | Wrapping | [textwrap 0.16.4][textwrap-doc] | 1.88 | Optional wrapping primitive; its defaults differ from the Go renderer. |
 | Display width | [unicode-width 0.2.3][unicode-doc] | 1.66 | Candidate cell-width calculation, subject to Go runewidth comparison. |
 | Terminal size | [terminal_size 0.4.4][terminal-doc] | 1.71 | Query stdout specifically after applying the existing `COLUMNS` rule. |
-| JSON models | [serde 1.0.229][serde-meta], [serde_json 1.0.154][json-meta] | 1.56 / 1.71 | Runtime configuration, authorization state, and dashboard wire models; decoding policies differ by endpoint. |
+| JSON models | [serde 1.0.229][serde-meta], [serde_json 1.0.157][json-meta] | 1.56 / 1.71 | Runtime configuration, authorization state, and dashboard wire models; decoding policies differ by endpoint. |
 | Dashboard HTTP | [axum 0.8.9][axum-doc], [tokio 1.54.1][tokio-meta] | 1.80 / 1.85 | Local server and routing; explicitly reproduce HTTP/security behavior. |
 | HTTP middleware | [tower-http 0.7.1][tower-doc] | 1.65 | Header utilities where useful; static filesystem serving is not asset embedding. |
 | Embedded assets | [rust-embed 8.14.0][embed-source] | 1.80 | Enable `debug-embed` so both debug and release binaries are self-contained. `include_dir` 0.7.4 is an alternative, not an additional requirement. |
@@ -212,7 +212,7 @@ The next action is to incorporate these contracts and unresolved choices into th
 [terminal-unix]: https://docs.rs/crate/terminal_size/0.4.4/source/src/unix.rs
 [terminal-windows]: https://docs.rs/crate/terminal_size/0.4.4/source/src/windows.rs
 [serde-meta]: https://crates.io/api/v1/crates/serde/1.0.229
-[json-meta]: https://crates.io/api/v1/crates/serde_json/1.0.154
+[json-meta]: https://crates.io/api/v1/crates/serde_json/1.0.157
 [go-config]: https://github.com/alexgorbatchev/cron-person-cli/blob/5fa7005813c99bc54ebef41447d4adb2aaa6c32a/internal/config/config.go
 [go-store]: https://github.com/alexgorbatchev/cron-person-cli/blob/5fa7005813c99bc54ebef41447d4adb2aaa6c32a/internal/store/store.go
 [go-release-verifier]: https://github.com/alexgorbatchev/cron-person-cli/blob/5fa7005813c99bc54ebef41447d4adb2aaa6c32a/scripts/verify-release/main.go

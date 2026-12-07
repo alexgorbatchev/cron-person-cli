@@ -59,7 +59,10 @@ class NativeSecurityCommand(unittest.TestCase):
         self.assertEqual(len(scans), 2)
         self.assertNotIn('--no-fetch', scans[0])
         self.assertIn('--no-fetch', scans[1])
-        for argv in scans:
+        for manifest, argv in zip(('app', 'library-rs'), scans, strict=True):
+            fetch = ['cargo', 'fetch', '--locked', '--manifest-path',
+                     str(self.root / 'rust' / manifest / 'Cargo.toml')]
+            self.assertLess(calls.index(fetch), calls.index(argv))
             self.assertFalse({'--ignore', '--stale', '--target-os', '--target-arch'} & set(argv))
 
     def test_vulnerability_failure_keeps_actual_report_and_scans_other_crates(self):
@@ -77,7 +80,9 @@ class NativeSecurityCommand(unittest.TestCase):
         self.assertEqual(audit.failures[0]['name'], 'audit-app')
         self.assertEqual((audit.evidence / 'audit-app.stdout.log').read_bytes(),
                          b'{"vulnerability":"actual"}')
-        self.assertEqual(audit.commands[1]['status'], 1)
+        failed, = (command for command in audit.commands if command['status'])
+        self.assertEqual(failed['name'], 'audit-app')
+        self.assertEqual(failed['status'], 1)
 
     def test_lockfile_change_is_a_failed_scan(self):
         def command(argv, **options):
