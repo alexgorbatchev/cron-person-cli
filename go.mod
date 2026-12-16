@@ -5,7 +5,7 @@ go 1.26.2
 toolchain go1.26.11
 
 require (
-	github.com/alexgorbatchev/cobra-help-tree/v4 v4.0.0
+	github.com/alexgorbatchev/cobra-help-tree/v4 v4.1.0
 	github.com/lnquy/cron v1.1.1
 	github.com/mattn/go-runewidth v0.0.30
 	github.com/robfig/cron/v3 v3.0.1
