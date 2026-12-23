@@ -113,7 +113,7 @@ export function Dashboard(): JSX.Element {
         </div>
         <div className="sidebar-section">
           <h2>
-            Tracked directories <span>{directories.length}</span>
+            Tracked directories {directoriesError === null && <span>{directories.length}</span>}
           </h2>
           <nav aria-label="Tracked directories">
             {directories.map((directory) => (

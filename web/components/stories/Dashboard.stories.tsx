@@ -49,6 +49,7 @@ export const RequestFailure: Story = {
     await expect(alert).toHaveTextContent("Could not load the tracked directories");
     await expect(alert).toHaveTextContent("Store unavailable");
     await expect(canvas.queryByText("A simpler way to schedule.")).toBeNull();
+    await expect(canvas.getByRole("heading", { name: "Tracked directories" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Try again" })).toBeEnabled());
     await expect(canvas.getByRole("alert")).toHaveTextContent("Store unavailable");

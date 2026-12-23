@@ -7,7 +7,7 @@ const preview: Preview = {
   decorators: [
     (Story) => (
       <ThemeProvider preset="shadcn" defaultTheme="dark">
-        <DensityProvider density="comfortable">
+        <DensityProvider density="comfortable" touchOnMobile>
           <Story />
         </DensityProvider>
       </ThemeProvider>

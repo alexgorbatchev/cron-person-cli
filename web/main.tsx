@@ -5,7 +5,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 createRoot(root).render(
   <ThemeProvider preset="shadcn" defaultTheme="dark">
-    <DensityProvider density="comfortable">
+    <DensityProvider density="comfortable" touchOnMobile>
       <Dashboard />
     </DensityProvider>
   </ThemeProvider>,
