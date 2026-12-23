@@ -112,9 +112,7 @@ export function Dashboard(): JSX.Element {
           Tasks
         </div>
         <div className="sidebar-section">
-          <h2>
-            Tracked directories {directoriesError === null && <span>{directories.length}</span>}
-          </h2>
+          <h2>Tracked directories {directoriesError === null && <span>{directories.length}</span>}</h2>
           <nav aria-label="Tracked directories">
             {directories.map((directory) => (
               <Button
