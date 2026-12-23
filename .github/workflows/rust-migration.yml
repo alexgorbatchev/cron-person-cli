@@ -245,6 +245,8 @@ jobs:
     env:
       # No --target cross build: the compiler itself must run on the claimed host.
       RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.target }}
+      # uv puts its Python's folder first on PATH; Homebrew's also holds an older Rust on Intel macOS.
+      UV_PYTHON_PREFERENCE: only-managed
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-native-ci
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only

@@ -79,6 +79,8 @@ jobs:
     timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
+      # uv puts its Python's folder first on PATH; Homebrew's also holds an older Rust on Intel macOS.
+      UV_PYTHON_PREFERENCE: only-managed
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-development
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -115,10 +117,6 @@ jobs:
 
       - name: Install pinned native compiler
         run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
-
-      # The Intel macOS image also has a Homebrew Rust, which can come first on PATH.
-      - name: Use the pinned compiler ahead of any Rust on the runner
-        run: Split-Path (rustup which cargo) | Out-File -Append $env:GITHUB_PATH
 
       - name: Fetch locked reference and Rust dependencies
         run: |

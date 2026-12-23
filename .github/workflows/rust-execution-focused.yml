@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-apple-darwin
+      # uv puts its Python's folder first on PATH; Homebrew's also holds an older Rust on Intel macOS.
+      UV_PYTHON_PREFERENCE: only-managed
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-development
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only

@@ -75,6 +75,8 @@ jobs:
     timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-${{ matrix.host }}
+      # uv puts its Python's folder first on PATH; Homebrew's also holds an older Rust on Intel macOS.
+      UV_PYTHON_PREFERENCE: only-managed
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-release-qualification
       RELEASE_EVIDENCE: .state/release-native-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
       RELEASE_TAG: ${{ inputs.release_tag }}
