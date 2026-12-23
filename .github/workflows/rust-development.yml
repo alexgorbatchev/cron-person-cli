@@ -116,6 +116,10 @@ jobs:
       - name: Install pinned native compiler
         run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
 
+      # The Intel macOS image also has a Homebrew Rust, which can come first on PATH.
+      - name: Use the pinned compiler ahead of any Rust on the runner
+        run: Split-Path (rustup which cargo) | Out-File -Append $env:GITHUB_PATH
+
       - name: Fetch locked reference and Rust dependencies
         run: |
           go mod download
