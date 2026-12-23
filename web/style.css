@@ -474,6 +474,10 @@ code {
   .directory-controls {
     flex-direction: column;
   }
+  /* In a column, the row's zero basis would set the field's height. */
+  .directory-controls > :first-child {
+    flex: none;
+  }
   .configuration-heading {
     flex-direction: column;
     gap: 10px;

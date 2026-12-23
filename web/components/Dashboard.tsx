@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
-import { Badge, Button, Input, Label, Textarea } from "@alexgorbatchev/shadcn";
-import { CalendarClock, Folder, LayoutList, ShieldCheck } from "lucide-react";
+import {
+  Alert,
+  AlertActions,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Input,
+  Label,
+  Textarea,
+} from "@alexgorbatchev/shadcn";
+import { CalendarClock, CircleAlert, Folder, LayoutList, RotateCcw, ShieldCheck } from "lucide-react";
 import { readDirectories, readDocument, request } from "../api";
 import type { IDirectory, IDocument } from "../api";
 import { TaskEditor } from "./TaskEditor";
@@ -11,8 +21,12 @@ interface IMessage {
   text: string;
 }
 type Work = () => Promise<void>;
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : "Request failed";
+}
 export function Dashboard(): JSX.Element {
   const [directories, setDirectories] = useState<IDirectory[]>([]);
+  const [directoriesError, setDirectoriesError] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [doc, setDoc] = useState<IDocument | null>(null);
   const [documentVersion, setDocumentVersion] = useState(0);
@@ -27,6 +41,17 @@ export function Dashboard(): JSX.Element {
   }
   async function refresh(): Promise<void> {
     setDirectories(readDirectories(await request("directories")));
+    setDirectoriesError(null);
+  }
+  async function retryDirectories(): Promise<void> {
+    setIsBusy(true);
+    try {
+      await refresh();
+    } catch (error) {
+      setDirectoriesError(errorText(error));
+    } finally {
+      setIsBusy(false);
+    }
   }
   async function load(dir: string): Promise<void> {
     const next = readDocument(await request(`document?dir=${encodeURIComponent(dir)}`));
@@ -42,7 +67,7 @@ export function Dashboard(): JSX.Element {
     try {
       await work();
     } catch (error) {
-      setMessage({ kind: "error", text: error instanceof Error ? error.message : "Request failed" });
+      setMessage({ kind: "error", text: errorText(error) });
     } finally {
       setIsBusy(false);
     }
@@ -57,7 +82,7 @@ export function Dashboard(): JSX.Element {
         if (isActive) setDirectories(readDirectories(value));
       })
       .catch((error) => {
-        if (isActive) setMessage({ kind: "error", text: error instanceof Error ? error.message : "Request failed" });
+        if (isActive) setDirectoriesError(errorText(error));
       })
       .finally(() => {
         if (isActive) setIsBusy(false);
@@ -107,7 +132,13 @@ export function Dashboard(): JSX.Element {
               </Button>
             ))}
           </nav>
-          {directories.length === 0 && <p>Allowed configurations appear here. Open a directory to get started.</p>}
+          {directories.length === 0 && (
+            <p>
+              {directoriesError === null
+                ? "Allowed configurations appear here. Open a directory to get started."
+                : "Not loaded."}
+            </p>
+          )}
         </div>
         <div className="sidebar-note">
           <ShieldCheck size={18} />
@@ -150,6 +181,19 @@ export function Dashboard(): JSX.Element {
             </Button>
           </div>
         </form>
+        {directoriesError !== null && (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>Could not load the tracked directories</AlertTitle>
+            <AlertDescription>{directoriesError}</AlertDescription>
+            <AlertActions>
+              <Button variant="outline" disabled={isBusy} onClick={() => void retryDirectories()}>
+                <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                Try again
+              </Button>
+            </AlertActions>
+          </Alert>
+        )}
         {doc ? (
           <>
             <div className="configuration-heading">
@@ -257,7 +301,7 @@ export function Dashboard(): JSX.Element {
               </p>
             </section>
           </>
-        ) : (
+        ) : directoriesError !== null ? null : (
           <section className="empty-state">
             <CalendarClock size={36} aria-hidden="true" />
             <h2>A simpler way to schedule.</h2>

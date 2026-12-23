@@ -36,7 +36,7 @@ export const SourceValidation: Story = {
     await userEvent.clear(canvas.getByLabelText("Edit .cronrc source"));
     await userEvent.type(canvas.getByLabelText("Edit .cronrc source"), "INVALID ./report.sh");
     await userEvent.click(canvas.getByRole("button", { name: "Save configuration" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("Invalid cron expression");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("line 1: invalid cron schedule");
     await expect(canvas.getByLabelText("Edit .cronrc source")).toHaveValue("INVALID ./report.sh");
   },
 };
@@ -45,7 +45,29 @@ export const RequestFailure: Story = {
     msw: { handlers: [http.get("/api/directories", () => new HttpResponse("Store unavailable", { status: 500 }))] },
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("Store unavailable");
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("Could not load the tracked directories");
+    await expect(alert).toHaveTextContent("Store unavailable");
+    await expect(canvas.queryByText("A simpler way to schedule.")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Try again" })).toBeEnabled());
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Store unavailable");
+  },
+};
+export const RecoversFromRequestFailure: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get("/api/directories", () => new HttpResponse("Store unavailable", { status: 500 }), { once: true }),
+        ...factory_dashboardHandlers(),
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Try again" }));
+    await expect(await canvas.findByRole("button", { name: "reports" })).toBeVisible();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByText("A simpler way to schedule.")).toBeVisible();
   },
 };
 export const Empty: Story = {
@@ -72,6 +94,7 @@ export const DiscardAndDelete: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Edit ./report.sh" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Delete configuration" }));
     await expect(await canvas.findByText("Configuration deleted.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "reports" })).toBeNull();
     await expect(canvas.getByText("A simpler way to schedule.")).toBeVisible();
   },
 };
