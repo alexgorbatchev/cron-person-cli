@@ -424,6 +424,11 @@ code {
   .local-badge {
     display: none;
   }
+  /* The narrower sidebar leaves no room between the title and its count. */
+  .sidebar-section h2 {
+    gap: 4px;
+    letter-spacing: 0.02em;
+  }
   .task-card-heading {
     align-items: flex-start;
     flex-direction: column;
