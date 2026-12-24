@@ -1,7 +1,16 @@
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// One test at a time starts programs. A program started while another test writes its executable inherits the open
+/// file, and running that executable then fails with "text file busy".
+fn spawning() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[test]
 fn literal_one_argument_reaches_verification_and_wrong_count_prints_usage() {
+    let _spawning = spawning();
     let fixture = tempfile::tempdir().unwrap();
     for arguments in [vec![], vec!["first", "second"], vec!["--", "tag"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_verify-release"))
@@ -32,6 +41,7 @@ fn literal_one_argument_reaches_verification_and_wrong_count_prints_usage() {
 #[cfg(feature = "characterization")]
 #[test]
 fn real_child_version_capture_preserves_raw_bytes_trim_and_exit_errors() {
+    let _spawning = spawning();
     use base64::Engine;
     use cron_person_verify_release::verifier;
     let fixture = tempfile::tempdir().unwrap();
@@ -81,6 +91,7 @@ fn real_child_version_capture_preserves_raw_bytes_trim_and_exit_errors() {
 #[cfg(unix)]
 #[test]
 fn raw_argv_is_an_argument_and_not_a_usage_error() {
+    let _spawning = spawning();
     use std::os::unix::ffi::OsStringExt;
     let fixture = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_verify-release"))
