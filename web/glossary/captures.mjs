@@ -1,7 +1,7 @@
 const DASHBOARD = "web/components/Dashboard.tsx";
 const TASKS = "web/components/TaskEditor.tsx";
 const SCHEDULE = "web/components/ScheduleEditor.tsx";
-const STYLE = "web/style.css";
+const SCHEDULES = "web/schedules.ts";
 
 const REPORTS = `# Reports for the shop
 REPORT_FORMAT=pdf
@@ -105,131 +105,202 @@ async function openSource(page) {
 const NARROW = { width: 820, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
+const SIDEBAR = ["N01", "N02", "N04"];
+const PAGE = ["P01", "P02"];
+const screens = {
+  "Start screen": { path: "/", parts: [...SIDEBAR, ...PAGE, "P03"] },
+  "Open directory": {
+    prepare: openReports,
+    viewport: { width: 1280, height: 1120 },
+    parts: [...SIDEBAR, ...PAGE, "C01", "C02", "T01", "T02", "T03", "C03", "C05", "P04"],
+  },
+  "New task": {
+    prepare: repeat("Days of the week"),
+    viewport: { width: 1280, height: 1700 },
+    parts: ["T01", "T02", "T05", "S01", "S04", "S06", "C05"],
+  },
+  "Saved configuration": {
+    prepare: async (page) => {
+      await save()(page);
+      await page.getByText("Configuration source").click();
+      await page.evaluate(() => document.activeElement?.blur());
+    },
+    viewport: { width: 1280, height: 1560 },
+    parts: ["C01", "C02", "T01", "T02", "C04", "C05", "M03"],
+  },
+  "Directory without tasks": {
+    path: "/?state=empty",
+    prepare: openReports,
+    viewport: { width: 1280, height: 920 },
+    parts: ["C01", "C02", "T01", "T04", "C03", "C05"],
+  },
+  "Loading failure": { path: "/?state=locked", parts: ["N01", "N04", ...PAGE, "M01"] },
+  Phone: { prepare: openReports, viewport: PHONE, parts: ["N05", ...PAGE, "C01", "C02"] },
+};
+
 const captures = {
-  N01: { source: [DASHBOARD, STYLE], target: ".sidebar", viewport: SHORT, spotlight: true },
-  N02: { source: [DASHBOARD, STYLE], target: ".sidebar-section", prepare: openReports, spotlight: true },
-  N03: { source: [DASHBOARD, STYLE], path: "/?state=untracked", target: ".sidebar-section", spotlight: true },
-  N04: { source: [DASHBOARD, STYLE], target: ".sidebar-note", spotlight: true },
-  N05: { source: [DASHBOARD, STYLE], target: ".sidebar", prepare: openReports, viewport: PHONE, spotlight: true },
-  P01: { source: [DASHBOARD, STYLE], target: ".page-heading", viewport: { width: 1051, height: 800 }, spotlight: true },
+  N01: { source: `${DASHBOARD}#<aside className="sidebar"`, target: ".sidebar", viewport: SHORT, spotlight: true },
+  N02: {
+    source: `${DASHBOARD}#<div className="sidebar-section">`,
+    target: ".sidebar-section",
+    prepare: openReports,
+    spotlight: true,
+  },
+  N03: {
+    source: `${DASHBOARD}#{directories.length === 0 && (`,
+    path: "/?state=untracked",
+    target: ".sidebar-section",
+    spotlight: true,
+  },
+  N04: { source: `${DASHBOARD}#<div className="sidebar-note">`, target: ".sidebar-note", spotlight: true },
+  N05: {
+    source: `${DASHBOARD}#<aside className="sidebar"`,
+    target: ".sidebar",
+    prepare: openReports,
+    viewport: PHONE,
+    spotlight: true,
+  },
+  P01: {
+    source: `${DASHBOARD}#<header className="page-heading">`,
+    target: ".page-heading",
+    viewport: { width: 1051, height: 800 },
+    spotlight: true,
+  },
   P02: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<form`,
     target: ".directory-form",
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
-  P03: { source: [DASHBOARD, STYLE], target: ".empty-state", viewport: NARROW },
+  P03: {
+    source: `${DASHBOARD}#<section className="empty-state">`,
+    target: ".empty-state",
+    viewport: NARROW,
+    spotlight: true,
+  },
   P04: {
-    source: [DASHBOARD, STYLE],
+    source: "web/style.css#button:disabled {",
     target: ".configuration-actions button:disabled",
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   T01: {
-    source: [TASKS, STYLE],
+    source: `${TASKS}#<div className="section-heading">`,
     target: ".section-heading",
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   T02: {
-    source: [TASKS, STYLE],
+    source: `${TASKS}#<Card role="article"`,
     target: '.task-list > [data-slot="card"]:first-child',
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   T03: {
-    source: [TASKS, STYLE],
+    source: [`${TASKS}#<div className="task-timing">`, `${SCHEDULES}#export function describeSchedule`],
     target: '.task-list > [data-slot="card"]:first-child .task-timing',
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   T04: {
-    source: [TASKS, STYLE],
+    source: `${TASKS}#{tasks.length === 0 && !editing && (`,
     path: "/?state=empty",
     target: ".tasks .empty-state",
     prepare: openReports,
     viewport: NARROW,
+    spotlight: true,
   },
-  T05: { source: [TASKS, STYLE], target: ".task-form", prepare: addTask, viewport: NARROW },
-  S01: { source: [SCHEDULE, STYLE], target: ".schedule-editor", prepare: addTask, viewport: NARROW, spotlight: true },
-  S02: { source: [SCHEDULE, STYLE], target: '[data-slot="select-content"]', prepare: openRepeat, viewport: NARROW },
+  T05: { source: `${TASKS}#<form`, target: ".task-form", prepare: addTask, viewport: NARROW, spotlight: true },
+  S01: {
+    source: `${SCHEDULE}#<fieldset className="schedule-editor"`,
+    target: ".schedule-editor",
+    prepare: addTask,
+    viewport: NARROW,
+    spotlight: true,
+  },
+  S02: {
+    source: [`${SCHEDULE}#const frequencyLabels = {`, `${SCHEDULES}#export const frequencies`],
+    target: '[data-slot="select-content"]',
+    prepare: openRepeat,
+    viewport: NARROW,
+  },
   S03: {
-    source: [SCHEDULE, STYLE],
+    source: [`${SCHEDULE}#{schedule.frequency === "minutes" && (`, `${SCHEDULES}#export const minuteIntervals`],
     target: ".schedule-fields",
     prepare: repeat("Every few minutes"),
     viewport: NARROW,
     spotlight: true,
   },
   S04: {
-    source: [SCHEDULE, STYLE],
+    source: `${SCHEDULE}#{schedule.frequency === "weekly" && (`,
     target: ".weekday-picker",
     prepare: repeat("Days of the week"),
     viewport: NARROW,
     spotlight: true,
   },
   S05: {
-    source: [SCHEDULE, STYLE],
+    source: `${SCHEDULE}#{schedule.frequency === "custom" && (`,
     target: ".schedule-editor > .field",
     prepare: repeat("Custom cron"),
     viewport: NARROW,
     spotlight: true,
   },
   S06: {
-    source: [SCHEDULE, STYLE],
+    source: [`${SCHEDULE}#<div className="schedule-preview"`, `${SCHEDULES}#export function describeSchedule`],
     target: ".schedule-preview",
     prepare: addTask,
     viewport: NARROW,
     spotlight: true,
   },
   C01: {
-    source: [DASHBOARD, STYLE],
-    target: ".configuration-heading",
+    source: `${DASHBOARD}#<div className="configuration-heading">`,
+    target: ".configuration-heading > div:first-child",
     prepare: removeTask,
     viewport: NARROW,
     spotlight: true,
   },
   C02: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<div className="status-badges">`,
     target: ".status-badges",
     prepare: removeTask,
     viewport: NARROW,
     spotlight: true,
   },
   C03: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<summary>`,
     target: ".source-editor",
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   C04: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<details className="source-editor">`,
     target: ".source-editor",
     prepare: openSource,
     viewport: NARROW,
     spotlight: true,
   },
   C05: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<section className="configuration-actions"`,
     target: ".configuration-actions",
     prepare: openReports,
     viewport: NARROW,
     spotlight: true,
   },
   M01: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#{directoriesError !== null && (`,
     path: "/?state=locked",
     target: '[data-slot="alert"]',
     viewport: NARROW,
     spotlight: true,
   },
   M02: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<p className="request-status"`,
     path: "/?state=slow",
     target: ".request-status",
     prepare: save(),
@@ -237,14 +308,14 @@ const captures = {
     spotlight: true,
   },
   M03: {
-    source: [DASHBOARD, STYLE],
+    source: `${DASHBOARD}#<p className="request-status"`,
     target: '.request-status[role="status"]',
     prepare: save(),
     viewport: NARROW,
     spotlight: true,
   },
   M04: {
-    source: [DASHBOARD, STYLE],
+    source: [`${DASHBOARD}#<p className="request-status"`, `${DASHBOARD}#function errorText`],
     path: "/?state=invalid",
     target: '.request-status[role="alert"]',
     prepare: save(impossibleHour),
@@ -275,6 +346,9 @@ export default {
   root: new URL("../..", import.meta.url),
   scale: 2,
   setup,
+  // The stylesheet, the component library's version and the theme around the page.
+  shared: ["web/style.css", 'web/package.json#"@alexgorbatchev/shadcn"', "web/main.tsx"],
+  screens,
   captures: Object.fromEntries(
     Object.entries(captures).map(([code, capture]) => [code, { background: BACKGROUND, ...capture }]),
   ),

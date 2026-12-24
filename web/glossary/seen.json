@@ -1,0 +1,99 @@
+{
+  "C01": {
+    "web/components/Dashboard.tsx#<div className=\"configuration-heading\">": "cbdec1710957"
+  },
+  "C02": {
+    "web/components/Dashboard.tsx#<div className=\"status-badges\">": "7f166f919cb7"
+  },
+  "C03": {
+    "web/components/Dashboard.tsx#<summary>": "b45eaf1796a2"
+  },
+  "C04": {
+    "web/components/Dashboard.tsx#<details className=\"source-editor\">": "448b667c0f87"
+  },
+  "C05": {
+    "web/components/Dashboard.tsx#<section className=\"configuration-actions\"": "3d4bc068d289"
+  },
+  "M01": {
+    "web/components/Dashboard.tsx#{directoriesError !== null && (": "33fce1b4bf1a"
+  },
+  "M02": {
+    "web/components/Dashboard.tsx#<p className=\"request-status\"": "cc95ff88707e"
+  },
+  "M03": {
+    "web/components/Dashboard.tsx#<p className=\"request-status\"": "cc95ff88707e"
+  },
+  "M04": {
+    "web/components/Dashboard.tsx#<p className=\"request-status\"": "cc95ff88707e",
+    "web/components/Dashboard.tsx#function errorText": "e9c4d8f813ae"
+  },
+  "N01": {
+    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "f0feae9239d7"
+  },
+  "N02": {
+    "web/components/Dashboard.tsx#<div className=\"sidebar-section\">": "01bcd3b7efac"
+  },
+  "N03": {
+    "web/components/Dashboard.tsx#{directories.length === 0 && (": "2627165ff7bc"
+  },
+  "N04": {
+    "web/components/Dashboard.tsx#<div className=\"sidebar-note\">": "4e5c774c68bf"
+  },
+  "N05": {
+    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "f0feae9239d7"
+  },
+  "P01": {
+    "web/components/Dashboard.tsx#<header className=\"page-heading\">": "c5d581b69bfc"
+  },
+  "P02": {
+    "web/components/Dashboard.tsx#<form": "c55ea6d0260a"
+  },
+  "P03": {
+    "web/components/Dashboard.tsx#<section className=\"empty-state\">": "724aaa9e596b"
+  },
+  "P04": {
+    "web/style.css#button:disabled {": "c2978c158717"
+  },
+  "S01": {
+    "web/components/ScheduleEditor.tsx#<fieldset className=\"schedule-editor\"": "63b0d79ade57"
+  },
+  "S02": {
+    "web/components/ScheduleEditor.tsx#const frequencyLabels = {": "167e1b47e1ad",
+    "web/schedules.ts#export const frequencies": "6499e3633bc1"
+  },
+  "S03": {
+    "web/components/ScheduleEditor.tsx#{schedule.frequency === \"minutes\" && (": "7ebe179b5c8d",
+    "web/schedules.ts#export const minuteIntervals": "ec817dedaae1"
+  },
+  "S04": {
+    "web/components/ScheduleEditor.tsx#{schedule.frequency === \"weekly\" && (": "e766c297378c"
+  },
+  "S05": {
+    "web/components/ScheduleEditor.tsx#{schedule.frequency === \"custom\" && (": "7cd18dfab809"
+  },
+  "S06": {
+    "web/components/ScheduleEditor.tsx#<div className=\"schedule-preview\"": "ff6e1f797529",
+    "web/schedules.ts#export function describeSchedule": "494d90e5a7af"
+  },
+  "T01": {
+    "web/components/TaskEditor.tsx#<div className=\"section-heading\">": "a84deced4b90"
+  },
+  "T02": {
+    "web/components/TaskEditor.tsx#<Card role=\"article\"": "cf072b02acad"
+  },
+  "T03": {
+    "web/components/TaskEditor.tsx#<div className=\"task-timing\">": "c726eeef0c4c",
+    "web/schedules.ts#export function describeSchedule": "494d90e5a7af"
+  },
+  "T04": {
+    "web/components/TaskEditor.tsx#{tasks.length === 0 && !editing && (": "a37c66e3d76b"
+  },
+  "T05": {
+    "web/components/TaskEditor.tsx#<form": "daa41013f852"
+  },
+  "shared": {
+    "web/style.css": "ae0306a6e1a0",
+    "web/package.json#\"@alexgorbatchev/shadcn\"": "659e61433569",
+    "web/main.tsx": "8ae215a397e1"
+  }
+}

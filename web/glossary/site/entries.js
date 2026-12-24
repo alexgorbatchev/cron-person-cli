@@ -30,8 +30,8 @@ export const entries = [
     description:
       "The column on the left with the application name, the current page, the tracked directories and a reminder about authorization. It stays beside the page on every window wider than a phone.",
     adjustments: [
-      ["Width", "How much of the window it takes from the page."],
-      ["Spacing", "The gaps between its four blocks."],
+      ["Width", "Fixed on wide windows and narrower on smaller ones; it could collapse to icons."],
+      ["Reminder", "Pinned to the bottom now; it could follow the directories."],
     ],
     keywords: "navigation menu left panel rail brand logo",
   },
@@ -41,9 +41,9 @@ export const entries = [
     description:
       "The list of directories whose configuration you have allowed, and how many there are. The open one is highlighted. Each row shows only the last part of the path; the full path appears on hover.",
     adjustments: [
-      ["Row height", "How many directories fit without scrolling."],
-      ["Highlight", "How strongly the open directory stands out."],
-      ["Label", "How much of each path is shown."],
+      ["Label", "Only the last folder name now; it could add the parent folder when two names match."],
+      ["Order", "As the dashboard lists them; it could put the last opened first."],
+      ["Status", "Rows look alike now; each could show whether its configuration has changed."],
     ],
     keywords: "projects folders list selected active count",
   },
@@ -51,10 +51,7 @@ export const entries = [
     code: "N03",
     name: "No tracked directories",
     description: "The hint that replaces the list before any configuration is allowed. The count reads 0.",
-    adjustments: [
-      ["Wording", "What it tells a new user to do first."],
-      ["Prominence", "Its text size and color against the rest of the sidebar."],
-    ],
+    adjustments: [["Action", "Only text now; it could hold a button that jumps to the directory field."]],
     keywords: "empty sidebar onboarding zero",
   },
   {
@@ -63,8 +60,8 @@ export const entries = [
     description:
       "The shield and two short lines at the bottom of the sidebar. They never change and do nothing when clicked.",
     adjustments: [
-      ["Wording", "The promise it makes about how tasks are approved."],
-      ["Position", "Whether it sticks to the bottom or follows the list."],
+      ["Presence", "Always there on wide windows; it could disappear once a directory is allowed."],
+      ["Link", "Plain text now; it could open an explanation of how approval works."],
     ],
     keywords: "sidebar note footer shield local configuration explicit authorization security",
   },
@@ -74,8 +71,8 @@ export const entries = [
     description:
       "The sidebar on a phone: a bar across the top with the application name and a row of directories that scrolls sideways. The current page and the reminder are hidden.",
     adjustments: [
-      ["Height", "How much of a small screen it takes before the page begins."],
-      ["Directory width", "How many directories show before you have to scroll."],
+      ["Height", "The name and the directories take two rows; they could share one."],
+      ["Position", "Scrolls away with the page; it could stay at the top."],
     ],
     keywords: "mobile top bar small screen responsive narrow",
   },
@@ -85,8 +82,8 @@ export const entries = [
     description:
       "The title at the top of the page, with a small label above it and one sentence below. Wide windows add a “Local dashboard” badge on the right.",
     adjustments: [
-      ["Title size", "How much room the heading takes above the work area."],
-      ["Wording", "The headline, the label above it and the sentence below."],
+      ["Height", "Three lines of text now; the title alone would bring the tasks higher."],
+      ["Presence", "Shown on every visit; it could shrink once a directory is open."],
     ],
     keywords: "title headline your schedules in plain english eyebrow breadcrumb hero",
   },
@@ -96,8 +93,9 @@ export const entries = [
     description:
       "The framed box for opening a directory by its absolute path. It stays at the top and shows the path of the directory that is open.",
     adjustments: [
-      ["Layout", "Whether the button sits beside the field or below it, as on a phone."],
-      ["Placeholder", "The example path shown while the field is empty."],
+      ["Presence", "Always open at full size; it could fold away once a directory is open."],
+      ["Input", "You type the whole path now; it could suggest folders."],
+      ["Button", "Beside the field here and below it on a phone; Enter alone could do."],
     ],
     keywords: "open directory form path input configuration directory",
   },
@@ -106,8 +104,8 @@ export const entries = [
     name: "Start screen",
     description: "The dashed box below the directory field while no directory is open.",
     adjustments: [
-      ["Height", "The space above and below its text."],
-      ["Wording", "How it explains what to do next."],
+      ["Action", "Only text now; it could offer the tracked directories to open."],
+      ["Height", "Roomy now; a single line would do for returning users."],
     ],
     keywords: "empty state welcome a simpler way to schedule landing",
   },
@@ -117,8 +115,8 @@ export const entries = [
     description:
       "How any button looks while it can't be used: gray text inside a dashed outline. It returns to normal as soon as its action makes sense again.",
     adjustments: [
-      ["Contrast", "How readable the label stays."],
-      ["Outline", "Whether a dashed line marks it, or only its color."],
+      ["Outline", "Dashed now; it could keep a solid line and only fade."],
+      ["Reason", "It doesn't say why it is unavailable; a hint could appear on hover."],
     ],
     keywords: "disabled inactive grayed out greyed dashed locked state",
   },
@@ -128,8 +126,8 @@ export const entries = [
     description:
       "The line above the tasks with their number and the “Add task” button. The button is unavailable while a task is being edited.",
     adjustments: [
-      ["Count", "Its shape and distance from the title."],
-      ["Button emphasis", "How strongly “Add task” stands out from the rest."],
+      ["Button position", "At the right of the heading; it could follow the last task, where the form opens."],
+      ["Count", "A small badge beside the title; it could be part of the sentence below."],
     ],
     keywords: "scheduled tasks count add new button section",
   },
@@ -138,8 +136,9 @@ export const entries = [
     name: "Task card",
     description: "One scheduled command, with buttons to edit or remove it. Below the line is when it runs.",
     adjustments: [
-      ["Density", "The space inside each card, and so how many fit on a screen."],
-      ["Buttons", "How prominent “Edit” and “Remove” are."],
+      ["Density", "Two rows and a dividing line now; it could be one row per task."],
+      ["Buttons", "Always visible; they could appear only on hover."],
+      ["Order", "As written in the configuration; it could be by the next run."],
     ],
     keywords: "job row item command cron entry",
   },
@@ -149,8 +148,8 @@ export const entries = [
     description:
       "The bottom row of a task card. It says when the command runs in plain English, with the cron expression at the right.",
     adjustments: [
-      ["Expression", "Whether the cron expression shows, and where."],
-      ["Text size", "How easy the schedule is to read next to the command."],
+      ["Cron expression", "Always shown at the right; it could appear only on hover."],
+      ["Next run", "Says only the rule now; it could add when the task runs next."],
     ],
     keywords: "schedule description clock when plain english cron expression",
   },
@@ -159,8 +158,8 @@ export const entries = [
     name: "No tasks",
     description: "The dashed box shown when the open directory has no tasks yet.",
     adjustments: [
-      ["Height", "The space above and below its text."],
-      ["Wording", "How it invites you to add the first task."],
+      ["Action", "Only text now; it could hold its own “Add task” button."],
+      ["Examples", "None now; it could offer a few ready-made tasks."],
     ],
     keywords: "empty state no scheduled tasks yet blank",
   },
@@ -170,8 +169,8 @@ export const entries = [
     description:
       "The panel below the tasks for adding or editing one. It asks for the command and the schedule. The rest of the task list is unavailable until you apply or cancel.",
     adjustments: [
-      ["Position", "Whether it opens below the list or in place of the edited card."],
-      ["Spacing", "The gaps between its fields, which decide whether it fits on one screen."],
+      ["Position", "Opens below the last task; it could open in place of the card being edited."],
+      ["Order", "The command comes first; the schedule could."],
     ],
     keywords: "new task edit task add editor dialog shell command",
   },
@@ -179,10 +178,10 @@ export const entries = [
     code: "S01",
     name: "Schedule editor",
     description:
-      "The part of the task form that asks when the task runs. The fields beside “Repeat” change with the choice; every day needs only a time.",
+      "The part of the task form that asks when the task runs. The fields beside “Repeat” change with the choice; every day needs only a time. A line at the end warns about time zones and clock changes.",
     adjustments: [
-      ["Field width", "Whether the fields share one row or wrap."],
-      ["Default schedule", "What a new task starts with."],
+      ["Layout", "Two fields side by side here; they could always be stacked."],
+      ["Starting choice", "A new task runs every day; it could start with no choice."],
     ],
     keywords: "when should it run frequency time picker daily",
   },
@@ -192,8 +191,8 @@ export const entries = [
     description:
       "The open list of ways to repeat a task, from every few minutes to custom cron. A tick marks the current choice.",
     adjustments: [
-      ["Choices", "Which intervals are offered, and in what order."],
-      ["Width", "Whether the list matches its field or its longest choice."],
+      ["Order", "From most to least often, with custom last; the most used could come first."],
+      ["Choices", "Seven now; it could add every few hours."],
     ],
     keywords: "frequency dropdown select options hourly weekday monthly",
   },
@@ -203,8 +202,8 @@ export const entries = [
     description:
       "The two menus shown for “Every few minutes”: how the task repeats, and the number of minutes between runs.",
     adjustments: [
-      ["Intervals", "Which numbers of minutes can be chosen."],
-      ["Label", "The word above the second menu."],
+      ["Input", "A menu of set numbers now; it could be a field for any number of minutes."],
+      ["Layout", "Two menus now; they could read as one sentence."],
     ],
     keywords: "every few minutes 15 frequency",
   },
@@ -214,8 +213,8 @@ export const entries = [
     description:
       "A row of checkboxes for the days of the week, shown for “Days of the week”. Chosen days are filled in, and the last one can't be cleared.",
     adjustments: [
-      ["First day", "Whether the week starts on Sunday or Monday."],
-      ["Day size", "How easy the days are to hit, and whether they fit on one row."],
+      ["First day", "The week starts on Sunday; it could start on Monday."],
+      ["Shape", "A box with a checkbox for each day; it could be one row of plain toggles."],
     ],
     keywords: "weekday checkboxes monday weekly chips",
   },
@@ -225,8 +224,8 @@ export const entries = [
     description:
       "The field for typing a cron expression, shown for “Custom cron”, with a reminder of its five parts. Schedules the menus can't express open here.",
     adjustments: [
-      ["Help text", "How much cron syntax it explains."],
-      ["Typeface", "Whether the expression uses fixed-width letters."],
+      ["Input", "One field for the whole expression; it could be five small ones."],
+      ["Typeface", "The same letters as other fields; fixed-width ones would line up with the preview."],
     ],
     keywords: "advanced raw expression five fields syntax",
   },
@@ -236,8 +235,8 @@ export const entries = [
     description:
       "The bar under the schedule fields that repeats the choice in plain English beside its cron expression. It updates as you type.",
     adjustments: [
-      ["Emphasis", "The strength of its background and left edge."],
-      ["Expression", "Whether the cron expression shows beside the sentence."],
+      ["Next runs", "Only the rule now; it could list the next few run times."],
+      ["Position", "Below the fields; it could sit above them as the heading."],
     ],
     keywords: "summary result plain english live accent bar",
   },
@@ -245,10 +244,10 @@ export const entries = [
     code: "C01",
     name: "Configuration heading",
     description:
-      "The name and full path of the open directory, with its status at the right. It appears above the tasks once a directory is open.",
+      "The name and full path of the open directory, above its tasks. The status badges are at its right, or below it on a phone.",
     adjustments: [
-      ["Name size", "How clearly it shows which directory you are editing."],
-      ["Path", "Whether the full path shows below the name."],
+      ["Path", "Always shown in full below the name; it could appear only on hover."],
+      ["Link", "Plain text now; clicking the path could copy it."],
     ],
     keywords: "directory title cronrc folder path project name",
   },
@@ -258,8 +257,9 @@ export const entries = [
     description:
       "Small labels for the state of the open configuration, such as “allowed”, “changed” or “unauthorized”. A second one appears while there are unsaved changes.",
     adjustments: [
-      ["Color", "Whether each state has a color of its own."],
-      ["Wording", "How each state is named."],
+      ["Color", "Every state looks the same now; “changed” and “unauthorized” could stand out."],
+      ["Names", "The program's own words, such as “missing_cronrc”; they could be plain English."],
+      ["Position", "At the right of the name; it could sit beside the buttons that change it."],
     ],
     keywords: "allowed changed unauthorized pill tag unsaved changes state",
   },
@@ -268,8 +268,8 @@ export const entries = [
     name: "Closed configuration source",
     description: "The closed row below the tasks that hides the raw text of the configuration.",
     adjustments: [
-      ["Prominence", "How visible the advanced option is to someone who doesn't need it."],
-      ["Wording", "The words that say what is inside."],
+      ["Position", "Between the tasks and the buttons; it could move below the buttons."],
+      ["Starting state", "Closed each time; it could stay as you left it."],
     ],
     keywords: "advanced disclosure collapsed accordion cronrc raw",
   },
@@ -279,8 +279,8 @@ export const entries = [
     description:
       "The same row when open, with the whole configuration as editable text, including comments and environment variables. Changes here and in the task list stay in step.",
     adjustments: [
-      ["Height", "How many lines show before the text scrolls."],
-      ["Typeface", "Whether columns line up in fixed-width letters."],
+      ["Typeface", "The same letters as the page; fixed-width ones would line up the schedules."],
+      ["Height", "A set number of lines, and you can drag it taller; it could grow with the text."],
     ],
     keywords: "textarea raw text cronrc edit code comments environment variables",
   },
@@ -288,10 +288,11 @@ export const entries = [
     code: "C05",
     name: "Configuration actions",
     description:
-      "The buttons at the bottom that save, allow, deny or delete the configuration. “Save configuration” wakes up when something has changed, and “Allow” and “Deny” when nothing has.",
+      "The buttons at the bottom that save, allow, deny or delete the configuration. “Save configuration” wakes up when something has changed, and “Allow” and “Deny” when nothing has. The line below says what to do next.",
     adjustments: [
-      ["Emphasis", "Which button looks like the main one."],
-      ["Delete", "How far the destructive action sits from the others, and whether it is red."],
+      ["Position", "At the end of the page; it could stay in view while you scroll."],
+      ["Delete", "Beside the others and in the same style; it could be red and set apart."],
+      ["Save and allow", "Two steps now; one button could do both."],
     ],
     keywords: "save allow deny delete approve footer toolbar buttons disabled",
   },
@@ -301,8 +302,8 @@ export const entries = [
     description:
       "The red alert below the directory field when the tracked directories can't be loaded. It gives the reason and a button to try again. The sidebar says “Not loaded.” meanwhile.",
     adjustments: [
-      ["Placement", "Whether it sits in the page or beside the empty list."],
-      ["Emphasis", "How much of it is red."],
+      ["Position", "In the page below the directory field; it could be in the sidebar, where the list is missing."],
+      ["Retry", "Only when you press the button; it could also try again by itself."],
     ],
     keywords: "error alert could not load retry try again unauthorized",
   },
@@ -312,8 +313,8 @@ export const entries = [
     description:
       "The word at the bottom of the page while the dashboard loads or saves. Every button is unavailable meanwhile.",
     adjustments: [
-      ["Position", "How close it is to the button that was pressed."],
-      ["Indicator", "Whether a spinner or progress bar goes with the word."],
+      ["Position", "At the end of the page; it could show inside the button you pressed."],
+      ["Indicator", "Only a word now; it could be a spinner."],
     ],
     keywords: "loading busy progress spinner wait pending",
   },
@@ -323,8 +324,8 @@ export const entries = [
     description:
       "The line at the bottom of the page that confirms what was saved, allowed, denied or deleted. It stays until your next action or change.",
     adjustments: [
-      ["Position", "How close it is to the button that was pressed."],
-      ["Emphasis", "Whether success has its own color or icon."],
+      ["Position", "At the end of the page; it could appear beside the status."],
+      ["Duration", "Stays until you do something else; it could fade after a few seconds."],
     ],
     keywords: "saved success confirmation toast status notification",
   },
@@ -334,22 +335,9 @@ export const entries = [
     description:
       "The same line in red when an action fails, with the reason. A rejected schedule names the line at fault.",
     adjustments: [
-      ["Position", "Whether it appears at the bottom or beside the faulty task."],
-      ["Wording", "How plainly it says what to fix."],
+      ["Position", "At the end of the page; it could appear on the task at fault."],
+      ["Detail", "The exact message from the check; it could say in plain words what to fix."],
     ],
     keywords: "failed invalid cron schedule red validation problem",
   },
 ];
-
-export function matches(entry, query, group = "") {
-  if (!entry.code.startsWith(group)) return false;
-  const { code, name, description, adjustments, keywords = "" } = entry;
-  const text = normalize([code, groups[code[0]], name, description, ...adjustments.flat(), keywords].join(" "));
-  return normalize(query)
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
-
-function normalize(text) {
-  return text.toLowerCase().replaceAll(/[#-]/g, " ").trim();
-}
