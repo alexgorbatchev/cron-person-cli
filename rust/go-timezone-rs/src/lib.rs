@@ -1,6 +1,6 @@
 // Copyright 2009 The Go Authors. All rights reserved.
 // BSD-3-Clause; see ../NOTICES.md and ../LICENSE.
-// Modified: narrow Rust translation of Go 1.26.11 time/zoneinfo*.go for
+// Modified: narrow Rust translation of Go 1.26.12 time/zoneinfo*.go for
 // UTC-instant lookup only. Preserve permissive decoding and raw designations.
 
 use std::sync::{Arc, OnceLock};
@@ -65,7 +65,7 @@ pub struct Location {
 }
 
 /// The reviewed upstream version; source hashes are pinned by the qualification manifest.
-pub const REFERENCE_GO_VERSION: &str = "go1.26.11";
+pub const REFERENCE_GO_VERSION: &str = "go1.26.12";
 /// The Go reference's linked root captured at this crate's compilation.
 pub const COMPILED_GOROOT: &str = env!("GO_TIMEZONE_COMPILED_GOROOT");
 

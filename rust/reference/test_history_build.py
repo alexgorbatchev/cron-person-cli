@@ -29,7 +29,7 @@ class BuildIdentityTests(unittest.TestCase):
         patcher = mock.patch.object(BUILD, "MANIFEST", self.manifest)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.captured = {"GOROOT": str(self.root), "GOVERSION": "go1.26.11", "GOFLAGS": "",
+        self.captured = {"GOROOT": str(self.root), "GOVERSION": "go1.26.12", "GOFLAGS": "",
                          "GOENV": "off", "GOTOOLCHAIN": "local", "GOEXPERIMENT": ""}
         self.environment = {"GOROOT": "stale", "GOTOOLCHAIN": "local"}
 
@@ -42,7 +42,7 @@ class BuildIdentityTests(unittest.TestCase):
     def test_public_contract_pins_module_version_and_exact_nine_inputs(self):
         with mock.patch.object(BUILD, "MANIFEST", PUBLIC_MANIFEST):
             expected = BUILD.expected_identity()
-        self.assertEqual(expected["go_version"], "go1.26.11")
+        self.assertEqual(expected["go_version"], "go1.26.12")
         self.assertEqual(set(expected["sources"]), set(BUILD.SOURCES))
         self.assertEqual(len(expected["sources"]), 9)
         library = (BUILD.ROOT / "rust/go-timezone-rs/src/lib.rs").read_text()
@@ -82,7 +82,7 @@ class BuildIdentityTests(unittest.TestCase):
         self.captured["GOVERSION"] = "go1.26.2"
         self.captured["GOROOT"] = "/unavailable-launcher-root"
         with mock.patch.object(BUILD, "digest") as digest:
-            with self.assertRaisesRegex(ValueError, "requires go1.26.11; local launcher reported 'go1.26.2'"):
+            with self.assertRaisesRegex(ValueError, "requires go1.26.12; local launcher reported 'go1.26.2'"):
                 self.capture()
         digest.assert_not_called()
         self.assertEqual(self.environment["GOROOT"], "stale")
@@ -99,7 +99,7 @@ class BuildIdentityTests(unittest.TestCase):
 
     def test_capture_never_attempts_automatic_toolchain_selection(self):
         command = mock.Mock()
-        for mode in (None, "auto", "go1.26.11+auto"):
+        for mode in (None, "auto", "go1.26.12+auto"):
             environment = {"GOROOT": "unchanged", "GOTOOLCHAIN": mode}
             with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "compiler fetching is disabled"):
                 BUILD.capture(command, environment)

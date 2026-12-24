@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "go_version": "go1.26.11",
+  "go_version": "go1.26.12",
   "sources": {
-    "src/time/zoneinfo.go": "03bc9ba0ed7f4657121992620a83621f2ac7c5a6eb8b559d46600829e618211c",
+    "src/time/zoneinfo.go": "8e7b5f7b7ca882a997bdb80b9e4d84996f4aa65976a0aaf8b7252f069df2311c",
     "src/time/zoneinfo_read.go": "47e6cc315fbf5ba3eea95043fe7ec5e982d14b98574e60da22ac9b4f774f254b",
     "src/time/zoneinfo_unix.go": "d2001a2351a080f1a47ebb3999be74f99caceb4a8f1ea6369a3c843fa0442f08",
     "src/time/zoneinfo_windows.go": "831f1d99fc109507783841c65f0e196f063a1ce6490354869bf6df68aa626434",

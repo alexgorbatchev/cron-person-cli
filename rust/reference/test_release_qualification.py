@@ -360,7 +360,7 @@ class ControllerContracts(unittest.TestCase):
             failures = QUALIFY.native(run.state, "linux/amd64")
         self.assertEqual([name for name, _argv in calls], ["source-revision", QUALIFY.HISTORY.CAPTURE_NAME])
         self.assertEqual(len(failures), 1)
-        self.assertIn("requires go1.26.11", failures[0]["error"])
+        self.assertIn("requires go1.26.12", failures[0]["error"])
         receipt = json.loads((run.reports / "native-result.json").read_text())
         self.assertFalse(receipt["complete"])
         self.assertNotIn("history_build", receipt)

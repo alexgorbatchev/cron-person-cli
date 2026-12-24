@@ -2,12 +2,12 @@
 
 This crate extracts the accepted history timezone implementation from cron-person.
 It translates only UTC-instant lookup, permissive TZif/POSIX decoding and platform
-Local loading from Go 1.26.11. No timezone database is embedded.
+Local loading from Go 1.26.12. No timezone database is embedded.
 
-Upstream: https://github.com/golang/go/tree/go1.26.11/src/time
+Upstream: https://github.com/golang/go/tree/go1.26.12/src/time
 Files: zoneinfo.go, zoneinfo_read.go, zoneinfo_unix.go, zoneinfo_windows.go,
 zoneinfo_abbrs_windows.go. Registry resolution also translates key.go and value.go
-from https://github.com/golang/go/tree/go1.26.11/src/internal/syscall/windows/registry.
+from https://github.com/golang/go/tree/go1.26.12/src/internal/syscall/windows/registry.
 History's presentation wrapper retains its separately attributed format.go translation.
 The complete upstream BSD license is retained in LICENSE. Source hashes and the
 reviewed Go version are pinned in rust/reference/history-timezone/go-source-identity.json.

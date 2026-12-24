@@ -36,7 +36,7 @@ LIMITS = {
 # Audited module reachability on native Linux. Do not infer omissions from a
 # filename, a cfg string elsewhere in a file, or the absence of LLVM mappings.
 LINUX_CFG_SOURCES = {
-    "rust/go-timezone-rs/src/lib.rs": "8ca13c614a6da2a65db6de0cff0191f2b53379b1bddfc7deed59fb8a0185b815",
+    "rust/go-timezone-rs/src/lib.rs": "19ca3efd8c17ea1e84cc11fa2067329c77e5b0daaa2ecc74599b3be59f5af288",
     "rust/go-timezone-rs/src/windows.rs": "ff7b92546f4e40e0cc65fc939b0419a9ed4d6d2b71e05af92eb5257c080bb5d4",
 }
 LINUX_PLATFORM_EXCLUSIONS = {
