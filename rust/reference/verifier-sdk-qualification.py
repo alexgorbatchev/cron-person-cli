@@ -28,7 +28,7 @@ COVERAGE = module("verifier_sdk_coverage", "replay-tool-coverage.py")
 ROOT, CRATE, REPLAY = VERIFIER.ROOT, VERIFIER.CRATE, VERIFIER.REPLAY
 UNIT = "rust/reference/verifier-sdk/scenario.go"
 LIMITS = {
-    "scope": "Linux x64, all 580 verifier envelopes through genuine SDK process fixtures plus one adapter error",
+    "scope": "Linux x64, all 583 verifier envelopes through genuine SDK process fixtures plus one adapter error",
     "performance": "Scenario includes fresh processes and real fixtures; no application speed claim",
     "source": "entire first-party verifier/timezone Cargo closure plus SDK fixture source is counted",
     "other_acceptance": "six-host verifier behavior and production coverage are separately qualified; actual twelve archives and final application lift remain separate",
@@ -49,8 +49,8 @@ def cases():
             + REPLAY.yaml_module().cases() + REPLAY.review_module().network_cases(vars(REPLAY))
             + REPLAY.gzip_module().cases() + REPLAY.gzip_module().window_cases()
             + REPLAY.yaml_module().review_cases() + REPLAY.yaml_module().numeric_cases())
-    if len(rows) != 580 or len({row["id"] for row in rows}) != 580:
-        raise ValueError("expected all580 distinct frozen verifier envelopes")
+    if len(rows) != 583 or len({row["id"] for row in rows}) != 583:
+        raise ValueError("expected all 583 distinct frozen verifier envelopes")
     return rows
 
 
@@ -430,7 +430,7 @@ class Qualification(MANAGED.Qualification):
                 diff = json.loads(self.command("bridge-diff", [self.tool, "diff", stage, "--json"]))
                 self.write("bridge-diff.json", diff)
                 if diff.get("total") != len(supplied) or diff.get("passed") != len(supplied) or diff.get("failed") != 0 or diff.get("accepted", 0):
-                    raise ValueError("SDK bridge did not match all 580 complete observations plus the adapter error")
+                    raise ValueError("SDK bridge did not match all 583 complete observations plus the adapter error")
                 self.check("bridge-gate", lambda: self.gate(stage))
                 self.check("generated-shadow", lambda: self.shadow(stage, scratch, supplied, first, inputs))
                 self.check("adapter-coverage", lambda: self.coverage(stage))

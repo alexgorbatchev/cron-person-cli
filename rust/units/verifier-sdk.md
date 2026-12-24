@@ -12,13 +12,13 @@ This record describes the test-only migration boundary for maintainers validatin
 
 The exported Go `Scenario` accepts one complete existing verifier input envelope serialized as JSON. It invokes the actual managed private Go probe through the real HTTP, archive and process fixtures. The Rust port invokes an actual Cargo-attributed example copied byte-for-byte from the qualified Rust probe and linked to the production verifier library. Fresh processes preserve environment and timezone initialization for each input. Empty adapter input returns a recorded adapter error.
 
-All 580 existing envelopes remain intact: 256 original, 82 review, 94 YAML, 56 network, 38 gzip, one gzip window, 25 YAML review and 28 numeric YAML. The separate empty adapter input makes 581 SDK observations. No frozen corpus or expected output is rewritten.
+All 583 existing envelopes remain intact: 259 original, 82 review, 94 YAML, 56 network, 38 gzip, one gzip window, 25 YAML review and 28 numeric YAML. The separate empty adapter input makes 584 SDK observations. No frozen corpus or expected output is rewritten.
 
 JSON object serialization is deterministic at this test transport boundary. The exact `assets-multiple-missing` envelope alone permits the existing complete diagnostic-message permutation, with exact bytes and multiplicity checked before serialization. Raw observations and native output are retained before applying that exception. Every other reply field and diagnostic stays exact.
 
 ## Attribution and execution
 
-The hosted controller genuinely generates the SDK bridge, records twice, builds, diffs, gates, generates and executes shadow consumers in old/shadow/new modes, and benchmarks. Generated bindings are retained rather than replaced by hand-written substitutes. The managed pure-Go original must match a fresh ordinary cgo-enabled Go build for all 580 product fixtures. The ordinary builder explicitly sets and checks effective `CGO_ENABLED=1`, forces dependency rebuilding with `go build -a`, confirms the linked build setting, and retains partial output on failure.
+The hosted controller genuinely generates the SDK bridge, records twice, builds, diffs, gates, generates and executes shadow consumers in old/shadow/new modes, and benchmarks. Generated bindings are retained rather than replaced by hand-written substitutes. The managed pure-Go original must match a fresh ordinary cgo-enabled Go build for all 583 product fixtures. The ordinary builder explicitly sets and checks effective `CGO_ENABLED=1`, forces dependency rebuilding with `go build -a`, confirms the linked build setting, and retains partial output on failure.
 
 The opt-in version-three inventory binds original main/native files, exact probe construction, and selected translated JSON, YAML and timezone implementations to actual Go package selection, toolchain or module ownership, fingerprints and target. The size gate counts the complete reachable first-party Rust verifier/timezone Cargo closure plus SDK fixture code, under the unchanged three-times-plus-50 formula. Dependency source credit is limited to the explicit implementations translated by the verifier.
 
