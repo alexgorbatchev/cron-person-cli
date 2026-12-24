@@ -1,7 +1,7 @@
 set dotenv-load := false
 
 [default]
-check: fmt-check lint typecheck unused test
+check: fmt-check lint typecheck unused glossary-check test
 
 setup:
     bun install --frozen-lockfile
@@ -32,6 +32,12 @@ unused:
 test:
     bun run --bun vitest run --coverage
     bun run --bun playwright test --config playwright.storybook.config.ts
+
+glossary *args: build
+    node glossary/refresh.mjs {{ args }}
+
+glossary-check:
+    node glossary/refresh.mjs --offline
 
 storybook:
     bun run --bun storybook dev --port 6006 --no-open

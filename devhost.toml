@@ -1,0 +1,9 @@
+name = "cron-person-glossary"
+
+[services.glossary]
+serve = "web/glossary/site"
+host = "cron-person-glossary"
+primary = true
+
+[devtools]
+idleTimeout = "0s"
