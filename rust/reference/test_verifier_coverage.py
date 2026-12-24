@@ -112,6 +112,26 @@ class VerifierCoverageContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing production mappings"):
                     exporter.coverage_summary(report, details, sources)
 
+    def test_timezone_tests_run_offline_only_after_their_own_lockfile_is_fetched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            commands = []
+
+            def cargo(run, name, argv, timeout, env):
+                manifest = argv[argv.index("--manifest-path") + 1]
+                commands.append((argv[1], manifest, "--offline" in argv, (env or run.env)["CARGO_NET_OFFLINE"]))
+                (run.state / (name + ".stdout.log")).write_text("")
+
+            with patch.object(COVERAGE.VERIFIER, "native_target", return_value="linux/amd64"), \
+                    patch.object(COVERAGE, "source_identity", return_value={}), \
+                    patch.object(COVERAGE, "source_inventory", return_value=([], {})), \
+                    patch.object(COVERAGE.VERIFIER, "qualify"), \
+                    patch.object(COVERAGE.Exporter, "export"), \
+                    patch.object(COVERAGE.ACCOUNTING, "retain_profiles"), \
+                    patch.object(COVERAGE.VERIFIER.Run, "command", cargo):
+                self.assertEqual(COVERAGE.qualify(Path(directory) / "evidence"), [])
+            self.assertEqual(commands, [("fetch", COVERAGE.TIMEZONE, False, "false"),
+                                        ("test", COVERAGE.TIMEZONE, True, "true")])
+
     def test_failed_cargo_retains_objects_and_does_not_lose_its_error_to_attribution(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

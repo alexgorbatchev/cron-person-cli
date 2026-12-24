@@ -161,6 +161,10 @@ def qualify(evidence):
                 # Exactly the ordinary full native/replay controller: two fresh
                 # Go originals, all cohorts and every strict proof are retained.
                 VERIFIER.qualify(evidence, phase="full", target="linux/amd64", run=run)
+                # The timezone package has its own lockfile. The verifier resolves
+                # its graph anew, so its fetch need not cover these versions.
+                run.check("fetch-locked-timezone", ["cargo", "fetch", "--manifest-path", TIMEZONE, "--locked"],
+                    600, dict(run.env, CARGO_NET_OFFLINE="false"))
                 run.check("shared-timezone-tests", ["cargo", "test", "--manifest-path", TIMEZONE,
                     "--locked", "--offline", "--all-features", "--no-fail-fast", "--message-format=json"], 900)
                 run.attempt("verifier-coverage-export", lambda:
