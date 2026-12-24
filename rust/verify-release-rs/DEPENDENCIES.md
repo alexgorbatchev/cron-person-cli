@@ -30,7 +30,7 @@ it is not a measured minimum supported compiler version.
 | hyper-rustls | 0.27.10 | TLS and platform certificate verification | Apache-2.0 OR ISC OR MIT |
 | go-timezone-rs | local | Shared Go 1.26.11 Local/TZif/POSIX and Windows timezone behavior | BSD-3-Clause |
 | object | 0.41.0 | ELF/Mach-O/PE/XCOFF and lazy reader-backed object validation | Apache-2.0 OR MIT |
-| serde | 1.0.229 | Typed configuration and API models | MIT OR Apache-2.0 |
+| serde | 1.0.230 | Typed configuration and API models | MIT OR Apache-2.0 |
 | serde_json | 1.0.157 | Normalized JSON string decoding and test transport | MIT OR Apache-2.0 |
 | unsafe-libyaml-norway | 0.2.15 | Maintained YAML event parser retaining tags, styles, anchors and diagnostics | MIT |
 | sha2 | 0.10.9 | Streamed SHA-256 | MIT OR Apache-2.0 |
