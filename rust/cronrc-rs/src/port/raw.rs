@@ -75,7 +75,7 @@ pub(super) fn path_bytes(path: &Path) -> Vec<u8> {
 
 /// Hash exactly the supplied bytes without encoding or newline normalization.
 pub fn compute_hash(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    hex::encode(Sha256::digest(data))
 }
 fn error(operation: &'static str, path: &Path, source: io::Error) -> Error {
     Error::Io {

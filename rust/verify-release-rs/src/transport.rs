@@ -1551,7 +1551,7 @@ impl Service<Uri> for ObservedConnector {
 
 fn tls_connector<T>(connector: T) -> Result<HttpsConnector<T>, Diagnostic> {
     Ok(HttpsConnectorBuilder::new()
-        .try_with_platform_verifier()
+        .with_provider_and_platform_verifier(rustls::crypto::ring::default_provider())
         .map_err(|e| Diagnostic::from(e.to_string()))?
         .https_or_http()
         .enable_http1()

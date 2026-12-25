@@ -122,15 +122,15 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           python-version: '3.14'
           enable-cache: true
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -150,7 +150,7 @@ jobs:
           uv run --no-project python -B scripts/rust_notices.py --output .state/notice-inventory/THIRD_PARTY_NOTICES.txt --check
           git diff --exit-code
           sha256sum .state/notice-inventory/THIRD_PARTY_NOTICES.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-notice-inventory-${{ github.run_attempt }}
           path: .state/notice-inventory/THIRD_PARTY_NOTICES.txt
@@ -257,23 +257,23 @@ jobs:
       NATIVE_CI_RUNNER_ARCH: ${{ matrix.runner_arch }}
       NATIVE_CI_UNIT: ${{ inputs.native_unit || 'all' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           architecture: ${{ matrix.setup_arch }}
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           python-version: '3.14'
           python-arch: ${{ matrix.python_arch }}
           enable-cache: true
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -360,7 +360,7 @@ jobs:
 
       - name: Retain contract summaries
         if: ${{ always() && hashFiles(format('{0}/*', env.NATIVE_CI_EVIDENCE)) != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-foundations-${{ matrix.target }}-${{ github.run_attempt }}
           path: |

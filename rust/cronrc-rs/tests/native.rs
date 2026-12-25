@@ -234,7 +234,7 @@ fn complete_original_corpus_and_authorized_differences() {
     let corpus = include_str!("../cases.jsonl");
     let original: String = corpus.split_inclusive('\n').take(777).collect();
     assert_eq!(
-        format!("{:x}", Sha256::digest(original.as_bytes())),
+        hex::encode(Sha256::digest(original.as_bytes())),
         "bfddbdd0d1dc52125494d73864ee2a645cb60a25fedefc268677eaeeb757bc55"
     );
     let known: Vec<serde_json::Value> = include_str!("../known-diffs.jsonl")

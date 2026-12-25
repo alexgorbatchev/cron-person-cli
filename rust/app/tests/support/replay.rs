@@ -37,7 +37,7 @@ fn require(condition: bool, message: impl Into<String>) -> Result<()> {
 }
 
 fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn read_json(path: &Path) -> Result<Value> {
@@ -114,7 +114,7 @@ fn corpus_digest(files: &BTreeMap<String, Vec<u8>>) -> String {
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
     }
-    format!("{:x}", hash.finalize())
+    hex::encode(hash.finalize())
 }
 
 #[derive(Debug)]
@@ -1330,17 +1330,11 @@ pub fn run(executable: &Path) -> Result<()> {
         let executable = executable.canonicalize()?;
         require(executable.is_file(), "Cargo binary is missing")?;
         let before = digest(&fs::read(&executable)?);
-        let project = app
-            .parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| invalid("app is not under a project Rust tree"))?;
-        let scratch = project.join(".tmp");
-        fs::create_dir_all(&scratch)?;
-        // Retain from creation onward: panic, cancellation and any incomplete phase preserve
-        // actual streams and the exact owned paths. Only complete acceptance removes this root.
+        // The missing-configuration cases must not discover an ancestor checkout's .cronrc.
+        // Only complete acceptance removes the owned fixture and its diagnostic output.
         let evidence = tempfile::Builder::new()
             .prefix("cargo-cli-replay-")
-            .tempdir_in(&scratch)?
+            .tempdir()?
             .keep();
         let retain_error = |error: io::Error| {
             io::Error::new(

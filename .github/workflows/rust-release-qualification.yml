@@ -84,23 +84,23 @@ jobs:
       - name: Preserve identical checked-out source bytes
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           python-version: '3.14'
           python-arch: ${{ matrix.python }}
           enable-cache: true
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -127,7 +127,7 @@ jobs:
 
       - name: Retain every independent check and source identity
         if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_EVIDENCE)) != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-release-reports-${{ matrix.artifact }}-${{ github.run_attempt }}
           path: ${{ env.RELEASE_EVIDENCE }}/reports/
@@ -136,7 +136,7 @@ jobs:
 
       - name: Retain the native executable when built
         if: ${{ !cancelled() && hashFiles(format('{0}/binary/*', env.RELEASE_EVIDENCE)) != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-release-binary-${{ matrix.artifact }}-${{ github.run_attempt }}
           path: ${{ env.RELEASE_EVIDENCE }}/binary/
@@ -145,7 +145,7 @@ jobs:
 
       - name: Retain both native archive aliases when packaged
         if: ${{ !cancelled() && hashFiles(format('{0}/archives/*', env.RELEASE_EVIDENCE)) != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-release-archives-${{ matrix.artifact }}-${{ github.run_attempt }}
           path: ${{ env.RELEASE_EVIDENCE }}/archives/
@@ -167,23 +167,23 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           python-version: '3.14'
           enable-cache: true
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -210,13 +210,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet ./scripts/verify-release
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: rust-release-archives-*-${{ github.run_attempt }}
           path: .tmp/release-candidate-archives
           merge-multiple: true
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ !cancelled() }}
         with:
           pattern: rust-release-reports-*-${{ github.run_attempt }}
@@ -231,7 +231,7 @@ jobs:
 
       - name: Retain aggregate provenance and independent failures
         if: ${{ always() && hashFiles(format('{0}/reports/*', env.RELEASE_AGGREGATE)) != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-release-aggregate-reports-${{ github.run_attempt }}
           path: ${{ env.RELEASE_AGGREGATE }}/reports/
@@ -241,7 +241,7 @@ jobs:
       - name: Retain candidate archives and checksums for review
         id: candidate_assets
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-release-candidate-assets-${{ github.run_attempt }}
           path: .tmp/release-candidate-archives/

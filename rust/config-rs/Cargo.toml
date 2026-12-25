@@ -13,7 +13,7 @@ path = "src/entry.rs"
 default = []
 
 [dependencies]
-base64 = "0.22.1"
+base64 = "0.23.1"
 tempfile = "3"
 display-rs = { path = "../display-rs", default-features = false }
 filelock-rs = { path = "../filelock-rs", default-features = false }

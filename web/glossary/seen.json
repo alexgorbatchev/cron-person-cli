@@ -93,7 +93,7 @@
   },
   "shared": {
     "web/style.css": "ae0306a6e1a0",
-    "web/package.json#\"@alexgorbatchev/shadcn\"": "659e61433569",
+    "web/package.json#\"@alexgorbatchev/shadcn\"": "5f95bb3c4359",
     "web/main.tsx": "8ae215a397e1"
   }
 }

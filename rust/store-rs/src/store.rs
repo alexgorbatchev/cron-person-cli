@@ -744,7 +744,7 @@ fn read_snapshot(path: &Path) -> Result<Snapshot> {
     Ok(Snapshot::Bytes(bytes))
 }
 pub fn compute_hash(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    hex::encode(Sha256::digest(data))
 }
 fn classify(data: Result<Snapshot>, rec: Option<Record>) -> Result<Inspected> {
     let data = data.map_err(|e| e.context("checking .cronrc"))?;

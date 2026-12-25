@@ -199,7 +199,7 @@ mod posix {
         digest.update(dir.as_bytes());
         digest.update([0]);
         digest.update(command.as_bytes());
-        format!("{:x}", digest.finalize())[..12].to_owned()
+        hex::encode(&digest.finalize()[..6])
     }
 
     fn setup(root: &Path, scenario: &str) -> Result<Fixture> {
@@ -218,7 +218,7 @@ mod posix {
             scenario,
             "allowed" | "changed" | "invalid" | "missing" | "orphan" | "config-invalid" | "history"
         ) {
-            let hash = format!("{:x}", Sha256::digest(CRON_TEXT.as_bytes()));
+            let hash = hex::encode(Sha256::digest(CRON_TEXT.as_bytes()));
             let value = format!(
                 "[\n  {{\n    \"dir\": {},\n    \"path\": {},\n    \"hash\": {},\n    \"allowed_at\": \"2026-01-01T00:00:00Z\"\n  }}\n]\n",
                 quoted(text(&f.project)?)?,

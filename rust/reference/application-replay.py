@@ -84,8 +84,8 @@ class ApplicationReplay:
         recorded = manifest["recorded"]
         if len(recorded) != CASES or len(set(recorded)) != CASES:
             raise ValueError("CLI corpus inventory changed")
-        (ROOT / ".tmp").mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="application-cli-replay-", dir=ROOT / ".tmp") as directory:
+        # Missing-configuration cases must not inherit a .cronrc from the checkout.
+        with tempfile.TemporaryDirectory(prefix="application-cli-replay-") as directory:
             project = Path(directory)
             copied = project / "rust/app-cases"
             shutil.copytree(BASELINE, copied)

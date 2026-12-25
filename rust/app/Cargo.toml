@@ -25,11 +25,11 @@ history-rs = { path = "../history-rs", default-features = false }
 go-timezone-rs = { path = "../go-timezone-rs" }
 runner-rs = { path = "../runner-rs", default-features = false }
 dashboard-rs = { path = "../dashboard-rs", default-features = false }
-tokio = { version = "=1.54.1", features = ["rt", "process", "io-util", "io-std", "net", "time", "sync", "macros", "signal"] }
+tokio = { version = "=1.55.0", features = ["rt", "process", "io-util", "io-std", "net", "time", "sync", "macros", "signal"] }
 tempfile = "3.27.0"
 unicode-width = "=0.2.3"
 terminal_size = "=0.4.4"
-chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -38,9 +38,10 @@ libc = "0.2"
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security"] }
 
 [dev-dependencies]
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 serde_json = "=1.0.157"
-sha2 = "=0.10.9"
+hex = "=0.4.3"
+sha2 = "=0.11.3"
 
 [workspace]
 

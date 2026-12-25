@@ -81,7 +81,7 @@ pub fn sha256(path: &Path) -> Result<String, Diagnostic> {
         }
         digest.update(&bytes[..count]);
     }
-    Ok(format!("{:x}", digest.finalize()))
+    Ok(hex::encode(digest.finalize()))
 }
 
 pub fn write_executable(path: &Path, reader: &mut dyn Read) -> Result<(), Diagnostic> {

@@ -26,7 +26,7 @@ default = []
 characterization = []
 
 [dependencies]
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 bytes = "=1.12.2"
 clap = { version = "=4.6.10", default-features = false, features = ["std"] }
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
@@ -34,30 +34,32 @@ flate2 = { version = "=1.1.11", default-features = false, features = ["rust_back
 miniz_oxide = { version = "=0.9.1", default-features = false }
 fluent-uri = "=0.4.1"
 idna = "=1.1.0"
-http = "=1.5.0"
+http = "=1.6.0"
 http-body-util = "=0.1.5"
 go-timezone-rs = { path = "../go-timezone-rs" }
-hyper = { version = "=1.12.0", features = ["client", "http1"] }
-hyper-util = { version = "=0.1.21", features = ["client-legacy", "http1", "tokio"] }
-hyper-rustls = { version = "=0.27.10", default-features = false, features = ["http1", "ring", "rustls-platform-verifier", "tls12"] }
-object = { version = "=0.41.0", default-features = false, features = ["read", "std"] }
+hyper = { version = "=1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "=0.1.22", features = ["client-legacy", "http1", "tokio"] }
+hyper-rustls = { version = "=0.27.11", default-features = false, features = ["http1", "ring", "rustls-platform-verifier", "tls12"] }
+object = { version = "=0.41.1", default-features = false, features = ["read", "std"] }
+rustls = { version = "=0.23.47", default-features = false, features = ["ring"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 unsafe-libyaml-norway = "=0.2.15"
-sha2 = "=0.10.9"
-socket2 = { version = "=0.6.5", features = ["all"] }
-tar = { version = "=0.4.46", default-features = false }
+hex = "=0.4.3"
+sha2 = "=0.11.3"
+socket2 = { version = "=0.6.7", features = ["all"] }
+tar = { version = "=0.4.47", default-features = false }
 tempfile = "=3.27.0"
 time = { version = "=0.3.55", features = ["formatting", "parsing"] }
-tokio = { version = "=1.54.1", features = ["rt", "net", "time", "io-util"] }
+tokio = { version = "=1.55.0", features = ["rt", "net", "time", "io-util"] }
 tower-service = "=0.3.3"
 # Go 1.26's strconv print tables use Unicode 15.0, not the latest UCD.
 unicode-general-category = "=0.6.0"
 # ZipIterable preserves duplicate central-directory names; the indexed reader does not.
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Wdk_System_SystemServices", "Win32_Foundation", "Win32_Networking_WinSock", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_SystemInformation"] }

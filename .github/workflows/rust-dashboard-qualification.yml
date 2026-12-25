@@ -37,15 +37,15 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-dashboard-qualification
       DASHBOARD_EVIDENCE: .state/dashboard-qualification-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           python-version: '3.14'
@@ -55,7 +55,7 @@ jobs:
         with:
           bun-version: '1.4.5'
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -67,7 +67,7 @@ jobs:
       - name: Install pinned native host tools
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --no-self-update
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ inputs.tool_ready || needs.replay-tool.result == 'success' }}
         with:
           name: rust-replay-tool-${{ github.run_attempt }}
@@ -87,7 +87,7 @@ jobs:
 
       - name: Retain every actual result and source identity
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-dashboard-linux-${{ github.run_attempt }}
           path: ${{ env.DASHBOARD_EVIDENCE }}/

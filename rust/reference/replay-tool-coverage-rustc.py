@@ -21,4 +21,4 @@ def compiler_arguments(arguments, environment):
 
 if __name__ == "__main__":
     arguments = compiler_arguments(sys.argv[1:], os.environ)
-    os.execv(arguments[0], arguments)
+    os.execvp(arguments[0], arguments)
