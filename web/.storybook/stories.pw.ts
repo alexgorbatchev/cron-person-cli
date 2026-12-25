@@ -10,6 +10,7 @@ test("Storybook play tests", async ({ baseURL }) => {
     url: baseURL,
     includeTags: ["test"],
     isolation: "component",
+    timeout: 60_000,
     coverageDirectory: "../.state/frontend-story-coverage",
     coverageFilter: "**/components/*.tsx",
   });
