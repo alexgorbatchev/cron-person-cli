@@ -18,7 +18,7 @@ export default defineConfig({
   outputDir: "../.state/frontend-story-results",
   use: { baseURL: url },
   webServer: {
-    command: `bun run storybook dev --ci --no-open --host 127.0.0.1 --port ${process.env.STORYBOOK_TEST_PORT} --exact-port`,
+    command: `bun run storybook dev --ci --host 127.0.0.1 --port ${process.env.STORYBOOK_TEST_PORT} --exact-port`,
     url: `${url}/index.json`,
     reuseExistingServer: false,
     timeout: 120_000,

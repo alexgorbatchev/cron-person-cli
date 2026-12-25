@@ -40,7 +40,7 @@ glossary-check:
     node glossary/refresh.mjs --offline
 
 storybook:
-    bun run --bun storybook dev --port 6006 --no-open
+    bun run --bun storybook dev --port 6006
 
 test-affected base="":
     just --justfile {{ quote(source_directory() / "../justfile") }} scripts test-affected {{ quote(base) }} --scope web
