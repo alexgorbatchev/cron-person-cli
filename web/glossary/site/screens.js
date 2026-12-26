@@ -23,9 +23,9 @@ export const screens = [
       {
         "code": "N04",
         "x": 20,
-        "y": 705,
+        "y": 716,
         "width": 203,
-        "height": 65
+        "height": 54
       },
       {
         "code": "P01",
@@ -73,9 +73,9 @@ export const screens = [
       {
         "code": "N04",
         "x": 20,
-        "y": 1025,
+        "y": 1036,
         "width": 203,
-        "height": 65
+        "height": 54
       },
       {
         "code": "P01",
@@ -329,9 +329,9 @@ export const screens = [
       {
         "code": "N04",
         "x": 20,
-        "y": 705,
+        "y": 716,
         "width": 203,
-        "height": 65
+        "height": 54
       },
       {
         "code": "P01",

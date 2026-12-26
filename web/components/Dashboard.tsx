@@ -7,6 +7,7 @@ import {
   AlertTitle,
   Badge,
   Button,
+  IconText,
   Input,
   Label,
   Textarea,
@@ -139,12 +140,11 @@ export function Dashboard(): JSX.Element {
           )}
         </div>
         <div className="sidebar-note">
-          <ShieldCheck size={18} />
-          <p>
+          <IconText gap="md" startEnhancer={<ShieldCheck size={18} />}>
             Local configuration.
             <br />
             Explicit authorization.
-          </p>
+          </IconText>
         </div>
       </aside>
       <div className="dashboard-content">

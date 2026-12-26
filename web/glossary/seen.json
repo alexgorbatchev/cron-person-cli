@@ -28,7 +28,7 @@
     "web/components/Dashboard.tsx#function errorText": "e9c4d8f813ae"
   },
   "N01": {
-    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "f0feae9239d7"
+    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "8ba8b2d72365"
   },
   "N02": {
     "web/components/Dashboard.tsx#<div className=\"sidebar-section\">": "01bcd3b7efac"
@@ -37,10 +37,10 @@
     "web/components/Dashboard.tsx#{directories.length === 0 && (": "2627165ff7bc"
   },
   "N04": {
-    "web/components/Dashboard.tsx#<div className=\"sidebar-note\">": "4e5c774c68bf"
+    "web/components/Dashboard.tsx#<div className=\"sidebar-note\">": "177503f9677c"
   },
   "N05": {
-    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "f0feae9239d7"
+    "web/components/Dashboard.tsx#<aside className=\"sidebar\"": "8ba8b2d72365"
   },
   "P01": {
     "web/components/Dashboard.tsx#<header className=\"page-heading\">": "c5d581b69bfc"
@@ -92,8 +92,8 @@
     "web/components/TaskEditor.tsx#<form": "daa41013f852"
   },
   "shared": {
-    "web/style.css": "ae0306a6e1a0",
-    "web/package.json#\"@alexgorbatchev/shadcn\"": "5f95bb3c4359",
+    "web/style.css": "943d1efbc80d",
+    "web/package.json#\"@alexgorbatchev/shadcn\"": "359d0ad33eef",
     "web/main.tsx": "8ae215a397e1"
   }
 }
