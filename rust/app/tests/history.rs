@@ -672,8 +672,9 @@ fn follow_late_closed_stdout_preserves_sigpipe() -> io::Result<()> {
             }
         }
         drop(reader);
-        recording.stdout().write_all(b"after pipe closed\n")?;
-        let status = child.wait().map_err(|error| {
+        // A process that another test is spawning can hold a copy of the pipe for a moment
+        // and accept one late line, so keep writing until the follower meets a closed pipe.
+        let status = child.wait_while(|| recording.stdout().write_all(b"after pipe closed\n")).map_err(|error| {
             io::Error::new(
                 error.kind(),
                 format!(
@@ -698,6 +699,12 @@ fn follow_late_closed_stdout_preserves_sigpipe() -> io::Result<()> {
 struct Process(Child);
 impl Process {
     fn wait(&mut self) -> io::Result<std::process::ExitStatus> {
+        self.wait_while(|| Ok(()))
+    }
+    fn wait_while(
+        &mut self,
+        mut act: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<std::process::ExitStatus> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             if let Some(status) = self.0.try_wait()? {
@@ -709,6 +716,7 @@ impl Process {
                     "follower did not exit",
                 ));
             }
+            act()?;
             thread::sleep(Duration::from_millis(10));
         }
     }
