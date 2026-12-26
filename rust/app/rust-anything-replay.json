@@ -7,7 +7,7 @@
     "tests/app_cases.rs": "baf351fe9253aef3b5f8ed76014c7147fd922ac248750b5e0bdbd3642434a26d",
     "tests/fixture_protocol.rs": "84978005dba49c54ff9a795a8d55cd1b2a6eb074e374a2f4f8a6ebbf788ec7c3",
     "tests/support/fixture.rs": "ce772de146bd558dc2716c76ca5d9d4206534a07b8db1077a2b2e33b57c75caa",
-    "tests/support/replay.rs": "1444d770a007d50a6741ea7edc636a6d76946b02d70b68ba784ba2a2b0b96f99"
+    "tests/support/replay.rs": "1683f4d410aa1e454da1ea97e33ded8f38c4a4f0bf8afc7e8513cf2d8dd67910"
   },
   "approvals": {
     "path": "replay/known-diffs.json",

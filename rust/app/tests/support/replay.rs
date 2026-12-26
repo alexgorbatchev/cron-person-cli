@@ -944,25 +944,62 @@ mod owned {
         Ok(false)
     }
 
+    #[cfg(not(target_os = "macos"))]
+    fn group_has_live_members(_group: i32) -> Result<bool> {
+        // Only Darwin answers EPERM for a group whose members have exited.
+        Ok(true)
+    }
+
+    /// Sends one signal and reports whether a member received it. Darwin cannot signal
+    /// a zombie, nor a member that is exiting but not yet a zombie, and answers EPERM for
+    /// both. The first is a finished group; the second becomes one within moments, so
+    /// retry until `patience` ends. A lasting EPERM is a real permission failure.
+    fn deliver(
+        patience: Duration,
+        mut send: impl FnMut() -> Result<()>,
+        mut has_live_members: impl FnMut() -> Result<bool>,
+    ) -> Result<bool> {
+        let until = Instant::now() + patience;
+        loop {
+            let Err(error) = send() else {
+                return Ok(true);
+            };
+            match error.raw_os_error() {
+                Some(libc::ESRCH) => return Ok(false),
+                Some(libc::EPERM) => {
+                    if !has_live_members()? {
+                        return Ok(false);
+                    }
+                    if Instant::now() >= until {
+                        return Err(error);
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+                _ => return Err(error),
+            }
+        }
+    }
+
     fn signal_group(group: i32, signal: i32) -> Result<bool> {
-        // SAFETY: group is a checked positive ID of the child started with process_group(0).
-        // A negative PID targets precisely that owned group, never the caller's group.
-        let result = unsafe { libc::kill(-group, signal) };
-        if result == 0 {
-            return Ok(true);
-        }
-        let error = io::Error::last_os_error();
-        // Darwin excludes zombies from group signalling and can return EPERM when
-        // none remain alive. Preserve real permission failures and incomplete scans.
-        #[cfg(target_os = "macos")]
-        if error.raw_os_error() == Some(libc::EPERM) && !group_has_live_members(group)? {
-            return Ok(false);
-        }
-        if error.raw_os_error() == Some(libc::ESRCH) {
-            Ok(false)
+        let patience = if cfg!(target_os = "macos") {
+            Duration::from_secs(1)
         } else {
-            Err(error)
-        }
+            Duration::ZERO
+        };
+        deliver(
+            patience,
+            || {
+                // SAFETY: group is a checked positive ID of the child started with
+                // process_group(0). A negative PID targets precisely that owned group,
+                // never the caller's group.
+                if unsafe { libc::kill(-group, signal) } == 0 {
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            },
+            || group_has_live_members(group),
+        )
     }
 
     struct Process {
@@ -1027,51 +1064,6 @@ mod owned {
             {
                 eprintln!("replay child cleanup: {error}");
             }
-        }
-    }
-
-    #[cfg(all(test, target_os = "macos"))]
-    mod tests {
-        use super::*;
-
-        fn shell(script: &str) -> Result<Process> {
-            let child = Command::new("/bin/sh")
-                .args(["-c", script])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .process_group(0)
-                .spawn()?;
-            Ok(Process {
-                group: child.id() as i32,
-                child,
-                stopped: false,
-            })
-        }
-
-        #[test]
-        fn completed_group_is_reaped_after_zombie_inventory() -> Result<()> {
-            let mut process = shell("exit 7")?;
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while !process.finished()? {
-                assert!(Instant::now() < deadline, "shell did not finish");
-                thread::sleep(Duration::from_millis(2));
-            }
-            assert!(!group_has_live_members(process.group)?);
-            assert!(signal_group(process.group, 0).is_ok());
-            assert_eq!(process.stop(Duration::ZERO)?.code(), Some(7));
-            assert!(process.stopped);
-            Ok(())
-        }
-
-        #[test]
-        fn live_group_still_receives_termination() -> Result<()> {
-            let mut process = shell("exec sleep 30")?;
-            assert!(group_has_live_members(process.group)?);
-            assert!(signal_group(process.group, 0)?);
-            assert!(!process.stop(Duration::ZERO)?.success());
-            assert!(process.stopped);
-            Ok(())
         }
     }
 
@@ -1161,6 +1153,79 @@ mod owned {
                 error.kind(),
                 format!("{error}; shutdown: {cleanup}"),
             )),
+        }
+    }
+
+    #[cfg(test)]
+    mod delivery_tests {
+        use super::*;
+
+        fn refused() -> Result<()> {
+            Err(io::Error::from_raw_os_error(libc::EPERM))
+        }
+
+        #[test]
+        fn exiting_member_is_awaited_until_it_is_a_zombie() -> Result<()> {
+            let mut scans = 0;
+            let received = deliver(Duration::from_secs(5), refused, || {
+                scans += 1;
+                Ok(scans < 3)
+            })?;
+            assert!(!received);
+            assert_eq!(scans, 3);
+            Ok(())
+        }
+
+        #[test]
+        fn lasting_permission_failure_is_reported() {
+            let error = deliver(Duration::from_millis(20), refused, || Ok(true))
+                .expect_err("a live group that refuses signals is a failure");
+            assert_eq!(error.raw_os_error(), Some(libc::EPERM));
+        }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests {
+        use super::*;
+
+        fn shell(script: &str) -> Result<Process> {
+            let child = Command::new("/bin/sh")
+                .args(["-c", script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .process_group(0)
+                .spawn()?;
+            Ok(Process {
+                group: child.id() as i32,
+                child,
+                stopped: false,
+            })
+        }
+
+        #[test]
+        fn completed_group_is_reaped_after_zombie_inventory() -> Result<()> {
+            let mut process = shell("exit 7")?;
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !process.finished()? {
+                assert!(Instant::now() < deadline, "shell did not finish");
+                thread::sleep(Duration::from_millis(2));
+            }
+            assert!(!group_has_live_members(process.group)?);
+            assert!(signal_group(process.group, 0).is_ok());
+            assert_eq!(process.stop(Duration::ZERO)?.code(), Some(7));
+            assert!(process.stopped);
+            Ok(())
+        }
+
+        #[test]
+        fn live_group_still_receives_termination() -> Result<()> {
+            let mut process = shell("exec sleep 30")?;
+            assert!(group_has_live_members(process.group)?);
+            assert!(signal_group(process.group, 0)?);
+            assert!(!process.stop(Duration::ZERO)?.success());
+            assert!(process.stopped);
+            Ok(())
         }
     }
 }
