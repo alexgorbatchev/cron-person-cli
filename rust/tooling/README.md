@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-28 08:02
-last_modified: 2026-11-30 18:42
+last_modified: 2026-12-26 20:25
 status: current
 ---
 
@@ -79,10 +79,3 @@ module, against the unchanged 90% line and function
 thresholds. It retains the full LLVM export, exact source inventory and raw
 profiles, including failed measurements. This is a module coverage result;
 whole-tool coverage and application acceptance remain separate.
-
-Apply patches in the order and at the exact digests recorded in
-[`application-lift-manifest.json`](application-lift-manifest.json) when also using
-[`application-lift.patch`](application-lift.patch). The managed patch includes the
-shared source scanner, and the lift patch uses that preimage. These opt-in tool
-extensions require their own hosted qualification; they do not change the
-installed tool, application defaults or acceptance of any migration unit.

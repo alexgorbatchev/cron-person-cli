@@ -7,10 +7,6 @@ on:
         description: Also apply the separately reviewed managed-reference extension
         type: boolean
         default: false
-      application_lift:
-        description: Also qualify the application-owned dispatcher and staged Cargo closure
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -19,7 +15,7 @@ jobs:
   replay-tool:
     name: Build attributed replay tool
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.application_lift && 60 || 25 }}
+    timeout-minutes: 25
     env:
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-unknown-linux-gnu
       CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/rust-qualification-tool
@@ -42,13 +38,13 @@ jobs:
             ~/.cargo/git/db
             ~/.rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu
             .cache/rust-qualification-tool
-          key: qualification-tool-1.100.0-93fb0f1d-${{ inputs.application_lift && 'lift' || inputs.managed_reference && 'managed' || 'base' }}-${{ hashFiles('rust/tooling/source-attribution.patch', 'rust/tooling/managed-reference.patch', 'rust/tooling/application-lift.patch') }}
+          key: qualification-tool-1.100.0-93fb0f1d-${{ inputs.managed_reference && 'managed' || 'base' }}-${{ hashFiles('rust/tooling/source-attribution.patch', 'rust/tooling/managed-reference.patch') }}
 
       - name: Install pinned native toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --no-self-update
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        if: ${{ inputs.managed_reference }}
         with:
           version: latest-known
           python-version: '3.14'
@@ -70,21 +66,8 @@ jobs:
           git apply --check "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
           git apply "$GITHUB_WORKSPACE/rust/tooling/managed-reference.patch"
 
-      - name: Apply the opt-in application lift extension
-        if: ${{ inputs.application_lift }}
-        working-directory: .tmp/replay-tool-source
-        env:
-          MANAGED_REFERENCE_ENABLED: ${{ inputs.managed_reference }}
-        run: |
-          test "$MANAGED_REFERENCE_ENABLED" = true
-          python3 -B "$GITHUB_WORKSPACE/rust/reference/test_application_lift_source.py"
-          python3 "$GITHUB_WORKSPACE/rust/reference/application-lift-source.py" --verify-preimages .
-          git apply --check "$GITHUB_WORKSPACE/rust/tooling/application-lift.patch"
-          git apply "$GITHUB_WORKSPACE/rust/tooling/application-lift.patch"
-          python3 "$GITHUB_WORKSPACE/rust/reference/application-lift-source.py" --verify-final .
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: ${{ inputs.application_lift || inputs.managed_reference }}
+        if: ${{ inputs.managed_reference }}
         with:
           go-version-file: go.mod
 
@@ -96,27 +79,8 @@ jobs:
         working-directory: .tmp/replay-tool-source
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Check source inspection and custom dispatch before the full suites
-        if: ${{ inputs.application_lift }}
-        working-directory: .tmp/replay-tool-source
-        env:
-          RUST_ANYTHING_REQUIRE: cargo,cc,node,python3,go,ruby,php,java,dotnet
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
-          set -o pipefail
-          cargo test --locked --lib lift::native::tests -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/native-source-pruning.log"
-          cargo test --locked --lib stripping_bridged_native_libraries_preserves_entry_graph_and_native_tests -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/native-entry-conversion.log"
-          cargo test --locked --lib unsafe_gate_uses_keyword_tokens_and_preserves_real_operation_lines -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/unsafe-keywords.log"
-          cargo test --locked --lib dependency_source_identity_survives_relocation_and_checks_actual_bytes -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/dependency-relocation.log"
-          cargo test --locked --lib go_replay_environment_is_driver_only_and_recording_bound -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/driver-environment.log"
-          cargo test --locked --lib library_size_gate_counts_the_real_path_dependency -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/staged-rust-boundary.log"
-          cargo test --locked --lib punctuation_forwarding -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/punctuation-forwarding.log"
-          cargo test --locked --lib lift::sources::tests::supported_capture_positions_keep_both_complete_python_templates -- --exact --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-templates.log"
-          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test library a_python_library_keeps_what_cannot_move -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/python-library.log"
-          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app application_owned_nested_dispatch_lifts_with_native_dependency_features -- --exact --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/custom-dispatch.log"
-
       - name: Check private probe collisions and dependency ownership before the full suite
-        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        if: ${{ inputs.managed_reference }}
         working-directory: .tmp/replay-tool-source
         run: |
           cargo test --locked --lib private_probe_refuses_ambiguous_main_inputs_before_building
@@ -137,13 +101,13 @@ jobs:
           printf '%s\n' 93fb0f1d3cd8fcf35b84e243bd0f3be107ea3b0b > upstream-revision.txt
 
       - name: Measure complete managed reference source coverage
-        if: ${{ inputs.managed_reference && !inputs.application_lift }}
+        if: ${{ inputs.managed_reference }}
         run: |
           uv run --no-project python -B -W error::ResourceWarning rust/reference/test_replay_tool_coverage.py
           uv run --no-project python -B -W error::ResourceWarning rust/reference/replay-tool-coverage.py --source .tmp/replay-tool-source --evidence .tmp/replay-tool/coverage
 
       - name: Retain managed reference coverage including failed exports
-        if: ${{ inputs.managed_reference && !inputs.application_lift && always() }}
+        if: ${{ inputs.managed_reference && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-managed-reference-coverage-${{ github.run_attempt }}
@@ -155,34 +119,6 @@ jobs:
       - name: Retain the managed extension's exact source identity
         if: ${{ inputs.managed_reference }}
         run: cp rust/tooling/managed-reference.patch rust/tooling/managed-reference-manifest.json .tmp/replay-tool/
-
-      - name: Exercise the full application and library lift suites
-        if: ${{ inputs.application_lift }}
-        working-directory: .tmp/replay-tool-source
-        env:
-          RUST_ANYTHING_REQUIRE: cargo,cc,node,python3,go,ruby,php,java,dotnet
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests"
-          # Fixture-owned targets must stay separate from the tool's cached target.
-          # --target-dir selects the parent build without leaking into fixture children.
-          set -o pipefail
-          env -u CARGO_TARGET_DIR cargo test --locked --target-dir "$CARGO_TARGET_DIR" --test app --test library -- --nocapture --test-threads=1 2>&1 | tee "$GITHUB_WORKSPACE/.tmp/replay-tool/lift-tests/app-library.log"
-
-      - name: Retain application lift source and test evidence
-        if: ${{ inputs.application_lift && !cancelled() }}
-        run: |
-          mkdir -p .tmp/replay-tool
-          cp rust/tooling/application-lift.patch rust/tooling/application-lift-manifest.json .tmp/replay-tool/
-
-      - name: Retain failed application lift evidence
-        if: ${{ inputs.application_lift && failure() && !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-application-lift-failure-${{ github.run_attempt }}
-          path: .tmp/replay-tool/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

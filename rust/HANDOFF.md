@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-12-01 04:50
+last_modified: 2026-12-26 20:25
 status: current
 ---
 
@@ -65,6 +65,10 @@ Installation overrides and tagged releases are separate operations.
 
 These runs qualify their recorded source and inputs. Documentation-only
 reconciliation does not change the accepted runtime or fixture closure.
+
+The conversion was a one-time transaction. Its qualification workflow, controllers
+and converter patch are retired: the converter refuses an app already marked as
+lifted, and no original fallback remains to measure. Git history retains them.
 
 ## Compatibility boundaries
 

@@ -1,6 +1,6 @@
 ---
 created_on: 2026-11-25 07:38
-last_modified: 2026-12-01 04:50
+last_modified: 2026-12-26 20:25
 status: current
 ---
 
@@ -28,6 +28,10 @@ passes converter tests, strict Clippy and the project transaction. The adopted,
 hash-verified source removes generated Go bridges and the original-runtime
 dispatcher. Direct native fixture calls preserve the original test inputs and
 assertions; the final qualification above exercises the adopted source.
+
+The conversion was a one-time transaction. Its qualification workflow, controllers
+and converter patch are retired: the converter refuses an app already marked as
+lifted, and no original fallback remains to measure. Git history retains them.
 
 ## Unit evidence
 
