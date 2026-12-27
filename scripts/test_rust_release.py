@@ -427,12 +427,18 @@ class OwnedCommandContracts(unittest.TestCase):
                     try:
                         actual, _ = os.waitpid(pid, os.WNOHANG)
                     except ChildProcessError:
-                        return  # Its original parent already reaped it.
-                    if actual == pid:
-                        return
+                        # Either its parent reaped it, or that killed parent has not
+                        # exited yet and the kernel has not handed it to us.
+                        try:
+                            os.kill(pid, 0)
+                        except ProcessLookupError:
+                            return
+                    else:
+                        if actual == pid:
+                            return
                     remaining = deadline - time.monotonic()
                     self.assertGreater(remaining, 0, f"owned descendant {pid} did not exit")
-                    signal.sigtimedwait({signal.SIGCHLD}, remaining)
+                    signal.sigtimedwait({signal.SIGCHLD}, min(remaining, 0.05))
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
         try:
