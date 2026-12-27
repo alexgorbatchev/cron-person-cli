@@ -13,6 +13,7 @@ bin/
 .codegraph/
 .cache/
 .state/
+__pycache__/
 node_modules/
 .pi-subagents/
 dist/
