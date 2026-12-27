@@ -532,7 +532,7 @@ class Qualification:
                 "pinned Rust compiler identity differs")
         require(self.run.command("path-rustc-identity", ["rustc", "-vV"]) == identity, "PATH compiler is not pinned")
         self.env["RUSTC"] = str(compiler)
-        require(self.run.command("bun-version", ["bun", "--version"]).strip() == b"1.4.5", "Bun fixture runtime is not pinned")
+        require(self.run.command("bun-version", ["bun", "--version"]).strip() == b"1.5.0", "Bun fixture runtime is not pinned")
         expected_go = re.findall(r"(?m)^toolchain\s+(\S+)\s*$", (self.project / "go.mod").read_text())
         go = json.loads(self.run.command("go-native-environment", ["go", "env", "-json", "GOVERSION", "GOOS", "GOARCH",
             "GOHOSTOS", "GOHOSTARCH", "CGO_ENABLED", "GOENV", "GOFLAGS", "GOEXPERIMENT", "GOTOOLCHAIN"]))

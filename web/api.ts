@@ -7,11 +7,12 @@ export interface IDocument extends IDirectory {
   status: string;
 }
 export async function request(path: string, method = "GET", body?: IDocument): Promise<unknown> {
-  const response = await fetch(`/api/${path}`, {
+  const options: RequestInit = {
     method,
     headers: { "X-Dashboard-Token": window.location.hash.slice(1), "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  };
+  if (body) options.body = JSON.stringify(body);
+  const response = await fetch(`/api/${path}`, options);
   if (!response.ok) throw new Error(await response.text());
   return response.json();
 }

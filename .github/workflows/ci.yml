@@ -107,12 +107,12 @@ jobs:
           path: |
             ~/.bun/install/cache
             ~/.npm
-          key: frontend-bun-1.4.5-${{ hashFiles('web/bun.lock') }}
+          key: frontend-bun-1.5.0-${{ hashFiles('web/bun.lock') }}
       - name: Install pinned Bun without system unzip
         run: |
-          npm install --global --prefix "$HOME/.bun" bun@1.4.5
+          npm install --global --prefix "$HOME/.bun" bun@1.5.0
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
-          test "$("$HOME/.bun/bin/bun" --version)" = '1.4.5'
+          test "$("$HOME/.bun/bin/bun" --version)" = '1.5.0'
       - name: Check frontend behavior, coverage and reproducible embedded assets
         run: |
           just web setup
