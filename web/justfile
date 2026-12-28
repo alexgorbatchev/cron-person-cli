@@ -30,7 +30,7 @@ unused:
     bun run --bun ts-unused check tsconfig.json
 
 test:
-    bun run --bun vitest run --coverage
+    bun test --coverage --coverage-reporter=lcov --coverage-dir=../.state/frontend-unit-coverage __tests__
     bun run --bun playwright test --config playwright.storybook.config.ts
 
 glossary *args: build

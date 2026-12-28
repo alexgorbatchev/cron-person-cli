@@ -1,16 +1,23 @@
-import type { StorybookConfig } from "@storybook/react-vite";
-import tailwind from "@tailwindcss/vite";
+import { pluginReact } from "@rsbuild/plugin-react";
+import tailwind from "@tailwindcss/postcss";
+import type { StorybookConfig } from "storybook-react-rsbuild";
+
 const config: StorybookConfig = {
   stories: ["../components/stories/**/*.stories.tsx"],
-  framework: "@storybook/react-vite",
+  framework: "storybook-react-rsbuild",
   staticDirs: ["../public"],
-  viteFinal: (config) => ({
-    ...config,
-    plugins: [...(config.plugins ?? []), tailwind()],
-    optimizeDeps: {
-      ...config.optimizeDeps,
-      include: [...(config.optimizeDeps?.include ?? []), "msw-storybook-addon/csf3"],
+  rsbuildFinal: (rsbuildConfig) => ({
+    ...rsbuildConfig,
+    plugins: [...(rsbuildConfig.plugins ?? []), pluginReact()],
+    tools: {
+      ...rsbuildConfig.tools,
+      postcss: {
+        postcssOptions: {
+          plugins: [tailwind()],
+        },
+      },
     },
   }),
 };
+
 export default config;

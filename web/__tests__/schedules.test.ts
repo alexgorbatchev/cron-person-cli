@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { describeSchedule, readSchedule, readTasks, saveTask, writeSchedule } from "../schedules";
 describe("guided schedules", () => {
   test.each(["* * * * *", "*/15 * * * *", "25 * * * *", "0 9 * * *", "30 17 * * 1-5", "5 8 * * 1,5", "0 0 31 * *"])(

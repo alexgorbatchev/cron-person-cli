@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import { readDirectories, readDocument } from "../api";
 test("reads a configuration reply", () => {
   expect(readDocument({ dir: "/project", content: "@daily echo ok", revision: "r1", status: "allowed" })).toEqual({
@@ -8,7 +8,7 @@ test("reads a configuration reply", () => {
     status: "allowed",
   });
 });
-test.each([null, {}, { dir: "/project", content: 1 }, []])("rejects malformed document %j", (value) => {
+test.each([[null], [{}], [{ dir: "/project", content: 1 }], [[]]])("rejects malformed document %j", (value) => {
   expect(() => readDocument(value)).toThrow("invalid configuration");
 });
 test("accepts an empty store reply", () => {
